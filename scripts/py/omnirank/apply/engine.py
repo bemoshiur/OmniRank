@@ -681,6 +681,12 @@ def decide(root: str | Path, candidates: Sequence[Candidate], *, force: bool = F
             blocks_after, ok_after = health(after)
             broken = (blocks_after < 0 or ok_after < ok_before
                       or blocks_after - ok_after > blocks_before - ok_before)
+        if adapter is not None and min(blocks_before, blocks_after) < 0:
+            for finding_id, url in entry["fixes"]:
+                skipped.append(Skip(finding_id, url, rel, blocked=True, reason=(
+                    f"refused: the {adapter} adapter cannot read {rel} reliably, so "
+                    "the edit cannot be proven to leave its JSON-LD blocks intact")))
+            continue
         if broken:
             for finding_id, url in entry["fixes"]:
                 skipped.append(Skip(finding_id, url, rel, blocked=True, reason=(

@@ -24,7 +24,7 @@ generator declines.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ..fixes.base import FixOutcome, outcome, read_text, unified_diff
@@ -171,9 +171,14 @@ def route_finding(finding: Finding, location: Location, root: Path,
             return outcome(finding, location, reason=(
                 f"{onward} is not terminal -- it canonicalises onward too, so "
                 "repointing here would land mid-chain again"))
-        edit = Edit("canonical", onward, mode="replace")
+        target, mode = onward, "replace"
     else:
-        edit = Edit("canonical", finding.url, mode="insert")
+        target, mode = finding.url, "insert"
+    try:
+        edit = replace(set_canonical(target), mode=mode)
+    except ValueError as exc:
+        return outcome(finding, location, reason=f"refused: the canonical URL is not "
+                       f"usable ({exc})")
     text = read_text(root / location.path)
     if text is None:
         return outcome(finding, location,

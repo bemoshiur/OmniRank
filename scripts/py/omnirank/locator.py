@@ -346,8 +346,9 @@ _ASTRO_CONFIGS = ("astro.config.mjs", "astro.config.js", "astro.config.ts",
 
 
 def _astro_base_configured(root: Path) -> bool:
-    """True when astro.config sets `base`, `i18n` or `redirects` -- routing
-    options this resolver does not model -- or cannot be read; it then refuses."""
+    """True when astro.config sets `base`, `i18n`, `redirects` or `srcDir` --
+    options that move routes or pages away from `src/pages/` -- or cannot be
+    read; the resolver then refuses."""
     for name in _ASTRO_CONFIGS:
         path = root / name
         if path.is_file():
@@ -355,7 +356,7 @@ def _astro_base_configured(root: Path) -> bool:
                 text = path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 return True
-            if re.search(r"\b(?:base|i18n|redirects)\s*:", text):
+            if re.search(r"\b(?:base|i18n|redirects|srcDir)\s*:", text):
                 return True
     return False
 
@@ -366,9 +367,9 @@ def _locate_astro(route: str, root: Path) -> Location:
     `/about` is `src/pages/about.astro` or `src/pages/about/index.astro` (or
     the `.md`/`.mdx`/`.html` equivalents); exactly one must exist. Dynamic
     routes (`[slug].astro`) are not resolved, `_`-prefixed files are not
-    routes in Astro, and a config with `base`, `i18n` or `redirects` changes
-    the URL-to-file mapping in ways this resolver does not model, so all of
-    those are NOT_LOCATED.
+    routes in Astro, and a config with `base`, `i18n`, `redirects` or `srcDir`
+    changes the URL-to-file mapping in ways this resolver does not model, so
+    all of those are NOT_LOCATED.
     """
     if _astro_base_configured(root):
         return NOT_LOCATED
