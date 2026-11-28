@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 from datetime import UTC, datetime
+from pathlib import Path
 
 from . import __version__
 from .audit import audit_site, default_config
@@ -254,6 +255,12 @@ def _fix_json(config: Config, detection: Detection,
 DEPRECATED_ALIASES = {"audit": "sweep", "fix": "prescribe"}
 
 
+def _write_text(path: str, text: str) -> None:
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+
+
 def _add_sweep_args(audit: argparse.ArgumentParser) -> None:
     audit.add_argument("url", nargs="?", help="Site root. Omit when using --config.")
     audit.add_argument("--config", help="Path to omnirank.config.json")
@@ -266,6 +273,10 @@ def _add_sweep_args(audit: argparse.ArgumentParser) -> None:
     audit.add_argument("--top", type=int, default=None,
                        help="Limit the grouped summary to the top N groups "
                             "(default: all). Ignored with --detail.")
+    audit.add_argument("--sarif", metavar="PATH", default=None,
+                       help="Also write the report as SARIF 2.1.0 to PATH.")
+    audit.add_argument("--junit", metavar="PATH", default=None,
+                       help="Also write the report as JUnit XML to PATH.")
 
 
 def _add_prescribe_args(fix: argparse.ArgumentParser) -> None:
@@ -376,6 +387,17 @@ def main(argv: list[str] | None = None) -> int:
 
     print(_summarise(report, fail_on, detail=args.detail, top=args.top))
     print(f"  report: {written}")
+
+    # Opt-in extra formats, written after the normal output so that stdout, stderr
+    # and the exit code are identical with or without the flags.
+    if args.sarif or args.junit:
+        from .formats import to_junit, to_sarif
+
+        data = report.to_dict()
+        if args.sarif:
+            _write_text(args.sarif, json.dumps(to_sarif(data), indent=2) + "\n")
+        if args.junit:
+            _write_text(args.junit, to_junit(data) + "\n")
 
     return 1 if report.has_failures(fail_on) else 0
 

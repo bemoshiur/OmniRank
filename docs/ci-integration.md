@@ -179,6 +179,13 @@ Findings from gates you did **not** list in `--fail-on` are still computed and s
 in the JSON report and terminal summary — they just do not fail the build. Nothing is
 hidden; `--fail-on` only controls the exit code.
 
+## SARIF, JUnit and the composite Action
+
+`omnirank sweep --sarif PATH --junit PATH` writes SARIF 2.1.0 and JUnit XML next to the
+normal report, and the repository ships a composite GitHub Action that does this for you.
+It is not on the Marketplace and its SARIF display in the Security tab is unverified; see
+[github-action.md](github-action.md).
+
 ## See also
 
 - [audit-guide.md](audit-guide.md#gate-reference) — every gate, its severity, and what

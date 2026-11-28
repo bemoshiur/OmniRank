@@ -355,6 +355,14 @@ a build.
 The full reasoning, plus a GitLab CI job and a generic shell script, is in
 [ci-integration.md](docs/ci-integration.md).
 
+### GitHub Action, SARIF and JUnit
+
+`omnirank sweep --sarif omnirank.sarif --junit omnirank.xml` also writes the report as
+SARIF 2.1.0 and JUnit XML, and the repository root holds a composite Action
+(`uses: bemoshiur/OmniRank@main`) that wraps it. The Action is not published to the
+GitHub Marketplace, and SARIF display in the Security tab has not been verified on a real
+repository. See [docs/github-action.md](docs/github-action.md).
+
 ## Design principles
 
 **Real-only.** No fabricated statistics, ratings, reviews or testimonials. `facts.statistics`
