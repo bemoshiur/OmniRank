@@ -611,14 +611,13 @@ def test_fixture_sites_are_untouched_by_the_suite():
         assert ".omnirank" not in path.parts
 
 
-def test_next_ignores_a_commented_out_metadata_export(tmp_path):
+def test_next_refuses_to_insert_beside_a_commented_out_metadata_export(tmp_path):
+    # Round 2 textual guard: any other mention of `metadata` blocks an insertion.
     root = site(tmp_path, "nextjs")
     page = root / "app/about/page.tsx"
     page.write_text('/*\nexport const metadata = { title: "old" };\n*/\n' + page.read_text())
     planned = A.plan(root, f"{SITE}/about", [A.set_description("D")])
-    assert planned.refused == []
-    assert planned.after.count("export const metadata") == 2   # comment + the new one
-    assert '{ title: "old" }' in planned.after
+    assert planned.diff == "" and "mentions `metadata`" in planned.refused[0][1]
 
 
 def test_next_single_line_metadata_gets_inline_properties(tmp_path):
@@ -676,20 +675,17 @@ def test_r1_an_export_inside_a_template_literal_is_never_edited(tmp_path):
         "const doc = `\nexport const metadata = { title: \"Doc\" };\n`;\n\n"
         "export default function P() {\n  return (\n    <main>{doc}</main>\n  );\n}\n"))
     planned = A.plan(root, f"{SITE}/about", [A.set_description("D")])
-    assert 'export const metadata = { title: "Doc" };\n`;' in planned.after
-    assert planned.after.count('description: "D"') == 1
-    assert "\nexport const metadata = {\n  description: \"D\",\n};\n\nexport default" \
-        in planned.after
+    assert planned.diff == ""          # neither the template edited nor a twin added
+    assert "mentions `metadata`" in planned.refused[0][1]
 
 
-def test_r1_a_template_literal_beside_the_real_export_is_not_ambiguous(tmp_path):
+def test_r1_a_template_literal_beside_the_real_export_is_refused(tmp_path):
     root = next_page(tmp_path, (
         'export const metadata = { title: "Home" };\n'
         "const doc = `export const metadata = { title: \"Doc\" };`;\n"
         "export default function P() {\n  return (\n    <main>{doc}</main>\n  );\n}\n"))
     planned = A.plan(root, f"{SITE}/about", [A.set_description("D")])
-    assert planned.refused == []
-    assert 'export const metadata = { title: "Home", description: "D" };' in planned.after
+    assert planned.diff == "" and "disagrees" in planned.refused[0][1]
 
 
 def test_r1_jsx_text_with_an_apostrophe_does_not_confuse_the_scanner(tmp_path):
@@ -836,3 +832,58 @@ def test_r11_a_canonical_inside_noscript_is_refused(tmp_path):
     planned = A.plan(tmp_path, f"{SITE}/", [A.set_canonical(f"{SITE}/")],
                      detection=Detection("static", "high", ("index.html",)))
     assert planned.diff == "" and "noscript" in planned.refused[0][1]
+
+
+# --- review round 2: regex/division ambiguity and textual guards ----------------------------
+
+PAGE_TAIL = "export default function P() {\n  return (\n    <main>x</main>\n  );\n}\n"
+
+
+def refused_page(tmp_path: Path, head: str, balance: str = "") -> A.Planned:
+    root = next_page(tmp_path, head + balance + PAGE_TAIL)
+    return A.plan(root, f"{SITE}/about", [A.set_description("D")])
+
+
+@pytest.mark.parametrize("head", [
+    ('export const metadata = { title: "Home" };\n'
+    "function f(s) { if (s) /`/.test(s); return `x`; }\n"),
+    ('export const metadata = { title: "Home" };\nconst total = 4;\n'
+    "const h = total! / 2 + `/`;\n"),
+    'export const metadata = { title: "Home" };\nlet i = 0;\nconst h = i++ / 2 + `/`;\n',
+    'export const metadata = { title: "Home" };\nfunction f(){}\n/`/.test("x");\n',
+    "if (s) /'/.test(s); export const metadata = { title: \"Home\" }; // it's\n",
+    ("function f(s) { if (s) /`/.test(s); }\n"
+    'const doc = `export const metadata = {title:"Fake"}`;\n'),
+], ids=["paren-regex", "non-null", "postfix", "block-regex", "one-line", "fake-export"])
+@pytest.mark.parametrize("balance", ["", "// `\n"], ids=["odd", "balanced"])
+def test_n1_an_ambiguous_slash_refuses(tmp_path, head, balance):
+    # "balanced": a later backtick in a comment keeps a MISREAD file balanced,
+    # so the lexer cannot rely on running off the end to notice.
+    planned = refused_page(tmp_path, head, balance)
+    assert planned.diff == ""
+    assert planned.refused, "an ambiguous file must be refused, not silently skipped"
+
+
+def test_n1_a_keyword_named_property_is_division(tmp_path):
+    root = next_page(tmp_path, 'export const metadata = { title: "Home" };\n'
+                               "const m = { default: 4 };\nconst h = m.default / 2 + `/`;\n"
+                               + PAGE_TAIL)
+    planned = A.plan(root, f"{SITE}/about", [A.set_description("D")])
+    assert planned.refused == []
+    assert 'export const metadata = { title: "Home", description: "D" };' in planned.after
+    assert planned.after.count("metadata") == 1
+
+
+def test_n2_a_metadata_declared_after_another_binding_is_not_duplicated(tmp_path):
+    planned = refused_page(tmp_path, 'export const a = 1, metadata = { title: "Home" };\n')
+    assert planned.diff == "" and "metadata" in planned.refused[0][1]
+
+
+def test_n3_use_client_after_another_directive(tmp_path):
+    planned = refused_page(tmp_path, "'use strict';\n\"use client\";\n\n")
+    assert planned.diff == "" and "Client Component" in planned.refused[0][1]
+
+
+def test_n1_textual_guard_refuses_any_other_metadata_mention(tmp_path):
+    planned = refused_page(tmp_path, "// export const metadata = {};\n")
+    assert planned.diff == "" and "metadata" in planned.refused[0][1]

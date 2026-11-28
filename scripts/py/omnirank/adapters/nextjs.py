@@ -51,8 +51,24 @@ _GENERATE = re.compile(
     r"|\bexport\s+(?:const|let|var)\s+generateMetadata\b")
 _REEXPORT = re.compile(r"\bexport\s*\{[^}]*\b(?:metadata|generateMetadata)\b[^}]*\}"
                        r"|\bexport\s*\*")
-_USE_CLIENT = re.compile(r"""^(?:[\s\ufeff]|//[^\n]*\n|/\*.*?\*/)*(['"])use client\1""",
-                         re.DOTALL)
+_PROLOGUE_GAP = re.compile(r"(?:[\s\ufeff;]|//[^\n]*(?:\n|$)|/\*.*?\*/)*", re.DOTALL)
+_DIRECTIVE = re.compile(r"'[^'\\\n]*'|\"[^\"\\\n]*\"")
+_TEXT_EXPORT = re.compile(r"\bexport\s+const\s+metadata\b")
+_METADATA_WORD = re.compile(r"(?<![\w$])metadata(?![\w$])")
+
+
+def is_client_component(text: str) -> bool:
+    """True when the directive prologue (string-literal statements before the
+    first other statement, e.g. 'use strict' then 'use client') has 'use client'."""
+    i = 0
+    while True:
+        i = _PROLOGUE_GAP.match(text, i).end()
+        directive = _DIRECTIVE.match(text, i)
+        if directive is None:
+            return False
+        if directive.group(0)[1:-1] == "use client":
+            return True
+        i = directive.end()
 _IDENT = re.compile(r"[A-Za-z_$][\w$]*")
 _NUMBER = re.compile(r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
 
@@ -297,6 +313,12 @@ def find_metadata(text: str) -> Obj | None:
         raise Refused("the file declares `export const metadata` more than once")
     if not found:
         return None
+    # Belt and braces: the raw text must agree with the lexer.
+    textual = list(_TEXT_EXPORT.finditer(text))
+    if len(textual) != 1 or textual[0].start() != found[0][0].start:
+        raise Refused(f"the text holds {len(textual)} `export const metadata` "
+                      "occurrence(s) and the code scan disagrees about which one is "
+                      "real; refusing rather than guess")
     name = found[0][2]
     match = re.compile(r"\s*(?::\s*[A-Za-z_$][\w$.]*\s*)?=\s*").match(text, name.end)
     if match is None:
@@ -444,6 +466,11 @@ def _edit_title(text: str, obj: Obj, value: str, layouts) -> str:
 
 def _insert_metadata(text: str, edit_path: list[str], value) -> str:
     """A page with no metadata export: add one before `export default`."""
+    mentions = len(_METADATA_WORD.findall(text))
+    if mentions:
+        raise Refused(f"the page has no recognised metadata export but mentions "
+                      f"`metadata` {mentions} time(s) (in a comment, string or another "
+                      "declaration); adding an export could duplicate or shadow it")
     tokens = lexed(text).tokens
     defaults = [t for i, t in enumerate(tokens[:-1])
                 if t.depth == 0 and t.text == "export" and tokens[i + 1].text == "default"
@@ -585,7 +612,7 @@ class NextAdapter(Adapter):
         generated = _generate_refusal(text)
         if generated is not None:
             raise Refused(generated)
-        if _USE_CLIENT.match(text):
+        if is_client_component(text):
             raise Refused("the page is a Client Component ('use client'); Next.js only "
                           "reads metadata from Server Components")
         if edit.kind == "og" and edit.name == "og:image":
