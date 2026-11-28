@@ -166,8 +166,8 @@ writes them, behind those guarantees — see [Apply fixes, and undo them](#apply
 shipped as a site-gates/AnswerBlock-bands/perf release instead, folded into the existing
 `audit` skill rather than a new one. The unreleased `omnirank aeo` command covers the
 on-page rule checks, but there is still no `aeo-onpage` skill and nothing writes to a site. Treat every target version in this table as
-directional, not a commitment — none has a firm date. Adapters for WordPress, Jekyll,
-Shopify, Astro, Vue and Svelte land at v1.0. None of the skills in this table exist in the
+directional, not a commitment — none has a firm date. An Astro adapter already exists (see `apply`
+below); adapters for WordPress, Jekyll, Shopify, Vue and Svelte land at v1.0. None of the skills in this table exist in the
 installed package today — asking Claude Code to "write our JSON-LD" or "submit this URL to
 Google" will not trigger anything, because `aeo-onpage` and `indexing` are not built yet.
 
@@ -579,6 +579,8 @@ applicable, and every command shown was actually run (recorded terminal output w
 | [configuration.md](docs/configuration.md) | Every `omnirank.config.json` field, with a complete example |
 | [audit-guide.md](docs/audit-guide.md) | The `audit` skill in depth: every gate, the scoring formula, a worked example |
 | [aeo-onpage.md](docs/aeo-onpage.md) | `omnirank aeo`: the 12 on-page rules, sourced diffs, TODO blocks, limits |
+| [schema-generator.md](docs/schema-generator.md) | `omnirank schema generate`, `list` and `validate`: the no-fabrication gate, the type catalog, eligibility limits |
+| [apply.md](docs/apply.md) | `omnirank apply` and `undo`: dry run by default, journal, what `--write` refuses, exit codes |
 | [blog-pack.md](docs/blog-pack.md) | `omnirank pack blog`: frontmatter, dates, links, feeds, refresh warning, Search Console CSV |
 | [ai-product-pack.md](docs/ai-product-pack.md) | `omnirank pack product`: manifest-based markup, docs health, agent discovery, crawler policy |
 | [geo-artifacts-guide.md](docs/geo-artifacts-guide.md) | Generating the three GEO artifacts and the OpenNext/CloudFront 403 trap |

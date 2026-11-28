@@ -84,7 +84,8 @@ existing site source files.
 Only when you ask. `omnirank prescribe` locates each finding, prints the unified diff it
 would apply, and stops — there is no `--write` flag, and passing one exits `2`. The
 unreleased `omnirank apply` is a dry run by default; with `--write` it writes the
-`mechanical` fixes into `.html` files, journaled and reversible with `omnirank undo`,
+`mechanical` fixes into `.html` files (and, through a framework adapter, Next.js App Router
+and Astro `.tsx`/`.jsx`/`.astro` pages, canonical only from the CLI), journaled and reversible with `omnirank undo`,
 and refuses secrets, lockfiles, symlinks and files with uncommitted changes. See
 [fix-preview.md](fix-preview.md) and [apply.md](apply.md).
 
