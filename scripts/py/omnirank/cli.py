@@ -330,7 +330,7 @@ def _build_parser() -> argparse.ArgumentParser:
                      help="JSON file with real records for catalog types (prices, events, "
                           "jobs, reviews); every value is still gated")
     gen.add_argument("--json", action="store_true",
-                     help="Emit {jsonld, omitted, sources, script} as JSON")
+                     help="Emit {jsonld, omitted, sources, script, notes, evidence} as JSON")
     lst = schema_sub.add_parser(
         "list", help="List every type the generator supports, with evidence tag and "
                      "eligibility status")

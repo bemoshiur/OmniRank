@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Mapping
+from dataclasses import replace
 
 from bs4 import BeautifulSoup, Tag
 from soupsieve.util import SelectorSyntaxError
@@ -33,7 +34,7 @@ from .catalog_specs import (
 )
 from .extract import _absolute, _clean, _visible, parse_frontmatter
 from .gate import Fact, Gap, Gate
-from .vocab import is_http_url, is_subtype
+from .vocab import is_http_url, is_subtype, rating_problem
 
 CONTEXT = "https://schema.org"
 RICH_RESULTS_ENDED_NOTE = (
@@ -102,18 +103,58 @@ def merge_rec(*recs: Mapping) -> dict:
 # --- html ------------------------------------------------------------------------------
 
 
-def visible_text(html: str) -> str:
+_OPACITY0 = re.compile(r"opacity:0(?:;|!|$)")
+
+
+def _hidden(el: Tag) -> bool:
+    style = (el.get("style") or "").replace(" ", "").lower()
+    classes = " ".join(el.get("class") or []).lower().split()
+    return (el.has_attr("hidden") or el.get("aria-hidden") == "true"
+            or "display:none" in style or "visibility:hidden" in style
+            or bool(_OPACITY0.search(style)) or "sr-only" in classes)
+
+
+def _clean_soup(html: str) -> BeautifulSoup:
+    """The page with everything a user cannot read removed."""
     soup = BeautifulSoup(html, "lxml")
-    for el in soup.find_all(["script", "style", "template", "noscript", "head"]):
+    for el in soup.find_all(["script", "style", "template", "noscript", "head", "textarea",
+                             "select", "option", "datalist"]):
+        el.decompose()
+    for el in soup.select("svg title"):
         el.decompose()
     for el in list(soup.find_all(True)):
         if getattr(el, "decomposed", False) or el.attrs is None:
             continue
-        style = (el.get("style") or "").replace(" ", "").lower()
-        if el.has_attr("hidden") or el.get("aria-hidden") == "true" \
-                or "display:none" in style or "visibility:hidden" in style:
+        if _hidden(el):
             el.decompose()
-    return norm(soup.get_text(" "))
+    return soup
+
+
+def visible_text(html: str) -> str:
+    return norm(_clean_soup(html).get_text(" "))
+
+
+def visible_blocks(html: str) -> frozenset[str]:
+    """Normalised text of every visible element: the units a whole answer can match."""
+    return frozenset(t for el in _clean_soup(html).find_all(True)
+                     if (t := norm(el.get_text(" "))))
+
+
+def _has_token(text: str, needle: str) -> bool:
+    """``needle`` occurs in ``text`` as whole words; a number is not part of a longer one."""
+    if not needle:
+        return False
+    if re.fullmatch(r"-?[0-9]+(\.[0-9]+)?", needle):
+        pattern = rf"(?<![0-9.,-]){re.escape(needle)}(?![0-9]|[.,][0-9])"
+    else:
+        pattern = rf"(?<!\w){re.escape(needle)}(?!\w)"
+    return re.search(pattern, text) is not None
+
+
+def _near(text: str, a: str, b: str, window: int = 600) -> bool:
+    ia = [m.start() for m in re.finditer(re.escape(a), text)]
+    ib = [m.start() for m in re.finditer(re.escape(b), text)]
+    return any(abs(x - y) <= window for x in ia for y in ib)
 
 
 def _itemtype_names(el: Tag) -> list[str]:
@@ -170,8 +211,9 @@ def _micro(scope_el: Tag, members: tuple, label: str, order: dict, base: str | N
         if not els:
             continue
         if isinstance(m, P):
-            facts = [f for el in els if (f := _read(
-                el, m, f"html:microdata {label}.{m.name}@{order.get(id(el), 0)}"))]
+            facts = [replace(f, claim=f"html:element@{order.get(id(el), 0)}")
+                     for el in els if (f := _read(
+                         el, m, f"html:microdata {label}.{m.name}@{order.get(id(el), 0)}"))]
             if m.kind in ("texts", "urls") and facts:
                 vals = [f.value for f in facts]
                 rec[m.name] = Fact(vals, facts[0].where if len(facts) == 1
@@ -189,7 +231,8 @@ def _micro(scope_el: Tag, members: tuple, label: str, order: dict, base: str | N
                     f = _read(el, P(m.scalar), f"html:microdata {label}.{m.name}"
                               f"@{order.get(id(el), 0)}")
                     if f:
-                        items.append({m.scalar: f})
+                        items.append({m.scalar: replace(
+                            f, claim=f"html:element@{order.get(id(el), 0)}")})
             if items:
                 rec[m.name] = items if m.many else items[0]
     return rec
@@ -295,10 +338,11 @@ def _absolutize_urls(rec, base):
 
 class _Build:
     def __init__(self, spec: Spec, type_: str, facts: Mapping[str, Fact], rec: dict,
-                 page_text: str | None):
+                 page_text: str | None, blocks: frozenset[str] | None = None):
         self.spec, self.type, self.f = spec, type_, dict(facts)
-        self.rec, self.page_text = rec, page_text
+        self.rec, self.page_text, self.blocks = rec, page_text, blocks
         self.g = Gate(exclusive_html=True)
+        self.unconfirmed: list[str] = []
 
     # facts the page/config offer as a fallback (a real source, never a default)
     def fb(self, key: str | None) -> Fact | None:
@@ -340,7 +384,7 @@ class _Build:
                                   f"{', '.join(names)}", p.req)
                 return None
             out.append(f"https://schema.org/{hit}" if as_url else hit)
-        return Fact(out if isinstance(fact.value, list) else out[0], fact.where)
+        return replace(fact, value=out if isinstance(fact.value, list) else out[0])
 
     def _prop(self, node: dict, scope: str, path: str, p: P, fact: Fact | None) -> None:
         label = f"{scope}.{path}"
@@ -354,26 +398,52 @@ class _Build:
             kind = ("urls" if as_url else "texts") if many else ("url" if as_url else "text")
         elif fact is not None and kind == "int" and isinstance(fact.value, str) \
                 and fact.value.strip().isdigit() and fact.value.strip().isascii():
-            fact = Fact(int(fact.value.strip()), fact.where)
+            fact = replace(fact, value=int(fact.value.strip()))
         if fact is not None and p.vis and not self._visible_ok(label, p, fact):
             return
         self.g.emit(node, scope, p.name, fact, path=path, required=p.req, kind=kind)
 
     def _visible_ok(self, label: str, p: P, fact: Fact) -> bool:
-        if fact.where.startswith("derived:"):
-            return True
+        if fact.where.startswith("html:"):
+            return True  # read from a visible element of the page, so visible by construction
         if self.page_text is None:
             if p.vis == "strict":
                 self.g.gap(label, "cannot confirm the text is visible: no rendered page was "
                                   "given (pass --page or --file <html>)", p.req)
                 return False
+            self.unconfirmed.append(label)
             return True
         values = fact.value if isinstance(fact.value, list) else [fact.value]
         for v in values:
-            if norm(v) not in self.page_text:
-                self.g.gap(label, f"value from {fact.where} {NOT_VISIBLE}", p.req)
+            text = norm(v)
+            if p.vis == "strict":
+                found = text in self.blocks if self.blocks is not None else _has_token(
+                    self.page_text, text)
+                why = "is not the full text of any visible block of the page"
+            else:
+                found = _has_token(self.page_text, text)
+                why = "was not found as a whole word or number in the page's visible text"
+            if not found:
+                self.g.gap(label, f"value from {fact.where} {why}; {NOT_VISIBLE}", p.req)
                 return False
         return True
+
+    def _review_near(self, node: dict, prefix: str) -> str | None:
+        """A review read from input must show its author next to its rating and text."""
+        if self.page_text is None:
+            return None
+        if all(w.startswith("html:") for k, w in self.g.sources.items()
+               if k.startswith(prefix + ".")):
+            return None
+        author = norm((node.get("author") or {}).get("name", ""))
+        if not author:
+            return None
+        parts = [norm(node["reviewBody"])] if node.get("reviewBody") else []
+        parts.append(norm((node.get("reviewRating") or {}).get("ratingValue", "")))
+        for part in parts:
+            if part and not _near(self.page_text, author, part):
+                return f"the author is not visible next to {part!r}"
+        return None
 
     def members(self, node: dict, scope: str, prefix: str, members: tuple, rec: dict) -> None:
         for m in members:
@@ -404,6 +474,12 @@ class _Build:
             node: dict = {"@type": c.type}
             self.members(node, scope, f"{here}.", c.props, item)
             missing = [alt for alt in c.needs if not any(a in node for a in alt.split("|"))]
+            if not missing and c.type in ("Rating", "AggregateRating") \
+                    and (why := rating_problem(node)):
+                missing = [f"a ratingValue in range ({why})"]
+            if not missing and c.type == "Review" \
+                    and (why := self._review_near(node, f"{scope}.{here}")):
+                missing = [f"a visible review: {why}"]
             if len(node) == 1 or missing:
                 self._drop(f"{scope}.{here}")
                 if value is not None:
@@ -438,7 +514,8 @@ def _unknown_keys(raw, members: tuple, scope: str, path: str = "") -> list[Gap]:
 
 def generate_catalog(type_: str, facts: Mapping[str, Fact] | None = None, *,
                      data: Mapping | None = None, records: tuple = (),
-                     page_text: str | None = None, html: str | None = None):
+                     page_text: str | None = None, html: str | None = None,
+                     page_blocks: frozenset[str] | None = None):
     """Build the JSON-LD for a catalog type. ``records`` are lower-priority sources
     (frontmatter, then page) and ``page_text`` is the page's visible text (normalised)."""
     from .core import SchemaResult
@@ -452,7 +529,7 @@ def generate_catalog(type_: str, facts: Mapping[str, Fact] | None = None, *,
         page_text = norm(page_text)
     if type_ == "Speakable":
         return _speakable(spec, facts, data or {}, html)
-    b = _Build(spec, type_, facts, rec, page_text)
+    b = _Build(spec, type_, facts, rec, page_text, page_blocks)
     notes = list(spec.notes)
     if spec.page_only and page_text is None:
         b.g.gap(type_, f"{type_} describes content that must be visible on the page, so it "
@@ -462,6 +539,9 @@ def generate_catalog(type_: str, facts: Mapping[str, Fact] | None = None, *,
                             notes, spec.evidence)
     node: dict = {"@type": type_}
     b.members(node, type_, "", spec.members, rec)
+    if type_ == "Review" and (why := b._review_near(node, "Review")):
+        b.g.gap("Review", f"review not emitted: {why}", True)
+        node.pop("reviewRating", None)
     missing = [i for i in spec.ident if i not in node]
     if missing:
         b.g.gap(type_, f"nothing emitted: {', '.join(missing)} not found, so there is no "
@@ -475,6 +555,11 @@ def generate_catalog(type_: str, facts: Mapping[str, Fact] | None = None, *,
                     **{k: v for k, v in node.items() if k != "@type"}}
         graph = [node]
     gaps = b.g.omitted + _unknown_keys(data, spec.members, type_)
+    kept = [lab for lab in dict.fromkeys(b.unconfirmed) if lab in b.g.sources]
+    if kept:
+        notes.append("Visibility not confirmed: no rendered page was given, so these prices, "
+                     "ratings, reviews and texts were not checked against what users can "
+                     "see: " + ", ".join(kept))
     return SchemaResult({"@context": CONTEXT, "@graph": graph}, gaps, b.g.sources, notes,
                         spec.evidence)
 
@@ -538,13 +623,13 @@ def generate_from_sources(type_: str, *, html: str | None = None,
     if html is not None:
         layers.append(facts_from_html(html, page_url))
     facts = merge_facts(*layers, config_facts or {})
-    page_text = None
+    page_text = blocks = None
     if html is not None:
-        page_text = visible_text(html)
+        page_text, blocks = visible_text(html), visible_blocks(html)
         url = facts["page.url"].value if "page.url" in facts else page_url
         records.append(record_from_html(html, url, type_))
     return generate_catalog(type_, facts, data=data, records=tuple(records),
-                            page_text=page_text, html=html)
+                            page_text=page_text, html=html, page_blocks=blocks)
 
 
 # --- catalog listing ---------------------------------------------------------------------
@@ -553,12 +638,15 @@ def generate_from_sources(type_: str, *, html: str | None = None,
 def listing() -> list[dict]:
     """Every generator type with its evidence tag and eligibility status."""
     from .core import TYPES as CORE_TYPES
-    from .validate import ELIGIBILITY, ELIGIBILITY_CHECKED_ON
+    from .validate import ELIGIBILITY, ELIGIBILITY_CHECKED_ON, ELIGIBILITY_RETIRED
 
     rows = []
     for t in sorted(set(CORE_TYPES) | CATALOG_TYPES):
         spec = SPECS.get(t)
-        if t in ("FAQPage", "HowTo"):
+        if t in ELIGIBILITY_RETIRED:
+            elig = (f"rich result retired (checked_on {ELIGIBILITY_CHECKED_ON}, "
+                    f"{ELIGIBILITY_RETIRED[t]})")
+        elif t in ("FAQPage", "HowTo"):
             elig = "rich results ended; content structure only"
         elif t == "Speakable":
             elig = "not tabulated (beta, English/US only)"

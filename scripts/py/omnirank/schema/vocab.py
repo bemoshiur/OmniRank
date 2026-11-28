@@ -281,3 +281,24 @@ def is_duration(value: object) -> bool:
 def is_time(value: object) -> bool:
     """24-hour ``HH:MM`` (optionally ``:SS``)."""
     return isinstance(value, str) and bool(_TIME.match(value))
+
+
+def rating_problem(node: dict) -> str | None:
+    """Why a Rating node's ``ratingValue`` is out of range, or None.
+
+    The range is ``worstRating``..``bestRating`` with schema.org's defaults of 1 and 5.
+    Values that are not numbers are left to the type checks.
+    """
+    def num(key, default):
+        raw = node.get(key, default)
+        if isinstance(raw, bool) or not is_number(raw):
+            return None
+        return float(raw)
+
+    value, worst, best = num("ratingValue", None), num("worstRating", 1), num("bestRating", 5)
+    if value is None or worst is None or best is None:
+        return None
+    if worst > best or not worst <= value <= best:
+        return (f"ratingValue {node['ratingValue']} is outside the range {node.get('worstRating', 1)}"
+                f" to {node.get('bestRating', 5)} (worstRating and bestRating default to 1 and 5)")
+    return None
