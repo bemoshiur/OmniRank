@@ -91,7 +91,8 @@ Detection reads files on disk and reports what decided it:
 
 Recognised: `next-app-router`, `next-pages-router`, `astro`, `nuxt`, `sveltekit`,
 `hugo`, `jekyll`, `eleventy`, `wordpress`, `static`, and `unknown`. Locators exist for
-`next-app-router`, `static`, `jekyll` and `hugo`; every other framework reports
+`next-app-router`, `static`, `jekyll`, `hugo` and (unreleased) `astro` static routes under
+`src/pages/`; every other framework reports
 locator confidence `none`, which demotes its findings to `display-only`. That is
 honest rather than helpful, and it is deliberate: a bespoke project is the common
 case, and a confident diff against the wrong file is worse than no diff at all.

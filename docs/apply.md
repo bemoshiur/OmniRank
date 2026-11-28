@@ -15,7 +15,8 @@ Unreleased: `apply` and `undo` are newer than release 0.4.0.
 ## What it writes
 
 Only the four `mechanical` fixes (see [fix-preview.md](fix-preview.md)), only into
-`.html`/`.htm` files, and only when every check below passes:
+`.html`/`.htm` files (and, through a [framework adapter](#framework-adapters), Next.js
+App Router and Astro page files), and only when every check below passes:
 
 - the locator found the file with confidence `exact`. A file found with `inferred`
   confidence is written only with `--allow-inferred`, and that flag lifts nothing else:
@@ -30,10 +31,13 @@ Everything else is listed under `SKIPPED` with the reason. `--only ID [ID ...]` 
 run to those finding ids, for example `--only seo.canonical.missing`; an id apply cannot
 write is a usage error (exit 2). Put the URL before `--only`.
 
-Today that means static HTML sites and Jekyll source pages that are `.html` files. A
-Next.js metadata export or a Markdown page (Jekyll, Hugo) is located and named but never
-edited (the reason is printed), and there is no framework adapter that writes Next.js or
-Astro files yet.
+Today that means static HTML sites and Jekyll source pages that are `.html` files, plus
+two canonical fixes on Next.js App Router and Astro pages (next section). A Markdown page
+(Jekyll, Hugo, Astro `.md`) is located and named but never edited (the reason is printed).
+
+`apply` and `prescribe` differ in one place: for a Next.js or Astro page, `prescribe`
+still prints the generic deferral for the canonical fixes (its output is unchanged), while
+`apply` expresses them through the adapter and prints that diff.
 
 ## What it refuses
 
@@ -46,7 +50,7 @@ These are refusals, not warnings. Nothing is guessed.
 | Key and credential files (`*.pem`, `*.key`, `id_rsa`, `.npmrc`, `credentials.json` and similar) | Secrets |
 | Lockfiles (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `poetry.lock`, `Cargo.lock`, `go.sum`, any `*.lock`, and similar) | Never edited |
 | Anything inside `.git/`, `.omnirank/`, `node_modules/` | Never edited |
-| Any file type other than `.html`/`.htm` | Only what the generators edit |
+| Any file type other than `.html`/`.htm` | Only what the generators edit. The one widening: a framework adapter's own file types (`.tsx`, `.jsx`, `.ts`, `.js` for Next.js; `.astro` for Astro), only for a file the adapter edited **and** the locator found with confidence `exact`. `--allow-inferred` never widens the file types. Every other refusal in this table still applies to those files |
 | A file with uncommitted changes, an untracked file, or a git-ignored file | Git could not restore your work. `--force` overrides. The check asks the repository that owns the file, so files inside a submodule or a nested repository are checked against that repository |
 | A read-only file (no owner write bit) | `--force` overrides; the read-only mode is kept |
 | A path whose case differs from the name on disk (`index.html` when the file is `Index.html`, on a case-insensitive filesystem) | The file the locator named is not the file on disk |
@@ -61,6 +65,91 @@ second is skipped with "re-run apply afterwards to pick it up".
 
 Uncommitted changes in other files are left alone; apply prints one line saying the
 working tree has uncommitted changes elsewhere.
+
+## Framework adapters
+
+An adapter turns an abstract page edit into a concrete edit of one framework's source
+file. The adapter is chosen from the detected framework (`omnirank sweep` prints it as
+`framework:`), never guessed:
+
+| Framework detected | Adapter | Writes |
+|---|---|---|
+| static, Jekyll, Hugo | `html` | the `<head>` of `.html`/`.htm` files (Hugo's `.md` content is refused) |
+| Next.js App Router | `nextjs` | the page's `export const metadata` object, and a JSON-LD `<script>` in the page component |
+| Astro | `astro` | the page's own `<head>`, or the props it passes to its layout component |
+
+Any other framework (Next.js pages router, Nuxt, SvelteKit, Eleventy, WordPress, unknown)
+is skipped with the reason `no adapter for framework ...`.
+
+The edits an adapter understands: set the title, the meta description, the canonical
+URL, an Open Graph property (`og:title`, `og:description`, `og:url`, `og:type`,
+`og:site_name`, `og:locale`, `og:image`), the robots meta, the `<html lang>`, and inject a
+JSON-LD block (a single node, or the `@graph` that `omnirank schema generate` builds; an
+empty `@graph` is never written).
+
+Rules every adapter follows:
+
+- **Replace, never duplicate.** An existing tag or field is edited in place. A JSON-LD
+  block is matched by its nodes (`@type`, and `@id` when both sides have one) and
+  replaced; a block that also holds other nodes is refused rather than overwritten. A value
+  already equal to the requested one is left alone, so a second run finds nothing to write.
+- **Refuse, never guess.** Two candidate tags, a tag outside `<head>`, a value computed by
+  code, an existing JSON-LD block that does not parse or is computed: the edit is skipped
+  with the reason and the other edits still go ahead.
+- **Splice, never reformat.** Only the edited value or the inserted lines change; quotes,
+  indentation and line endings follow the file.
+
+What each adapter refuses:
+
+- **HTML:** a page without exactly one `</head>`; a tag the HTML parser and the source
+  scan count differently (for example inside an inline `<svg>`).
+- **Next.js:** a page that exports `generateMetadata` (it computes metadata at request
+  time; OmniRank never rewrites a function body); a `metadata` object that is not a plain
+  literal (a spread, a variable, a function call, a template literal with `${}`, a
+  shorthand or computed key); a Client Component (`'use client'`); `<html lang>`, which
+  lives in the root layout and applies to every route. Next.js merges metadata shallowly,
+  so adding `alternates`, `openGraph`, `robots` or `twitter` to a page is refused when a
+  layout above it sets that object (or computes its metadata). When a layout sets
+  `title.template` (or computes its metadata) the title is written as
+  `title: { absolute: "..." }`, which renders exactly the requested text. A page with no
+  metadata export gets one, inserted before `export default`. JSON-LD goes in as
+  `<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: "..." }} />`, the
+  first child of the element the default-exported component returns; any other component
+  shape is refused.
+- **Astro:** a value written as `{expression}` is edited only when it is a single
+  `const name = "..."` in the frontmatter used exactly once; anything else is refused. A
+  page without its own `<head>` must be one imported layout component wrapping the whole
+  template; the layout is read, never written, and an edit is made only when the layout
+  renders that tag from a prop (`<title>{title}</title>`), by setting the prop on the page.
+  JSON-LD goes in as `<script type="application/ld+json" set:html={"..."} />`.
+
+Only static routes are located for Astro (`src/pages/about.astro` or
+`src/pages/about/index.astro`, exactly one of them); dynamic routes, `_`-prefixed files and
+projects whose `astro.config` sets `base`, `i18n` or `redirects` are not located. A
+Next.js dynamic route is located with `inferred` confidence and never written by an adapter.
+
+**What `omnirank apply` routes through an adapter today:** `seo.canonical.missing` (add a
+canonical where none is declared: `alternates.canonical` on Next.js, a `<link
+rel=canonical>` in an Astro page's head or a canonical prop its layout renders) and
+`seo.canonical.chained` (repoint an existing canonical at a proven-terminal target), on
+Next.js and Astro pages. The other edits (title, description, Open Graph, robots, lang,
+JSON-LD) have no CLI flag yet; they are available from Python and use the same engine,
+checks, journal and undo:
+
+```python
+from omnirank import adapters
+from omnirank.apply import engine
+
+edits = [adapters.set_title("Acme widgets"),
+         adapters.set_description("We make widgets."),
+         adapters.inject_jsonld(schema_result.jsonld)]   # from omnirank.schema.generate
+detection, candidates = engine.plan_edits(".", "https://example.com/about", edits)
+decision = engine.decide(".", candidates)           # refusals are in decision.skipped
+engine.write(".", decision.changes, site="https://example.com")
+```
+
+The journal records the adapter for each file (`"adapter": "nextjs"`), and `undo` uses it
+to apply the same file-type rule when restoring.
 
 ## How a write happens
 

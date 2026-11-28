@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 from .applicability import LocatorConfidence
@@ -339,16 +339,60 @@ def _locate_hugo(route: str, root: Path) -> Location:
     return _locate_by_convention(root, names)
 
 
+ASTRO_PAGES = "src/pages"
+_ASTRO_PAGE_SUFFIXES = (".astro", ".md", ".mdx", ".html")
+_ASTRO_CONFIGS = ("astro.config.mjs", "astro.config.js", "astro.config.ts",
+                  "astro.config.mts", "astro.config.cjs")
+
+
+def _astro_base_configured(root: Path) -> bool:
+    """True when astro.config sets `base`, `i18n` or `redirects` -- routing
+    options this resolver does not model -- or cannot be read; it then refuses."""
+    for name in _ASTRO_CONFIGS:
+        path = root / name
+        if path.is_file():
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                return True
+            if re.search(r"\b(?:base|i18n|redirects)\s*:", text):
+                return True
+    return False
+
+
+def _locate_astro(route: str, root: Path) -> Location:
+    """Static `src/pages/` routes only, never `dist/`.
+
+    `/about` is `src/pages/about.astro` or `src/pages/about/index.astro` (or
+    the `.md`/`.mdx`/`.html` equivalents); exactly one must exist. Dynamic
+    routes (`[slug].astro`) are not resolved, `_`-prefixed files are not
+    routes in Astro, and a config with `base`, `i18n` or `redirects` changes
+    the URL-to-file mapping in ways this resolver does not model, so all of
+    those are NOT_LOCATED.
+    """
+    if _astro_base_configured(root):
+        return NOT_LOCATED
+    segments = _segments(route)
+    if any(part.startswith("_") for part in segments):
+        return NOT_LOCATED
+    stem = "/".join(segments)
+    names = ([f"index{suffix}" for suffix in _ASTRO_PAGE_SUFFIXES] if not stem else
+             [f"{stem}{suffix}" for suffix in _ASTRO_PAGE_SUFFIXES]
+             + [f"{stem}/index{suffix}" for suffix in _ASTRO_PAGE_SUFFIXES])
+    return _locate_by_convention(root, [f"{ASTRO_PAGES}/{name}" for name in names])
+
+
 # Frameworks with no entry here return NOT_LOCATED. `next-pages-router`,
-# `astro`, `nuxt`, `sveltekit`, `eleventy` and `wordpress` are deliberately
-# absent: an honest `none` demotes their findings to display-only, which is
-# correct, whereas a half-implemented resolver produces a confident diff
-# against the wrong file.
+# `nuxt`, `sveltekit`, `eleventy` and `wordpress` are deliberately absent: an
+# honest `none` demotes their findings to display-only, which is correct,
+# whereas a half-implemented resolver produces a confident diff against the
+# wrong file.
 _BY_FRAMEWORK = {
     "next-app-router": _locate_next_app_router,
     "static": _locate_static,
     "jekyll": _locate_jekyll,
     "hugo": _locate_hugo,
+    "astro": _locate_astro,
 }
 
 
@@ -406,6 +450,17 @@ def blast_radius(location: Location, *, detection: Detection,
         return None
     if detection.framework in _SINGLE_ROUTE_FRAMEWORKS:
         return 1
+    if detection.framework == "astro":
+        # A static page under src/pages serves exactly one route; anything
+        # else (a layout, a dynamic route, a file that is not there) is unknown.
+        path = PurePosixPath(location.path)
+        base = Path(root)
+        if (path.parts[:2] == ("src", "pages") and "[" not in location.path
+                and path.suffix in _ASTRO_PAGE_SUFFIXES
+                and (base / location.path).is_file()
+                and not any(p.startswith("_") for p in path.parts[2:])):
+            return 1
+        return None
     if detection.framework != "next-app-router":
         return None
 

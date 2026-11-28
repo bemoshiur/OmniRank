@@ -16,6 +16,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from ..applicability import compute_applicability
+from ..framework import Detection
 from ..locator import Location
 from ..report import Finding
 from . import canonical, schema
@@ -40,13 +41,18 @@ __all__ = ["GENERATORS", "FixOutcome", "Generator", "generate", "outcome",
 def generate(finding: Finding, location: Location, *, root: str | Path,
              routes_served: int | None,
              findings: Sequence[Finding],
-             allow_inferred: bool = False) -> FixOutcome:
+             allow_inferred: bool = False,
+             detection: Detection | None = None) -> FixOutcome:
     """The diff for one finding, or the reason there isn't one. Writes nothing.
 
     `allow_inferred` (only `omnirank apply --allow-inferred` sets it) lifts
     exactly one ceiling: an `inferred` locator is treated like `exact` for the
     gate below. Tier, blast radius and protected surfaces still apply, and the
     outcome is labelled with its REAL applicability (`unsafe`), never `safe`.
+
+    `detection` (only `omnirank apply` passes it) routes the canonical fixes
+    for Next.js and Astro pages through `omnirank.adapters`, AFTER the gate
+    below. Without it -- `prescribe`, `fix` -- the output is unchanged.
     """
     generator = GENERATORS.get(finding.id)
     if generator is None:
@@ -63,13 +69,24 @@ def generate(finding: Finding, location: Location, *, root: str | Path,
         routes_served=routes_served) if lifted else verdict
     if gate != "safe":
         seen = "unknown" if routes_served is None else str(routes_served)
+        why = ""
+        if detection is not None:
+            from ..adapters import explain
+            detail = explain(location, Path(root), detection)
+            why = f"; {detail}" if detail else ""
         return outcome(finding, location, verdict=verdict, reason=(
             f"applicability is {gate}, not safe (locator confidence: "
-            f"{location.confidence}; routes served: {seen})"))
+            f"{location.confidence}; routes served: {seen}){why}"))
 
-    made = generator(finding, location, Path(root), routes_served, findings)
+    made = None
+    if detection is not None:
+        from ..adapters import route_finding
+        made = route_finding(finding, location, Path(root), findings, detection)
+    if made is None:
+        made = generator(finding, location, Path(root), routes_served, findings)
     if not lifted:
         return made
     return FixOutcome(finding_id=made.finding_id, url=made.url,
                       fix_tier=made.fix_tier, applicability=verdict,
-                      path=made.path, diff=made.diff, reason=made.reason)
+                      path=made.path, diff=made.diff, reason=made.reason,
+                      adapter=made.adapter)
