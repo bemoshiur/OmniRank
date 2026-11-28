@@ -208,8 +208,15 @@ YANDEX_HOSTS_LIMIT = 1703
 # submission was found; `connect naver` therefore calls NO Naver endpoint.
 NAVER_CONSOLE = "https://searchadvisor.naver.com/"         # UNVERIFIED (not fetched)
 NAVER_META_NAME = "naver-site-verification"                # UNVERIFIED (third-party guides)
-# Crawler tokens: the spec names Yeti and NaverBot. Naver's docs were not readable, so these
-# are reported as the owner's list of tokens to check, not as verified official names.
+# Crawler tokens: UNVERIFIED. Naver's own documentation could not be read (the fetch tool
+# refused its hosts), and the owner's spec does not name them. `Yeti` (Naver's main search
+# robot; user agent ends "compatible; Yeti/1.1; +https://naver.me/spd") and the older
+# `NaverBot` appear only in third-party crawler directories found by search on 2026-11-29:
+# https://51degrees.com/blog/naver-crawlers-2026, https://darkvisitors.com/agents/yeti-by-naver,
+# https://knownagents.com/agents/yeti and https://knownagents.com/agents/naverbot. One
+# directory even claims Yeti ignores robots.txt, so `connect naver check` reports what
+# robots.txt says for these names with the evidence tag "[UNVERIFIED token]", never as a
+# verified Naver rule. Confirm the names in Naver's console help or your server logs.
 NAVER_CRAWLER_TOKENS = ("Yeti", "NaverBot")
 # Sitemap limits are the sitemaps.org protocol (https://www.sitemaps.org/protocol.html):
 # at most 50,000 URLs and 50 MB (52,428,800 bytes) uncompressed per file. Naver's own limits

@@ -12,14 +12,14 @@ fetched from the environment this was built in (2026-11-29). So `connect naver`:
 - inspects your own files offline (`check`).
 
 Everything about Naver's console (menu names, the crawler tokens, the verification meta tag
-name) comes from the project spec and third-party guides found by search and is marked
+name) comes from third-party guides found by search (not from the project spec or Naver) and is marked
 **UNVERIFIED** in the output. Do not treat it as Naver documentation; confirm in the console.
 
 ## Commands
 
 ```bash
 omnirank connect naver checklist --site https://example.com [--json]
-omnirank connect naver check [--root .] [--sitemap PATH] [--robots PATH] [--file page.html ...] [--json]
+omnirank connect naver check [--root .] [--sitemap PATH] [--robots PATH] [--file page.html ...] [--confine] [--json]
 ```
 
 `checklist` prints: open the console and add the site; verify ownership with the HTML tag
@@ -33,9 +33,16 @@ finding has an id, severity and an evidence tag (`[standard]`, `[guideline]`, `[
 
 | Check | What it reads |
 |---|---|
-| Sitemap | `sitemap.xml` in the root or a common output folder (or `--sitemap`): well-formed XML, `<urlset>`/`<sitemapindex>` root and the sitemap namespace, at most 50,000 entries and 50 MB (the [sitemaps.org](https://www.sitemaps.org/protocol.html) limits; **UNVERIFIED** that Naver applies the same numbers), hosts used, `hreflang` values. A file with a DOCTYPE is refused, not parsed (no entity expansion); symlinks are not followed; `.gz` files are not opened; parsing stops after 20 s |
-| robots.txt | What the file says for the tokens `Yeti` and `NaverBot` for `/` (explicit group, wildcard group or none). It reports; it never says whether to allow or block. If a token is blocked it says so and asks you to check it is intended |
+| Sitemap | `sitemap.xml` in the root or a common output folder (or `--sitemap`): well-formed XML, `<urlset>`/`<sitemapindex>` root and the sitemap namespace, at most 50,000 entries and 50 MB (the [sitemaps.org](https://www.sitemaps.org/protocol.html) limits; **UNVERIFIED** that Naver applies the same numbers), hosts used, `hreflang` values. A file with a DOCTYPE or ENTITY declaration is refused, not parsed, whatever its encoding (UTF-8 and UTF-16 are decoded first through the shared `packs/xmlsafe` check; UTF-32 and undecodable bytes are refused); memory is bounded: finished elements are released as the file is streamed and at most 2,000,000 elements are read; symlinks are not followed; `.gz` files are not opened; parsing stops after 20 s |
+| robots.txt | What the file says for the names `Yeti` and `NaverBot` for `/` (explicit group, wildcard group or none). **UNVERIFIED tokens:** Naver's own documentation could not be read and the project spec does not name them; they come from third-party crawler directories ([51Degrees](https://51degrees.com/blog/naver-crawlers-2026), [Dark Visitors](https://darkvisitors.com/agents/yeti-by-naver), [Known Agents](https://knownagents.com/agents/yeti), found 2026-11-29; one of them even claims Yeti ignores robots.txt). Every token line in the text and JSON output carries the evidence tag `[UNVERIFIED token]`. It reports; it never says whether to allow or block. A blocked token is an `info` finding (it does not make `check` exit 1) |
 | HTML | `lang`, `hreflang` `ko`, feed links (`<link rel="alternate" type="application/rss+xml">`), whether the `naver-site-verification` meta is present. Bounded: 5,000 files, 5 MB each, 20 s, no symlinks, no `node_modules` |
+
+### Paths and `--confine`
+
+By default `--sitemap`, `--robots` and `--file` read any local file you name, like any local
+CLI. `--confine` refuses a path outside `--root` or reached through a symlink (checked per
+component), and `naver.readiness(..., confine=True)` is the same for callers. **Anything that
+exposes `check` to an untrusted caller, such as an MCP server, must use it.**
 
 The Korean-language signal is a `[heuristic]` and only informational: a site without Korean
 content has no reason to add one. A missing feed is informational too. A missing sitemap is a
@@ -53,4 +60,4 @@ Not run from this repository: there is no Naver account here and no Naver API is
    that it shows as verified.
 3. `omnirank connect naver check --root <built site folder>`; fix findings you agree with.
 4. Submit the sitemap (and a feed if you have one) in the console and read the status there.
-5. Check the robots.txt report against the crawler names in Naver's own help.
+5. Check the robots.txt report against the crawler names in Naver's own help (they are UNVERIFIED here).

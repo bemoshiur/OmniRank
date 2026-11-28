@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import io
 import os
-import re
 import time
 from collections import Counter
 from pathlib import Path
@@ -25,6 +24,8 @@ from urllib.robotparser import RobotFileParser
 from bs4 import BeautifulSoup
 from lxml import etree
 
+from ..packs import xmlsafe
+from . import urlcheck
 from .constants import (
     NAVER_CONSOLE,
     NAVER_CRAWLER_TOKENS,
@@ -34,10 +35,11 @@ from .constants import (
     SITEMAP_SOURCE,
 )
 from .secrets import redact
-from .yandex import YandexError, validate_host_url
 
 SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
 MAX_ROBOTS_BYTES = 1_000_000
+MAX_ELEMENTS = 2_000_000       # every element of one sitemap, whatever its name
+UNVERIFIED_TOKEN = "[UNVERIFIED token]"
 MAX_HTML_BYTES = 5_000_000
 MAX_FILES = 5_000
 MAX_SECONDS = 20.0
@@ -52,7 +54,6 @@ NOTE = ("Offline report from local files only. OmniRank does not call any Naver 
         "cannot tell whether Naver has verified, collected or indexed anything, and nothing "
         "here predicts ranking. Naver details marked UNVERIFIED could not be read from "
         "Naver's own pages.")
-_DOCTYPE = re.compile(rb"<!doctype", re.IGNORECASE)
 
 
 class NaverError(Exception):
@@ -76,8 +77,8 @@ def checklist(site: str | None) -> dict:
         base, host = "https://<your-host>", "<your-host>"
     else:
         try:
-            base = validate_host_url(site)
-        except YandexError as exc:
+            base = urlcheck.site_origin(site)
+        except urlcheck.UrlCheckError as exc:
             raise NaverError(str(exc)) from None
         host = urlsplit(base).netloc
     tokens = ", ".join(NAVER_CRAWLER_TOKENS)
@@ -104,8 +105,9 @@ def checklist(site: str | None) -> dict:
         {"id": "robots", "title": "Decide what robots.txt should say for Naver's crawler",
          "unverified": True,
          "lines": [
-             (f"Crawler tokens to check: {tokens} (the spec's names; Naver's own page "
-              "could not be read, so confirm them in the console help)."),
+             (f"Crawler tokens to check: {tokens}. UNVERIFIED: these come from third-party "
+              "crawler directories and general knowledge; Naver's own documentation could "
+              "not be read, so confirm the names in the console help or your server logs."),
              ("Allowing or blocking is your decision. If you want pages to be found in "
               "Naver, the crawler must be able to fetch them; if you do not, blocking "
               "is legitimate. `omnirank connect naver check` reports what your "
@@ -207,16 +209,23 @@ def check_sitemap(path: str | Path) -> dict:
         return done()
     assert isinstance(data, bytes)
     facts["bytes"] = len(data)
-    if _DOCTYPE.search(data):
+    problem, detail = xmlsafe.check_untrusted(data)
+    if problem == "unsafe":
         findings.append(_finding("naver.sitemap.doctype", "error",
-                                 "the sitemap contains a DOCTYPE; sitemaps do not need one "
-                                 "and it is not parsed (entity expansion is refused)",
-                                 "[standard]", shown, SITEMAP_SOURCE))
+                                 "the sitemap contains a DOCTYPE or ENTITY declaration; "
+                                 "sitemaps do not need one and it is not parsed (entity "
+                                 "expansion is refused)", "[standard]", shown,
+                                 SITEMAP_SOURCE))
+        return done()
+    if problem:
+        findings.append(_finding("naver.sitemap.unsupported-encoding", "error",
+                                 f"the sitemap is {detail}", "[standard]", shown,
+                                 SITEMAP_SOURCE))
         return done()
     started = time.monotonic()
     hosts: set[str] = set()
     langs: set[str] = set()
-    depth = count = events = 0
+    depth = count = events = elements = 0
     try:
         for event, el in etree.iterparse(io.BytesIO(data), events=("start", "end"),
                                          resolve_entities=False, no_network=True,
@@ -230,6 +239,13 @@ def check_sitemap(path: str | Path) -> dict:
             name = _local(el.tag)
             if event == "start":
                 depth += 1
+                elements += 1
+                if elements > MAX_ELEMENTS:
+                    findings.append(_finding("naver.sitemap.too-many-elements", "error",
+                                             f"more than {MAX_ELEMENTS:,} XML elements; "
+                                             "stopped (a real sitemap has a few per URL)",
+                                             "[heuristic]", shown))
+                    break
                 if depth == 1:
                     facts["kind"] = name
                     if name not in ("urlset", "sitemapindex"):
@@ -256,9 +272,15 @@ def check_sitemap(path: str | Path) -> dict:
                     hosts.add(host.lower())
             if depth == 1 and name in ("url", "sitemap"):
                 count += 1
+            if depth >= 1:
+                # release the element as soon as it ends, and every finished sibling before
+                # it: otherwise the root keeps the whole document alive
                 el.clear()
-                if count > SITEMAP_MAX_URLS:
-                    break
+                parent = el.getparent()
+                while parent is not None and el.getprevious() is not None:
+                    del parent[0]
+            if count > SITEMAP_MAX_URLS:
+                break
     except etree.XMLSyntaxError as exc:
         line = getattr(exc, "lineno", None) or "?"
         findings.append(_finding("naver.sitemap.invalid-xml", "error",
@@ -311,16 +333,18 @@ def check_robots(path: str | Path) -> dict:
         explicit = token.lower() in explicit_agents
         rule = "explicit" if explicit else ("wildcard" if has_star else "none")
         allowed = bool(rp.can_fetch(token, "/"))
-        facts["tokens"].append({"token": token, "allowed": allowed, "rule": rule})
+        facts["tokens"].append({"token": token, "allowed": allowed, "rule": rule,
+                                "evidence": UNVERIFIED_TOKEN, "token_verified": False})
         if not allowed:
             blocked.append(token)
     facts["sitemaps"] = [s[:500] for s in (rp.site_maps() or [])][:MAX_LIST]
     if blocked:
         findings.append(_finding(
-            "naver.robots.blocks", "warning",
+            "naver.robots.blocks", "info",
             f"robots.txt currently blocks {', '.join(blocked)} from '/'. This reports what the "
-            "file says and is not advice either way: check that it is intended.",
-            "[standard]", shown))
+            "file says for names that are UNVERIFIED as Naver's crawler tokens; it is not "
+            "advice either way: check that it is intended.",
+            UNVERIFIED_TOKEN, shown))
     if not facts["sitemaps"]:
         findings.append(_finding("naver.robots.no-sitemap", "info",
                                  "robots.txt has no Sitemap: line (optional; the console "
@@ -437,10 +461,41 @@ def _detect(root: Path, candidates: tuple[str, ...]) -> Path | None:
     return None
 
 
+def _confined(root: Path, given: str | Path, what: str) -> None:
+    """Refuse a path that is outside ``root`` or reaches it through a symlink (checked per
+    component, without resolving first)."""
+    base = Path(os.path.abspath(root))
+    path = Path(os.path.abspath(given))
+    try:
+        rel = path.relative_to(base)
+    except ValueError:
+        raise NaverError(f"the {what} path {Path(given).name!r} is outside the project root; "
+                         "refused (--confine)") from None
+    cur = base
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            raise NaverError(f"the {what} path {Path(given).name!r} goes through a symlink "
+                             f"({cur.name}); refused (--confine)")
+    if not path.resolve().is_relative_to(base.resolve()):
+        raise NaverError(f"the {what} path {Path(given).name!r} resolves outside the project "
+                         "root; refused (--confine)")
+
+
 def readiness(root: str | Path, *, sitemap: str | Path | None = None,
               robots: str | Path | None = None,
-              files: list[str | Path] | None = None) -> dict:
+              files: list[str | Path] | None = None, confine: bool = False) -> dict:
+    """Offline readiness report. By DEFAULT the explicit paths may be any local file (this
+    is a local CLI). ``confine=True`` refuses any explicit path outside ``root`` or reached
+    through a symlink; anything that exposes this to an untrusted caller (an MCP server)
+    must pass it."""
     root = Path(root)
+    if confine:
+        for what, given in (("sitemap", sitemap), ("robots.txt", robots)):
+            if given is not None:
+                _confined(root, given, what)
+        for f in files or []:
+            _confined(root, f, "HTML file")
     for label, given in (("sitemap", sitemap), ("robots.txt", robots)):
         if given is not None and not Path(given).exists():
             raise NaverError(f"the {label} file {Path(given).name!r} does not exist")
@@ -469,6 +524,7 @@ def readiness(root: str | Path, *, sitemap: str | Path | None = None,
                   and not (root / c).is_symlink()]
     facts["feed_files"] = feed_files
     sm_ko = any(h.lower().startswith("ko") for h in (facts["sitemap"] or {}).get("hreflang", []))
+    facts["hreflang_ko"] = bool(sm_ko or html["facts"]["hreflang_ko"])
     for f in html["findings"]:
         if f["id"] == "naver.feed.none" and feed_files:
             continue

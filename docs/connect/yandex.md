@@ -45,6 +45,8 @@ is validated before any request (a sitemap must be on the same scheme, host and 
 host id). Writes are never retried (a `5xx` is reported, not re-sent); reads are retried with
 backoff and `Retry-After`.
 
+`hosts` skips entries Yandex returns with no valid host id, a non-boolean `verified` or an unexpected shape, and says how many it skipped (`dropped` in `--json`), so an incomplete list is visible.
+
 Yandex only documents what is listed above. There is no documented API call to delete a site
 or sitemap, change settings or pull search queries in the pages OmniRank read, so none is
 built. Query analytics were not read and are not implemented.

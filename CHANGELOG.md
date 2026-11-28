@@ -186,9 +186,19 @@ All notable changes to this project are documented here. The format follows
   sitemap/RSS submission was found (and Naver's pages could not be fetched), so this is a
   guided checklist (HTML tag/file verification, sitemap, RSS, robots.txt) plus an offline
   readiness report: sitemap well-formedness and the 50,000-URL / 50 MB limits (sitemaps.org),
-  what robots.txt says for `Yeti` and `NaverBot` (reported, never advised), feed links and
+  what robots.txt says for the names `Yeti` and `NaverBot` (third-party names, UNVERIFIED, tagged `[UNVERIFIED token]`; reported, never advised; an `info` finding), feed links and
   Korean-language signals, all evidence-tagged and bounded. It calls no Naver service. Naver
   specifics are marked UNVERIFIED. See [docs/connect/naver.md](docs/connect/naver.md).
+- Review fixes for Yandex/Naver: the Naver crawler names are marked UNVERIFIED everywhere
+  (no longer attributed to the spec); the sitemap check refuses a DOCTYPE/ENTITY in UTF-16
+  (shared `packs/xmlsafe.check_untrusted`; UTF-32 and undecodable bytes refused) and streams
+  with bounded memory (finished elements released, 2,000,000-element cap; a 40 MB hostile file
+  used about 1.1 GB before); control characters are stripped from every server error text
+  (`ApiClient`); a blocked token is an `info` finding and no longer makes `naver check` exit
+  1; `connect yandex hosts` reports how many entries it skipped; `naver check --confine`
+  (and `readiness(confine=True)`) refuses paths outside the root or through symlinks; the
+  shared URL validators moved to `connect/urlcheck.py`; `facts.hreflang_ko` includes the
+  sitemap.
 - `omnirank doctor` also reports `OMNIRANK_YANDEX_TOKEN` presence (never the value).
 - `omnirank doctor` also reports `OMNIRANK_BING_API_KEY` and `OMNIRANK_INDEXNOW_KEY`
   presence (never values), calls Bing `GetUserSites` when a key is set and `--offline` is

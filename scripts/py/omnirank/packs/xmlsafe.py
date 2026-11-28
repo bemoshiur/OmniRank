@@ -8,6 +8,7 @@ the search; any other encoding is refused as unreadable, never parsed.
 """
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,6 +43,26 @@ def _decode(data: bytes) -> str | None:
         return None
 
 
+_DECLARATION = re.compile(r"<!(?:DOCTYPE|ENTITY)", re.IGNORECASE)
+
+
+def check_untrusted(data: bytes) -> tuple[str | None, str]:
+    """Decode ``data`` and refuse a DOCTYPE/ENTITY declaration BEFORE any parser sees it.
+
+    Returns ``(problem, detail)``: ``("unreadable", ...)`` for UTF-32 or undecodable bytes
+    (a DOCTYPE cannot be searched for in them), ``("unsafe", ...)`` for a declaration,
+    ``(None, "")`` when the bytes are safe to hand to a parser. Streaming parsers (large
+    sitemaps) use this instead of ``read_xml``."""
+    text = _decode(data)
+    if text is None:
+        return "unreadable", ("not UTF-8 or UTF-16 text; other encodings are refused because "
+                              "the DOCTYPE check needs decoded text")
+    if _DECLARATION.search(text):
+        return "unsafe", ("contains a DOCTYPE or ENTITY declaration; refused without parsing "
+                          "(entity expansion can exhaust memory)")
+    return None, ""
+
+
 def read_xml(path: Path) -> XmlResult:
     try:
         size = path.stat().st_size
@@ -50,15 +71,9 @@ def read_xml(path: Path) -> XmlResult:
         data = path.read_bytes()
     except OSError as exc:
         return XmlResult(None, "unreadable", str(exc))
-    text = _decode(data)
-    if text is None:
-        return XmlResult(None, "unreadable", "not UTF-8 or UTF-16 text; other encodings are "
-                                              "refused because the DOCTYPE check needs decoded text")
-    upper = text.upper()
-    if "<!DOCTYPE" in upper or "<!ENTITY" in upper:
-        return XmlResult(None, "unsafe",
-                         "contains a DOCTYPE or ENTITY declaration; refused without parsing "
-                         "(entity expansion can exhaust memory)")
+    problem, detail = check_untrusted(data)
+    if problem:
+        return XmlResult(None, problem, detail)
     try:
         return XmlResult(ET.fromstring(data), None)
     except (ET.ParseError, ValueError) as exc:
