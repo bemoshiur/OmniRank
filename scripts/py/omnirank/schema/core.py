@@ -34,14 +34,20 @@ class SchemaResult:
                 "sources": self.sources, "script": render_script_tag(self.jsonld)}
 
 
+def dump_jsonld(jsonld: dict) -> str:
+    """Pretty JSON with ``<`` escaped as ``\\u003c`` (and U+2028/9), safe to paste into HTML."""
+    body = json.dumps(jsonld, ensure_ascii=False, indent=2)
+    return body.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace(
+        "\u2029", "\\u2029")
+
+
 def render_script_tag(jsonld: dict) -> str:
     """One ``<script type="application/ld+json">`` block, safe to inline in HTML.
 
     ``<`` is written as the JSON escape ``\\u003c`` so no string value can close the
     tag; any JSON parser reads it back unchanged. Non-ASCII text stays literal.
     """
-    body = json.dumps(jsonld, ensure_ascii=False, indent=2)
-    body = body.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    body = dump_jsonld(jsonld)
     return f'<script type="application/ld+json">\n{body}\n</script>'
 
 
@@ -150,7 +156,7 @@ class _Build:
             return None
         base = self.f["author.url"].value if "author.url" in self.f else None
         if base and is_http_url(base):
-            node["@id"] = base + "#person"
+            node["@id"] = base.split("#")[0] + "#person"
         else:
             page = self.f.get("page.url")
             anchor = page.value if page and is_http_url(page.value) else self.root()

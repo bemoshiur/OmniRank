@@ -73,6 +73,7 @@ class Issue:
 class ValidationReport:
     invalid: list[Issue] = field(default_factory=list)
     not_eligible: list[Issue] = field(default_factory=list)
+    unrecognised: list[Issue] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     checked_on: str = ELIGIBILITY_CHECKED_ON
 
@@ -83,6 +84,7 @@ class ValidationReport:
     def to_dict(self) -> dict:
         return {"valid": self.is_valid, "invalid": [i.to_dict() for i in self.invalid],
                 "notEligible": [i.to_dict() for i in self.not_eligible],
+                "unrecognised": [i.to_dict() for i in self.unrecognised],
                 "notes": self.notes, "eligibilityCheckedOn": self.checked_on}
 
 
@@ -115,6 +117,9 @@ def _types(node: dict) -> list[str]:
         if isinstance(t, list) else []
 
 
+KNOWN_BY_LOWER = {t.lower(): t for t in KNOWN_TYPES}
+
+
 class _Checker:
     def __init__(self):
         self.report = ValidationReport()
@@ -127,7 +132,9 @@ class _Checker:
         values = ctx if isinstance(ctx, list) else [ctx]
         if ctx is None:
             self.bad("context.missing", path, "@context is missing; use https://schema.org")
-        elif not any(isinstance(v, str) and v in SCHEMA_CONTEXTS for v in values):
+        elif not any((isinstance(v, str) and v in SCHEMA_CONTEXTS)
+                     or (isinstance(v, dict) and v.get("@vocab") in SCHEMA_CONTEXTS)
+                     for v in values):
             self.bad("context.bad", path, f"@context {ctx!r} is not schema.org")
 
     def node(self, node, path, depth=0):
@@ -140,9 +147,14 @@ class _Checker:
             return
         for t in types:
             if t not in KNOWN_TYPES:
-                self.bad("type.unknown", path,
-                         f"unknown schema.org type {t!r} (checked against OmniRank's bundled "
-                         "subset of schema.org; check the spelling at https://schema.org)")
+                fixed = KNOWN_BY_LOWER.get(t.lower())
+                if fixed:
+                    self.bad("type.case", path, f"unknown type {t!r}; did you mean {fixed!r}?")
+                else:
+                    self.report.unrecognised.append(Issue(
+                        "type.unrecognised", path,
+                        f"type {t!r} is not in OmniRank's bundled subset of schema.org, so it "
+                        "was not checked (not treated as an error; verify at https://schema.org)"))
         modelled = next((t for t in types if t in PARENTS or t == "Thing"), None)
         if modelled is None:
             return

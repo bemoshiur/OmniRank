@@ -12,9 +12,8 @@ stdout, and you decide where it lives.
   FAQPage and HowTo are not generated here; when they arrive they will be offered as content
   structure only.
 - Structured data correlates with AI citation in observational studies `[correlational]`.
-  A controlled study of 1,885 pages found no meaningful citation lift from schema. OmniRank
-  does not say schema increases AI citations, and it promises no ranking, rich result or
-  citation. The goal is accurate machine-readable facts, nothing more.
+  OmniRank does not say schema increases AI citations, and it promises no ranking, rich
+  result or citation. The goal is accurate machine-readable facts, nothing more.
 
 ## The no-fabrication gate
 
@@ -31,8 +30,10 @@ If a value is missing, malformed (a date that is not ISO 8601, a URL that is not
 http/https) or has no source, the property is left out and a gap is reported. Ratings,
 reviews, prices, availability, author credentials, event dates and FAQ answers are never
 produced. Content inside `hidden`, `aria-hidden` or `display:none` containers is ignored.
-Dates come only from real values: `<time datetime>` (with `itemprop`/class hints, or the only
-`<time>` in an article), `article:published_time` style meta tags or frontmatter. A page with
+Dates come only from real values: `<time datetime>` (with `itemprop`/class hints, or, as a heuristic, the only
+unclassified `<time>` in an article: it is skipped when its value equals an already-found
+modified date or the surrounding text says updated/modified/edit/revised, and one `<time>`
+never fills both dates), `article:published_time` style meta tags or frontmatter. A page with
 no date gets no `datePublished`.
 
 ## `omnirank schema generate`
@@ -61,7 +62,7 @@ Types: `Organization`, `Corporation`, `NGO`, `WebSite`, `WebPage`, `AboutPage`,
 - Text mode prints the JSON-LD then a Gaps section. `--json` prints
   `{jsonld, omitted, sources, script}`, where `sources` maps `Type.property` to where the value
   came from and `script` is a ready `<script type="application/ld+json">` block (`<` is
-  written as `<`, so no value can close the tag).
+  written as the JSON escape `\u003c`, so no value can close the tag; text mode applies the same escape).
 - Exit codes: `0` done, `1` required gaps remain (or the page could not be fetched), `2`
   usage error (unknown type, missing file or config, conflicting flags).
 
@@ -77,7 +78,7 @@ URL could not be fetched), `2` usage error.
 
 Two separate lists are reported:
 
-- **Invalid**: wrong or missing `@context`, an unknown type, a value of the wrong type, a
+- **Invalid**: wrong or missing `@context`, a wrong-case spelling of a known type, a value of the wrong type, a
   malformed date or URL, a duplicate `@id`, an empty `@graph`, or a property written in the
   wrong case.
 - **Not eligible**: the markup is valid but lacks properties Google's documentation requires
@@ -85,8 +86,9 @@ Two separate lists are reported:
 
 Limits to know about:
 
-- The vocabulary is a bundled subset of schema.org. A type outside the subset is reported as
-  unknown with a note saying so, and properties outside it are listed as unchecked rather than
+- The vocabulary is a bundled subset of schema.org. A type outside the subset (for example
+  `Dentist`) is listed separately as **unrecognised**: it is not invalid and does not change the
+  exit code. `"@context": {"@vocab": "https://schema.org/"}` is accepted. Properties outside it are listed as unchecked rather than
   rejected.
 - The eligibility tables are embedded data (`ELIGIBILITY` in `omnirank/schema/validate.py`),
   transcribed by hand from Google Search Central pages on `2026-11-29`. They are not re-checked

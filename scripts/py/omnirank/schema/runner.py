@@ -11,7 +11,7 @@ from pathlib import Path
 
 from ..config import ConfigError, load_config
 from ..fetch import fetch, make_client
-from .core import TYPES, generate
+from .core import TYPES, dump_jsonld, generate
 from .extract import facts_from_config, facts_from_frontmatter, facts_from_html, merge_facts
 from .validate import ELIGIBILITY_CHECKED_ON, extract_jsonld, validate
 
@@ -24,6 +24,15 @@ def _err(message: str) -> None:
 
 def _is_url(text: str) -> bool:
     return text.startswith(("http://", "https://"))
+
+
+def _fetch_failure(url: str, got) -> str:
+    if got.is_redirect:
+        return (f"{url} redirects (status {got.status}); redirects are not followed, "
+                "pass the final URL")
+    if got.status == 0:
+        return f"could not fetch {url}: request failed ({got.text})"
+    return f"could not fetch {url} (status {got.status})"
 
 
 def run_generate(args) -> int:
@@ -62,8 +71,7 @@ def run_generate(args) -> int:
         with make_client() as client:
             got = fetch(client, args.page)
         if not got.ok:
-            _err(f"could not fetch {args.page} (status {got.status}); "
-                 "redirects are not followed, pass the final URL")
+            _err(_fetch_failure(args.page, got))
             return 1
         page_layers.append(facts_from_html(got.text, args.page))
 
@@ -73,7 +81,7 @@ def run_generate(args) -> int:
     if args.json:
         print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
     else:
-        print(json.dumps(result.jsonld, indent=2, ensure_ascii=False))
+        print(dump_jsonld(result.jsonld))
         print()
         required = result.required_gaps
         if not result.omitted:
@@ -101,6 +109,10 @@ def _report_text(target: str, blocks: int, errors: list[str], reports: list) -> 
         lines.append(f"NOT ELIGIBLE ({len(thin)}): valid markup that lacks properties Google's "
                      f"documentation requires or recommends (tables dated {ELIGIBILITY_CHECKED_ON})")
         lines += [f"  [{e.level}] {e.path}: {e.message}" for e in thin]
+    loose = [e for r in reports for e in r.unrecognised]
+    if loose:
+        lines.append(f"UNRECOGNISED ({len(loose)}): not errors; outside OmniRank's bundled subset")
+        lines += [f"  [{e.code}] {e.path}: {e.message}" for e in loose]
     notes = sorted({n for r in reports for n in r.notes})
     if len(reports) > 1:
         notes.append(f"{len(reports)} JSON-LD scripts found; OmniRank emits one per page")
@@ -117,7 +129,7 @@ def run_validate(args) -> int:
         with make_client() as client:
             got = fetch(client, target)
         if not got.ok:
-            _err(f"could not fetch {target} (status {got.status})")
+            _err(_fetch_failure(target, got))
             return 1
         extracted = extract_jsonld(got.text)
         blocks, errors = extracted.blocks, extracted.errors
@@ -134,7 +146,7 @@ def run_validate(args) -> int:
         if path.suffix.lower() in {".json", ".jsonld"}:
             try:
                 blocks = [json.loads(text)]
-            except json.JSONDecodeError as exc:
+            except (json.JSONDecodeError, RecursionError) as exc:
                 blocks, errors = [], [f"{target} is not valid JSON: {exc}"]
         else:
             extracted = extract_jsonld(text)
