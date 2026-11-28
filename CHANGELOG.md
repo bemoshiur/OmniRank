@@ -21,6 +21,16 @@ All notable changes to this project are documented here. The format follows
   Marketplace, and the SARIF display in the GitHub Security tab has not been verified on a
   real repository.
 
+- `omnirank schema generate <type>` and `omnirank schema validate <path|url>`: a
+  no-fabrication Schema.org JSON-LD generator and validator. Generators cover Organization
+  (Corporation, NGO), WebSite, WebPage (About, Contact, Collection, Profile), Article
+  (BlogPosting, NewsArticle), Person and BreadcrumbList, built as one linked `@graph` with
+  stable `@id`s. A value is emitted only when it has a recorded source (page HTML,
+  `omnirank.config.json` or markdown frontmatter); anything else is listed as a gap. The
+  validator separates `invalid` from `valid but not eligible`; its eligibility tables are
+  hand-transcribed and dated, not checked live. Neither command writes files. See
+  [docs/schema-generator.md](docs/schema-generator.md).
+
 ### Deprecated
 
 - `omnirank audit` and `omnirank fix` remain as aliases of `sweep` and `prescribe` for one
