@@ -47,6 +47,22 @@ descriptive headings. If OmniRank asked your page to do these things, it does th
 
 > **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
 
+### Install
+
+PyPI: not published yet. Until it is, install from git (inside a virtual environment):
+
+```bash
+pip install "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
+```
+
+Or run it once without installing, using `uv`:
+
+```bash
+uvx --from "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py" omnirank sweep https://example.com
+```
+
+From a source checkout, as described below, `make install` gives an editable install.
+
 OmniRank is not published to PyPI, npm or a container registry — install it from source
 into a virtual environment. Homebrew and other PEP 668-managed Python installs refuse a
 bare `pip install`, so activate a venv first:
