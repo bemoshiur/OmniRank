@@ -19,6 +19,8 @@ from .vocab import is_http_url, is_iso_date
 
 Facts = dict[str, Fact]
 _WS = re.compile(r"\s+")
+OPACITY0 = re.compile(r"opacity:0(?:\.0+)?(?:;|!|$)")
+HIDDEN_CLASSES = frozenset({"sr-only", "visually-hidden", "screen-reader-text"})
 _MODIFIED_WORDS = re.compile(r"updated|modified|edit|revised", re.IGNORECASE)
 
 
@@ -182,8 +184,8 @@ def _visible(tag: Tag) -> bool:
             return False
         style = (el.get("style") or "").replace(" ", "").lower()
         if "display:none" in style or "visibility:hidden" in style \
-                or re.search(r"opacity:0(?:;|!|$)", style) \
-                or "sr-only" in [c.lower() for c in el.get("class") or []]:
+                or OPACITY0.search(style) \
+                or HIDDEN_CLASSES & {c.lower() for c in el.get("class") or []}:
             return False
     return True
 

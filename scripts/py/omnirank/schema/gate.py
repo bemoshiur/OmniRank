@@ -74,7 +74,8 @@ class Gate:
             self.gap(label, f"value from {fact.where} is empty", required)
             return False
         if self.exclusive_html and fact.where.startswith("html:"):
-            owner = self._claims.get(fact.claim or fact.where, label)
+            owner = next((o for k in (fact.claim or fact.where).split("|")
+                          if (o := self._claims.get(k, label)) != label), label)
             if owner != label:
                 self.gap(label, f"{fact.where} already supplies {owner}; one page element "
                                 "never fills two properties", required)
@@ -106,7 +107,8 @@ class Gate:
                 return False
         node[prop] = value
         if self.exclusive_html and fact.where.startswith("html:"):
-            self._claims[fact.claim or fact.where] = label
+            for key in (fact.claim or fact.where).split("|"):
+                self._claims[key] = label
         self.sources[label] = fact.where
         return True
 
