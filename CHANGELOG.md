@@ -57,6 +57,22 @@ All notable changes to this project are documented here. The format follows
   combined. See [docs/apply.md](docs/apply.md).
 - `omnirank undo [--last | JOURNAL_ID] [--root .] [--force]` restores the files an apply
   wrote, refusing when a file was edited since (unless `--force`).
+- Framework adapters (`omnirank.adapters`) for plain HTML, Next.js App Router and Astro,
+  chosen from the detected framework (any other framework is skipped with the reason).
+  They turn title, meta description, canonical, Open Graph, robots, `lang` and JSON-LD
+  edits (including a `@graph` from `omnirank schema generate`) into an in-place edit of the
+  page's source: the HTML `<head>`; the Next.js `export const metadata` object and a JSON-LD
+  `<script>` in the page component; the Astro page `<head>` or the props it passes to its
+  layout. Existing tags and fields are replaced, never duplicated; anything computed
+  (`generateMetadata`, spreads, variables, expressions) is refused with the reason.
+  `omnirank apply` now writes `seo.canonical.missing` and `seo.canonical.chained` on Next.js
+  and Astro pages through them; the engine's checks, journal and undo apply unchanged, and
+  the `.tsx`/`.jsx`/`.ts`/`.js`/`.astro` file types are writable only for an adapter's
+  edit to a file located with `exact` confidence. The other edits are a Python API
+  (`engine.plan_edits`) with no CLI flag yet. See [docs/apply.md](docs/apply.md#framework-adapters).
+- The locator resolves static Astro routes (`src/pages/`), so Astro findings now name
+  their source file; dynamic routes and configs with `base`, `i18n` or `redirects` stay
+  unlocated.
 
 ### Changed
 

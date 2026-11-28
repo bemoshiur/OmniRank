@@ -44,6 +44,13 @@ MARKDOWN_DEFERRED = (
 
 MARKDOWN_SUFFIXES = (".md", ".markdown")
 
+ASTRO_DEFERRED = (
+    "an Astro page's <head> is a template (often filled from a layout "
+    "component's props), not static HTML, so the generic <link rel=canonical> / "
+    "@context insertion is wrong here. `omnirank apply` writes the canonical "
+    "fixes through the Astro adapter instead (see docs/apply.md)."
+)
+
 
 def deferred_reason(path: Path) -> str:
     """Why a non-HTML location's mechanical fix is deferred.
@@ -54,7 +61,10 @@ def deferred_reason(path: Path) -> str:
     actively misleading, not merely irrelevant. The located file's own suffix
     decides which explanation applies.
     """
-    return MARKDOWN_DEFERRED if path.suffix.lower() in MARKDOWN_SUFFIXES else TSX_DEFERRED
+    suffix = path.suffix.lower()
+    if suffix == ".astro":
+        return ASTRO_DEFERRED
+    return MARKDOWN_DEFERRED if suffix in MARKDOWN_SUFFIXES else TSX_DEFERRED
 
 
 @dataclass(frozen=True)
@@ -73,6 +83,9 @@ class FixOutcome:
     path: str | None
     diff: str | None
     reason: str | None
+    # The framework adapter that produced `diff` (only `omnirank apply` routes
+    # findings through adapters); None for the generic generators.
+    adapter: str | None = None
 
     def __post_init__(self) -> None:
         if (self.diff is None) == (self.reason is None):
@@ -92,6 +105,8 @@ class FixOutcome:
             "applicability": self.applicability,
             "path": self.path,
         }
+        if self.adapter is not None:
+            out["adapter"] = self.adapter
         if self.diff is not None:
             out["diff"] = self.diff
         else:

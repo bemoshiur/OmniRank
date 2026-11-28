@@ -340,7 +340,9 @@ omnirank undo --last --root .                          # restores the files
 
 Unreleased (newer than v0.4.0). `apply` runs the same plan as `prescribe` and writes only
 the `mechanical` fixes located with `exact` confidence (`inferred` with
-`--allow-inferred`), into `.html`/`.htm` files. It refuses paths outside `--root` or
+`--allow-inferred`), into `.html`/`.htm` files; on Next.js App Router and Astro pages it
+writes the canonical fixes through a framework adapter (the page's `metadata` export or
+`<head>`), refusing anything computed. It refuses paths outside `--root` or
 through symlinks, `.env` files, keys, lockfiles and files with uncommitted changes
 (`--force` overrides the last). Writes are hash-checked, atomic, all-or-nothing and
 journaled in `.omnirank/journal/`; a second run writes nothing. `prescribe --write` still

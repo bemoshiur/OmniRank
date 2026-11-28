@@ -12,7 +12,9 @@ SS2.5-2.6 and spec SS18:
   surfaces still cap applicability).
 - Never outside --root, never through a symlink, never `.env*`, key files,
   lockfiles, VCS/dependency directories, and only the file types the
-  generators edit (.html/.htm).
+  generators edit (.html/.htm) -- plus, for a file a framework adapter
+  (`omnirank.adapters`) produced the edit for AND the locator found with
+  confidence `exact`, that adapter's own types (.tsx/.jsx/.ts/.js, .astro).
 - Never over uncommitted work: a dirty, untracked or git-ignored target is
   skipped unless --force. A merge/rebase/cherry-pick in progress refuses
   everything, --force or not. A non-git project refuses unless --force.
@@ -49,6 +51,9 @@ from pathlib import Path, PurePosixPath
 from bs4 import BeautifulSoup
 
 from .. import __version__
+from ..adapters import BY_NAME as ADAPTERS
+from ..adapters import Edit, suffixes_for
+from ..adapters import plan as adapter_plan
 from ..fixes import FixOutcome, generate
 from ..fixes.base import newline_style, unified_diff
 from ..framework import Detection, detect
@@ -135,7 +140,7 @@ class Candidate:
     generator read it -- the diff may describe neither version.
     """
 
-    finding: Finding
+    finding: Finding | None          # None for an adapter edit (plan_edits)
     location: Location
     outcome: FixOutcome
     snapshot: bytes | None
@@ -153,10 +158,11 @@ def _read(root: Path, rel: str | None) -> bytes | None:
 
 def make_candidate(finding: Finding, location: Location, *, root: str | Path,
                    routes_served: int | None, findings: Sequence[Finding],
-                   allow_inferred: bool) -> Candidate:
+                   allow_inferred: bool, detection: Detection | None = None) -> Candidate:
     before = _read(Path(root), location.path)
     outcome = generate(finding, location, root=root, routes_served=routes_served,
-                       findings=findings, allow_inferred=allow_inferred)
+                       findings=findings, allow_inferred=allow_inferred,
+                       detection=detection)
     after = _read(Path(root), location.path)
     return Candidate(finding=finding, location=location, outcome=outcome,
                      snapshot=before, stable=before == after)
@@ -178,14 +184,55 @@ def plan(config, root: str | Path, *, audit: Callable, only: Iterable[str] | Non
         candidates.append(make_candidate(
             finding, location, root=root,
             routes_served=blast_radius(location, detection=detection, root=root),
-            findings=report.findings, allow_inferred=allow_inferred))
+            findings=report.findings, allow_inferred=allow_inferred,
+            detection=detection))
     return detection, candidates
+
+
+def plan_edits(root: str | Path, url: str, edits: Sequence[Edit], *,
+               detection: Detection | None = None) -> tuple[Detection, list[Candidate]]:
+    """Candidates for abstract page edits (`omnirank.adapters`) on `url`.
+
+    One candidate carries every edit the adapter could make (one diff, id
+    `edit.title,edit.description,...`); each refused edit becomes its own
+    declined candidate with the adapter's reason. `decide()` and `write()`
+    then apply exactly the same checks as for a generated fix.
+    """
+    root = Path(root)
+    planned = adapter_plan(root, url, edits, detection=detection)
+    location = planned.location
+    rel = location.path
+    before = _read(root, rel)
+    candidates: list[Candidate] = []
+
+    def declined(edit_id: str, reason: str) -> Candidate:
+        out = FixOutcome(finding_id=edit_id, url=url, fix_tier="mechanical",
+                         applicability="display-only", path=rel, diff=None,
+                         reason=reason, adapter=planned.adapter)
+        return Candidate(None, location, out, before, True)
+
+    for edit, reason in planned.refused:
+        candidates.append(declined(edit.id, reason))
+    rendered = planned.rendered
+    if rendered is not None:
+        after = _read(root, rel)
+        stable = after == before and before is not None and \
+            before.decode("utf-8", "replace") == planned.before
+        for edit in rendered.unchanged:
+            candidates.append(declined(edit.id, UP_TO_DATE))
+        if rendered.applied:
+            out = FixOutcome(
+                finding_id=",".join(edit.id for edit in rendered.applied), url=url,
+                fix_tier="mechanical", applicability="safe", path=rel,
+                diff=planned.diff, reason=None, adapter=planned.adapter)
+            candidates.append(Candidate(None, location, out, before, stable))
+    return planned.detection, candidates
 
 
 # --- path safety -------------------------------------------------------------------
 
 
-def _name_refusal(rel: str) -> str | None:
+def _name_refusal(rel: str, suffixes: tuple[str, ...] = WRITABLE_SUFFIXES) -> str | None:
     pure = PurePosixPath(rel)
     if not rel or pure.is_absolute() or any(p in ("", ".", "..") for p in rel.split("/")):
         return f"refused: {rel!r} is outside the project root or not a plain relative path"
@@ -200,21 +247,28 @@ def _name_refusal(rel: str) -> str | None:
     if name in SECRET_NAMES or name.endswith(SECRET_SUFFIXES):
         return (f"refused: {pure.name} looks like a key or credential file; "
                 "OmniRank never edits those")
-    if not name.endswith(WRITABLE_SUFFIXES):
-        return (f"refused: {rel} is not an .html/.htm file; apply only writes the "
-                "file types its generators edit (.html, .htm)")
+    if not name.endswith(suffixes):
+        if suffixes == WRITABLE_SUFFIXES:
+            return (f"refused: {rel} is not an .html/.htm file; apply only writes the "
+                    "file types its generators edit (.html, .htm)")
+        return (f"refused: {rel} is not a file type this adapter writes "
+                f"({', '.join(suffixes)})")
     return None
 
 
-def check_target(root: str | Path, rel: str) -> str | None:
+def check_target(root: str | Path, rel: str,
+                 suffixes: tuple[str, ...] = WRITABLE_SUFFIXES) -> str | None:
     """None when `rel` may be written, else the refusal reason.
+
+    `suffixes` widens the file-type allow-list beyond .html/.htm ONLY for a
+    file an adapter edits (see `_suffixes`); every other refusal still applies.
 
     Walks every component with lstat: a symlink anywhere below the root --
     file or directory, pointing inside or outside -- is refused, never
     followed. Then requires a single-link regular file whose resolved path is
     still inside the resolved root.
     """
-    reason = _name_refusal(rel)
+    reason = _name_refusal(rel, suffixes)
     if reason is not None:
         return reason
     try:
@@ -432,6 +486,7 @@ class FileChange:
     before: bytes
     after: bytes
     fixes: tuple[tuple[str, str], ...]
+    adapter: str | None = None       # set when a framework adapter made the edit
 
     @property
     def diff(self) -> str:
@@ -443,6 +498,23 @@ class FileChange:
 class Decision:
     changes: list[FileChange]
     skipped: list[Skip]
+
+
+def _suffixes(adapter: str | None, confidence: str) -> tuple[str, ...] | None:
+    """The writable file types for one outcome.
+
+    The generic generators: .html/.htm. An adapter's edit: that adapter's own
+    types, but ONLY for an `exact` location -- `--allow-inferred` never widens
+    the file types. None means "refuse" (an inferred adapter location).
+    """
+    if adapter is None:
+        return WRITABLE_SUFFIXES
+    own = suffixes_for(adapter)
+    if own is None:
+        return WRITABLE_SUFFIXES
+    if confidence != "exact":
+        return None if set(own) - set(WRITABLE_SUFFIXES) else WRITABLE_SUFFIXES
+    return tuple(dict.fromkeys(WRITABLE_SUFFIXES + own))
 
 
 def _jsonld_health(text: str) -> tuple[int, int]:
@@ -543,7 +615,12 @@ def decide(root: str | Path, candidates: Sequence[Candidate], *, force: bool = F
         if rel is None or out.path != rel:
             skip("the fix does not name the located file; refusing")
             continue
-        reason = check_target(root, rel)
+        suffixes = _suffixes(out.adapter, confidence)
+        if suffixes is None:
+            skip(f"refused: the {out.adapter} adapter's file types are written only "
+                 f"when the locator found the file exactly (confidence: {confidence})")
+            continue
+        reason = check_target(root, rel, suffixes)
         if reason is not None:
             skip(reason)
             continue
@@ -579,13 +656,32 @@ def decide(root: str | Path, candidates: Sequence[Candidate], *, force: bool = F
 
     changes: list[FileChange] = []
     for rel, accepted in files.items():
+        names = {item[0].outcome.adapter for item in accepted} - {None}
+        if len(names) > 1:
+            for item in accepted:
+                skip_item = item[0].outcome
+                skipped.append(Skip(skip_item.finding_id, skip_item.url, rel, blocked=True,
+                                    reason=f"refused: two adapters ({', '.join(sorted(names))}) "
+                                           f"planned edits to {rel}"))
+            continue
+        adapter = next(iter(names), None)
         entry = _merge(rel, accepted, skipped)
         if entry is None:
             continue
         after = patch.apply_hunks(entry["text"], entry["hunks"])
-        blocks_before, ok_before = _jsonld_health(entry["text"])
-        blocks_after, ok_after = _jsonld_health(after)
-        if blocks_after != blocks_before or ok_after < ok_before:
+        if adapter is None:
+            blocks_before, ok_before = _jsonld_health(entry["text"])
+            blocks_after, ok_after = _jsonld_health(after)
+            broken = blocks_after != blocks_before or ok_after < ok_before
+        else:
+            # An adapter may ADD a JSON-LD block by design; it must never add a
+            # broken one or break an existing one.
+            health = ADAPTERS[adapter].jsonld_health
+            blocks_before, ok_before = health(entry["text"])
+            blocks_after, ok_after = health(after)
+            broken = (blocks_after < 0 or ok_after < ok_before
+                      or blocks_after - ok_after > blocks_before - ok_before)
+        if broken:
             for finding_id, url in entry["fixes"]:
                 skipped.append(Skip(finding_id, url, rel, blocked=True, reason=(
                     "refused: the combined edit would break a JSON-LD block in "
@@ -594,7 +690,7 @@ def decide(root: str | Path, candidates: Sequence[Candidate], *, force: bool = F
             continue
         changes.append(FileChange(path=rel, before=entry["before"],
                                   after=after.encode("utf-8"),
-                                  fixes=tuple(entry["fixes"])))
+                                  fixes=tuple(entry["fixes"]), adapter=adapter))
     return Decision(changes=changes, skipped=skipped)
 
 
@@ -644,20 +740,22 @@ def _fsync_dir(path: Path) -> None:
         os.close(fd)
 
 
-def _prepare(root: Path, entries: Iterable[tuple[str, bytes, bytes, int | None]],
+def _prepare(root: Path,
+             entries: Iterable[tuple[str, bytes, bytes, int | None, tuple[str, ...]]],
              error: type[Exception], *, force: bool = True) -> list[_Staged]:
     """Re-check every target and stage every temp file. Replaces nothing.
 
     `entries` is (rel, expected current bytes, new bytes, mode or None to keep
-    the file's current mode). Raises `error` -- with every temp file removed --
-    if any target fails any check; any other exception (KeyboardInterrupt
+    the file's current mode, writable suffixes). Raises `error` -- with every
+    temp file removed -- if any target fails any check; any other exception (KeyboardInterrupt
     included) also removes every temp file before propagating.
     `force=False` additionally refuses read-only targets.
     """
     items: list[_Staged] = []
     try:
-        for rel, expected, new, mode in entries:
-            reason = check_target(root, rel) or (None if force else readonly_reason(root, rel))
+        for rel, expected, new, mode, suffixes in entries:
+            reason = check_target(root, rel, suffixes) or (
+                None if force else readonly_reason(root, rel))
             if reason is not None:
                 raise error(f"{reason}; nothing was written")
             target = root / rel
@@ -837,7 +935,9 @@ def write(root: str | Path, changes: Sequence[FileChange], *, site: str,
         journal.journal_dir(root, create=False)
     except journal.JournalError as exc:
         raise ApplyAborted(f"{exc}; nothing was written") from exc
-    items = _prepare(root, ((c.path, c.before, c.after, None) for c in changes),
+    items = _prepare(root, ((c.path, c.before, c.after, None,
+                             _suffixes(c.adapter, "exact") or WRITABLE_SUFFIXES)
+                            for c in changes),
                      ApplyAborted, force=force)
     notes: list[str] = []
     try:
@@ -854,6 +954,7 @@ def write(root: str | Path, changes: Sequence[FileChange], *, site: str,
                 "afterSha256": _sha(c.after),
                 "mode": oct(item.mode),
                 "fixes": [{"id": fid, "url": url} for fid, url in c.fixes],
+                **({"adapter": c.adapter} if c.adapter else {}),
                 "reversePatch": unified_diff(c.path, c.after.decode("utf-8"),
                                              c.before.decode("utf-8")),
                 "preimage": c.before.decode("utf-8"),
@@ -964,7 +1065,7 @@ def undo(root: str | Path, journal_id: str | None = None, *, last: bool = False,
     if operation is not None:
         raise UndoRefused(f"a git {operation} is in progress; finish or abort it first")
 
-    entries: list[tuple[str, bytes, bytes, int | None]] = []
+    entries: list[tuple[str, bytes, bytes, int | None, tuple[str, ...]]] = []
     restored: list[str] = []
     already: list[str] = []
     conflicts: list[str] = []
@@ -978,7 +1079,13 @@ def undo(root: str | Path, journal_id: str | None = None, *, last: bool = False,
                 raise TypeError
         except (KeyError, TypeError) as exc:
             raise UndoRefused(f"journal {journal_id} has a malformed file entry") from exc
-        reason = check_target(root, rel)
+        adapter = entry.get("adapter")
+        if adapter is not None and (not isinstance(adapter, str)
+                                    or suffixes_for(adapter) is None):
+            raise UndoRefused(f"journal {journal_id} names an unknown adapter "
+                              f"{adapter!r} for {rel}; nothing was restored")
+        suffixes = _suffixes(adapter, "exact") or WRITABLE_SUFFIXES
+        reason = check_target(root, rel, suffixes)
         if reason is not None:
             raise UndoRefused(f"{reason}; nothing was restored")
         original = preimage.encode("utf-8")
@@ -1005,7 +1112,7 @@ def undo(root: str | Path, journal_id: str | None = None, *, last: bool = False,
         else:
             conflicts.append(rel)
             continue
-        entries.append((rel, current, reverted, None))
+        entries.append((rel, current, reverted, None, suffixes))
         restored.append(rel)
 
     if conflicts:

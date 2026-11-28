@@ -14,7 +14,8 @@ generated from `.agents/skills/`. Do not hand-edit them: edit `AGENTS.md` or
 3. Score a site: `omnirank sweep <url>` or `omnirank sweep --config omnirank.config.json`.
    Show the user the summary; do not paraphrase scores you did not see.
 4. Preview fixes: `omnirank prescribe <url> --root .` prints diffs and writes nothing.
-   `omnirank apply <url> --root .` prints the same diffs as a dry run; only
+   `omnirank apply <url> --root .` prints the diffs it would write as a dry run (on
+   Next.js and Astro pages, canonical fixes go through a framework adapter); only
    `omnirank apply <url> --root . --write` writes, journaled, and
    `omnirank undo --last --root .` restores. Run `--write` only when the user asked for it.
 5. `omnirank geo` generates `llms.txt`, `llms-full.txt` and `facts.json`.
