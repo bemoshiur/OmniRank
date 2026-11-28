@@ -5,9 +5,24 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "omnirank"
 version = "0.4.0"
-description = "SEO, AEO, GEO and SMM growth engine"
+description = "Open-source SEO, AEO and GEO CLI: sweep a site, preview fixes, generate llms.txt and facts.json."
+readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
+keywords = [
+  "seo", "aeo", "geo", "schema-org", "json-ld", "llms-txt",
+  "claude-code", "agent-skills", "structured-data", "technical-seo",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Internet :: WWW/HTTP :: Indexing/Search",
+]
 authors = [{ name = "S M Moshiur Rahman", email = "moshiur@ticonsys.com" }]
 dependencies = [
   "httpx>=0.27",
@@ -18,6 +33,12 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.2", "respx>=0.21", "ruff>=0.5", "rfc3339-validator>=0.1.4", "pyyaml>=6.0", "pillow>=10.0"]
+
+[project.urls]
+Homepage = "https://github.com/bemoshiur/OmniRank"
+Repository = "https://github.com/bemoshiur/OmniRank"
+Issues = "https://github.com/bemoshiur/OmniRank/issues"
+Changelog = "https://github.com/bemoshiur/OmniRank/blob/main/CHANGELOG.md"
 
 [project.scripts]
 omnirank = "omnirank.cli:main"

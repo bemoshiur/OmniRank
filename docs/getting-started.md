@@ -18,6 +18,22 @@ bottom covers the likely causes.
 OmniRank is not published to PyPI, npm, or a container registry as of v0.1.1. It installs
 from source.
 
+## Install from git (no clone)
+
+PyPI: not published yet. Until it is, install from git (inside a virtual environment):
+
+```bash
+pip install "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
+```
+
+Or run it once without installing, using `uv`:
+
+```bash
+uvx --from "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py" omnirank sweep https://example.com
+```
+
+From a source checkout, as described below, `make install` gives an editable install.
+
 ## 1. Clone the repository
 
 ```bash
