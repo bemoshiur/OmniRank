@@ -112,6 +112,14 @@ def scan_tag(text: str, i: int, *, astro: bool) -> tuple[int, tuple[Attr, ...], 
         if text[i:i + 1] == "/":
             i += 1
             continue
+        if astro and text[i:i + 1] == "{":
+            close = expr_end(text, i)
+            if close is None:
+                return None
+            attrs.append(Attr("{...}", text[i + 1:close - 1], "spread", "", i, close,
+                              i, close))
+            i = close
+            continue
         name = _ATTR_NAME.match(text, i)
         if name is None:
             return None
@@ -165,6 +173,8 @@ class Markup:
         self.astro = astro
         self.resolve = resolve
         self.masked = self._mask()
+        self.expressions = self._expressions() if astro else []
+        self.noscript = self._noscript()
 
     # -- scanning -----------------------------------------------------------------
 
@@ -178,6 +188,42 @@ class Markup:
                 end = close.start() if close else len(self.text)
                 spans.append((tag.end, end))
         return spans
+
+    def _expressions(self) -> list[tuple[int, int]]:
+        """Astro template `{...}` regions (outside tags, comments and raw text).
+        A tag inside one renders only if the expression says so."""
+        text, out, i = self.text, [], self.start
+        spans = sorted(self.masked)
+        while i < len(text):
+            inside = next((b for a, b in spans if a <= i < b), None)
+            if inside is not None:
+                i = inside
+                continue
+            ch = text[i]
+            if ch == "<":
+                name = re.compile(r"<([A-Za-z][\w.:-]*)").match(text, i)
+                read = scan_tag(text, name.end(), astro=True) if name else None
+                i = read[0] if read else i + 1
+                continue
+            if ch == "{":
+                end = expr_end(text, i)
+                if end is None:
+                    raise Refused("an Astro template expression `{` is never closed")
+                out.append((i, end))
+                i = end
+                continue
+            i += 1
+        return out
+
+    def _noscript(self) -> list[tuple[int, int]]:
+        out = []
+        for match in re.finditer(r"<noscript\b[^>]*>", self.text[self.start:], re.IGNORECASE):
+            at = self.start + match.start()
+            if not self.live(at):
+                continue
+            close = re.compile(r"</noscript\s*>", re.IGNORECASE).search(self.text, at)
+            out.append((at, close.end() if close else len(self.text)))
+        return out
 
     def live(self, index: int, spans: list[tuple[int, int]] | None = None) -> bool:
         return not any(a <= index < b for a, b in (self.masked if spans is None else spans))
@@ -199,7 +245,13 @@ class Markup:
         return out
 
     def tags(self, name: str) -> list[Tag]:
-        return self._scan(name, self.masked)
+        found = self._scan(name, self.masked)
+        for tag in found:
+            if any(a <= tag.start < b for a, b in self.expressions):
+                raise Refused(f"a <{name}> tag sits inside a template expression "
+                              "({...}); whether it renders is decided at build time, so "
+                              "it is not edited")
+        return found
 
     def head(self) -> tuple[int, int]:
         """(index just past `<head ...>` or region start, index of `</head>`)."""
@@ -268,6 +320,9 @@ class Markup:
     def set_attr(self, tag: Tag, name: str, value: str, *, compare=None) -> str:
         """Set attribute `name` on `tag` to `value`; insert it when absent."""
         compare = compare or (lambda a, b: a == b)
+        if any(a.kind == "spread" for a in tag.attrs):
+            raise Refused(f"<{tag.name}> has a spread attribute ({{...}}); a value set "
+                          "beside it may be overridden or override it, so it is not edited")
         attr = tag.attr(name)
         quote = self.quote()
         if attr is None:
@@ -313,6 +368,9 @@ def find_one(doc: Markup, tags: list[Tag], label: str) -> Tag | None:
                       "is ambiguous")
     if tags and not doc.in_head(tags[0]):
         raise Refused(f"the file's {label} tag is outside <head>")
+    if tags and any(a <= tags[0].start < b for a, b in doc.noscript):
+        raise Refused(f"the file's {label} tag is inside <noscript>; whether it counts is "
+                      "unclear, so it is neither edited nor duplicated")
     return tags[0] if tags else None
 
 

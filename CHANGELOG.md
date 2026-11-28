@@ -70,9 +70,11 @@ All notable changes to this project are documented here. The format follows
   the `.tsx`/`.jsx`/`.ts`/`.js`/`.astro` file types are writable only for an adapter's
   edit to a file located with `exact` confidence. The other edits are a Python API
   (`engine.plan_edits`) with no CLI flag yet. See [docs/apply.md](docs/apply.md#framework-adapters).
-- The locator resolves static Astro routes (`src/pages/`), so Astro findings now name
-  their source file; dynamic routes and configs with `base`, `i18n` or `redirects` stay
-  unlocated.
+- The locator resolves static Astro routes under `src/pages/` (`.astro`, `.md`, `.mdx` and
+  `.html` pages), so Astro findings now name their source file. `prescribe`/`fix` output for
+  Astro sites changes accordingly: the canonical fixes are declined with Astro-specific
+  wording that points at `apply`, instead of being unlocated. Dynamic routes and configs
+  with `base`, `i18n`, `redirects` or `srcDir` stay unlocated.
 
 ### Changed
 

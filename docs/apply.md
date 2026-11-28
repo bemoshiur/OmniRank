@@ -102,11 +102,17 @@ Rules every adapter follows:
 What each adapter refuses:
 
 - **HTML:** a page without exactly one `</head>`; a tag the HTML parser and the source
-  scan count differently (for example inside an inline `<svg>`).
-- **Next.js:** a page that exports `generateMetadata` (it computes metadata at request
+  scan count differently (for example inside an inline `<svg>`); a matching tag inside
+  `<noscript>` (it is neither edited nor duplicated).
+- **Next.js:** a file its lexer cannot follow (an unterminated string, comment or
+  template literal, unbalanced brackets, a `<` it cannot read as JSX, such as a
+  TypeScript generic arrow `<T,>()`). Exports and `return` statements are found with
+  that lexer, so text inside strings, template literals, comments and JSX text is never
+  mistaken for code. Also refused: a page that exports `generateMetadata` (it computes metadata at request
   time; OmniRank never rewrites a function body); a `metadata` object that is not a plain
   literal (a spread, a variable, a function call, a template literal with `${}`, a
-  shorthand or computed key); a Client Component (`'use client'`); `<html lang>`, which
+  shorthand or computed key); a re-export (`export { metadata } from`, `export * from`);
+  a Client Component (`'use client'`, also after a byte-order mark); `<html lang>`, which
   lives in the root layout and applies to every route. Next.js merges metadata shallowly,
   so adding `alternates`, `openGraph`, `robots` or `twitter` to a page is refused when a
   layout above it sets that object (or computes its metadata). When a layout sets
@@ -114,18 +120,27 @@ What each adapter refuses:
   `title: { absolute: "..." }`, which renders exactly the requested text. A page with no
   metadata export gets one, inserted before `export default`. JSON-LD goes in as
   `<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: "..." }} />`, the
-  first child of the element the default-exported component returns; any other component
-  shape is refused.
+  first child of the element returned by the only `return (` at the default-exported
+  function's own body level (a `return (` inside a nested helper or callback does not
+  count); any other component shape is refused. Existing `<script>` and `next/script`
+  `<Script>` JSON-LD elements are recognised; if the file mentions `application/ld+json`
+  anywhere the adapter could not account for, injection is refused.
 - **Astro:** a value written as `{expression}` is edited only when it is a single
   `const name = "..."` in the frontmatter used exactly once; anything else is refused. A
-  page without its own `<head>` must be one imported layout component wrapping the whole
+  tag inside a template expression (`{noindex && <meta name="robots" ... />}`) is
+  refused, because whether it renders is decided at build time. A page without its own
+  `<head>` must be one imported layout component wrapping the whole
   template; the layout is read, never written, and an edit is made only when the layout
   renders that tag from a prop (`<title>{title}</title>`), by setting the prop on the page.
-  JSON-LD goes in as `<script type="application/ld+json" set:html={"..."} />`.
+  A component or tag with a spread attribute (`<Base {...props}>`) is refused: a value set
+  beside a spread may be overridden by it or override it. JSON-LD goes in as `<script type="application/ld+json" set:html={"..."} />`.
 
-Only static routes are located for Astro (`src/pages/about.astro` or
-`src/pages/about/index.astro`, exactly one of them); dynamic routes, `_`-prefixed files and
-projects whose `astro.config` sets `base`, `i18n` or `redirects` are not located. A
+Only static routes are located for Astro: `src/pages/about.astro` or
+`src/pages/about/index.astro`, or the `.md`, `.mdx` or `.html` page at those paths,
+exactly one of them. The Astro adapter writes only `.astro` files, so a Markdown or
+`.html` page in an Astro project is located and named but never written. Dynamic routes,
+`_`-prefixed files and projects whose `astro.config` sets `base`, `i18n`, `redirects` or
+`srcDir` (pages outside `src/pages/`) are not located. A
 Next.js dynamic route is located with `inferred` confidence and never written by an adapter.
 
 **What `omnirank apply` routes through an adapter today:** `seo.canonical.missing` (add a

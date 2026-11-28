@@ -38,22 +38,21 @@ from .base import (
     jsonld_match,
     jsonld_type,
     line_indent,
+    line_start,
     parse_js_string,
 )
+from .jsx import JsxTag, Lexed, Unreadable, lex
 
 LAYOUT_FILES = ("layout.tsx", "layout.jsx", "layout.ts", "layout.js")
 MERGE_HAZARD = ("alternates", "openGraph", "robots", "twitter")
 
-_METADATA = re.compile(
-    r"^[ \t]*export\s+const\s+metadata\b\s*(?::\s*[A-Za-z_$][\w$.]*\s*)?=\s*", re.MULTILINE)
 _GENERATE = re.compile(
     r"\bexport\s+(?:async\s+)?function\s+generateMetadata\b"
     r"|\bexport\s+(?:const|let|var)\s+generateMetadata\b")
-_REEXPORT = re.compile(r"\bexport\s*\{[^}]*\b(?:metadata|generateMetadata)\b[^}]*\}")
-_USE_CLIENT = re.compile(r"""^(?:\s|//[^\n]*\n|/\*.*?\*/)*(['"])use client\1""", re.DOTALL)
-_DEFAULT_FN = re.compile(
-    r"^[ \t]*export\s+default\s+(?:async\s+)?function\b[^\n]*$", re.MULTILINE)
-_EXPORT_DEFAULT = re.compile(r"^[ \t]*export\s+default\b", re.MULTILINE)
+_REEXPORT = re.compile(r"\bexport\s*\{[^}]*\b(?:metadata|generateMetadata)\b[^}]*\}"
+                       r"|\bexport\s*\*")
+_USE_CLIENT = re.compile(r"""^(?:[\s\ufeff]|//[^\n]*\n|/\*.*?\*/)*(['"])use client\1""",
+                         re.DOTALL)
 _IDENT = re.compile(r"[A-Za-z_$][\w$]*")
 _NUMBER = re.compile(r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
 
@@ -229,32 +228,82 @@ def parse_object(text: str, start: int) -> Obj:
 # --- the metadata export ------------------------------------------------------------------
 
 
+def lexed(text: str) -> Lexed:
+    try:
+        return lex(text)
+    except Unreadable as exc:
+        raise Refused(f"the file cannot be read reliably ({exc}); OmniRank refuses "
+                      "rather than guess where its code is") from exc
+
+
+def _top_exports(lx: Lexed) -> list[list]:
+    """For each module-level `export`, the tokens up to the next `;`/`=`/`(`/`{`
+    at that level (enough to name what it exports)."""
+    out, tokens = [], lx.tokens
+    for index, token in enumerate(tokens):
+        if token.kind != "ident" or token.text != "export" or token.depth != 0:
+            continue
+        head = []
+        for nxt in tokens[index + 1:index + 8]:
+            head.append(nxt)
+            if nxt.kind == "punct" and nxt.text in ";=(":
+                break
+        out.append([token, *head])
+    return out
+
+
 def _generate_refusal(text: str) -> str | None:
-    if _GENERATE.search(text):
-        return ("refused: this file exports generateMetadata, which computes the "
-                "metadata at request time; OmniRank never rewrites a function body. "
-                "Edit the object it returns by hand")
-    if _REEXPORT.search(text):
-        return ("refused: metadata is re-exported from another module; the object "
-                "that renders is not in this file")
+    try:
+        lx = lex(text)
+    except Unreadable as exc:
+        return f"refused: the file cannot be read reliably ({exc})"
+    for export in _top_exports(lx):
+        words = [t.text for t in export[1:]]
+        if "generateMetadata" in words[:4] and words[:1] != ["{"]:
+            return ("refused: this file exports generateMetadata, which computes the "
+                    "metadata at request time; OmniRank never rewrites a function body. "
+                    "Edit the object it returns by hand")
+        if words[:1] == ["*"]:
+            return ("refused: the file re-exports `*` from another module, which may "
+                    "include metadata; the object that renders cannot be proven to be "
+                    "in this file")
+        if words[:1] == ["{"]:
+            close = next((i for i, t in enumerate(lx.tokens)
+                          if t.start > export[1].start and t.text == "}"), None)
+            names = {t.text for t in lx.tokens[lx.tokens.index(export[1]):close]}
+            if names & {"metadata", "generateMetadata"}:
+                return ("refused: metadata is re-exported from another module; the "
+                        "object that renders is not in this file")
     return None
 
 
 def find_metadata(text: str) -> Obj | None:
-    """The page's metadata object literal, or None when it has none."""
-    comments = [(m.start(), m.end()) for m in re.finditer(r"/\*.*?\*/", text, re.DOTALL)]
-    matches = [m for m in _METADATA.finditer(text)
-               if not any(a <= m.start() < b for a, b in comments)]
-    if len(matches) > 1:
-        raise Refused("the file declares `export const metadata` more than once")
-    if not matches:
-        bare = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.DOTALL)
-        if re.search(r"\bexport\b[^\n]*\bmetadata\b", bare):
+    """The page's metadata object literal, or None when it has none.
+
+    Exports are found with the lexer, so an `export const metadata` inside a
+    string, a template literal or a comment is never seen.
+    """
+    lx = lexed(text)
+    found = []
+    for export in _top_exports(lx):
+        words = [t.text for t in export[1:]]
+        if "metadata" not in words[:3]:
+            continue
+        if words[:2] != ["const", "metadata"]:
             raise Refused("metadata is exported in a form this adapter does not "
                           "recognise (expected `export const metadata = { ... }`)")
+        found.append(export)
+    if len(found) > 1:
+        raise Refused("the file declares `export const metadata` more than once")
+    if not found:
         return None
+    name = found[0][2]
+    match = re.compile(r"\s*(?::\s*[A-Za-z_$][\w$.]*\s*)?=\s*").match(text, name.end)
+    if match is None:
+        raise Refused("the metadata export has a type annotation or initialiser this "
+                      "adapter does not recognise")
     try:
-        node = parse_object(text, matches[0].end())
+        node = parse_object(text, match.end())
     except Dynamic as exc:
         raise Refused(f"the metadata export is not a simple object literal ({exc}); "
                       "OmniRank only edits literal values it can read") from exc
@@ -395,42 +444,24 @@ def _edit_title(text: str, obj: Obj, value: str, layouts) -> str:
 
 def _insert_metadata(text: str, edit_path: list[str], value) -> str:
     """A page with no metadata export: add one before `export default`."""
-    defaults = list(_EXPORT_DEFAULT.finditer(text))
+    tokens = lexed(text).tokens
+    defaults = [t for i, t in enumerate(tokens[:-1])
+                if t.depth == 0 and t.text == "export" and tokens[i + 1].text == "default"
+                and not text[line_start(text, t.start):t.start].strip()]
     if len(defaults) != 1:
         raise Refused("the page has no metadata export and no single `export default` "
-                      "to place one before")
+                      "starting a line to place one before")
     nested: object = value
     for key in reversed(edit_path[1:]):
         nested = {key: nested}
     eol = newline_style(text)
     block = (f"export const metadata = {{{eol}  {edit_path[0]}: {_render_value(nested)},"
              f"{eol}}};{eol}{eol}")
-    at = defaults[0].start()
+    at = line_start(text, defaults[0].start)
     return text[:at] + block + text[at:]
 
 
 # --- JSON-LD in the page component -----------------------------------------------------
-
-
-def _scan_braces(text: str, start: int) -> int:
-    """Index just past the `}` matching the `{` at `start`, skipping strings."""
-    depth, i = 0, start
-    while i < len(text):
-        ch = text[i]
-        if ch in "'\"`":
-            j = i + 1
-            while j < len(text) and text[j] != ch:
-                j += 2 if text[j] == "\\" else 1
-            i = j + 1
-            continue
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return i + 1
-        i += 1
-    raise Refused("an unbalanced { } in a JSX attribute")
 
 
 @dataclass
@@ -440,92 +471,99 @@ class _Script:
     literal: Str | None          # the __html string literal, when it is one
 
 
-def _jsx_ld_scripts(text: str) -> list[_Script]:
+def _attr_string(tag: JsxTag, name: str) -> str | None:
+    """A JSX attribute's value when it is a plain string ("x" or {"x"})."""
+    attr = tag.attr(name)
+    if attr is None or not attr.raw:
+        return None
+    raw = attr.raw[1:-1].strip() if attr.raw.startswith("{") else attr.raw
+    return parse_js_string(raw)
+
+
+def _jsx_ld_scripts(text: str, lx: Lexed) -> list[_Script]:
+    """Every JSON-LD <script>/<Script>; refuses when the file mentions
+    `application/ld+json` anywhere this could not account for."""
     out = []
-    for match in re.finditer(r"<script\b", text):
-        i, attrs, closed = match.end(), {}, None
-        while i < len(text):
-            while i < len(text) and text[i] in " \t\r\n":
-                i += 1
-            if text.startswith("/>", i):
-                closed, i = True, i + 2
-                break
-            if text[i:i + 1] == ">":
-                closed, i = False, i + 1
-                break
-            name = _IDENT.match(text, i) or re.compile(r"[\w:-]+").match(text, i)
-            if name is None:
-                raise Refused("a <script> element this adapter cannot read")
-            i = name.end()
-            if text[i:i + 1] != "=":
-                attrs[name.group(0)] = ""
-                continue
-            i += 1
-            if text[i:i + 1] in "'\"":
-                end = text.index(text[i], i + 1)
-                attrs[name.group(0)] = text[i:end + 1]
-                i = end + 1
-            elif text[i:i + 1] == "{":
-                end = _scan_braces(text, i)
-                attrs[name.group(0)] = text[i:end]
-                i = end
-            else:
-                raise Refused("a <script> attribute this adapter cannot read")
-        kind = attrs.get("type", "").strip("{}").strip()
-        if parse_js_string(kind) != "application/ld+json":
+    for tag in lx.tags:
+        if tag.name not in ("script", "Script"):
             continue
-        if closed is not True:
-            raise Refused("a JSON-LD <script> with children; only "
-                          "dangerouslySetInnerHTML={{ __html: ... }} is recognised")
-        html = attrs.get("dangerouslySetInnerHTML", "")
-        lit = re.fullmatch(r"\{\{\s*__html\s*:\s*(.*?)\s*,?\s*\}\}", html, re.DOTALL)
+        if _attr_string(tag, "type") != "application/ld+json":
+            continue
         literal = None
-        if lit is not None:
-            parser = _Parser(text, match.start() + text[match.start():i].index(lit.group(1)))
-            if parser.peek() in "'\"`":
+        html = tag.attr("dangerouslySetInnerHTML")
+        if tag.self_closing and html is not None:
+            inner = re.fullmatch(r"\{\{\s*__html\s*:\s*(.*?)\s*,?\s*\}\}", html.raw,
+                                 re.DOTALL)
+            if inner is not None:
+                at = html.start + html.raw.index(inner.group(1))
+                parser = _Parser(text, at)
                 try:
-                    node = parser.string()
-                    if text[node.start:node.end] == lit.group(1):
-                        literal = node
+                    node = parser.string() if text[at:at + 1] in "'\"`" else None
                 except Dynamic:
-                    literal = None
-        out.append(_Script(match.start(), i, literal))
+                    node = None
+                if node is not None and text[node.start:node.end] == inner.group(1):
+                    literal = node
+        out.append(_Script(tag.start, tag.end, literal))
+    mentions = text.count("application/ld+json")
+    if mentions != len(out):
+        raise Refused(f"the file mentions application/ld+json {mentions} time(s) but "
+                      f"{len(out)} JSON-LD <script> element(s) were recognised; refusing "
+                      "rather than risk adding a duplicate")
     return out
 
 
-def _place_script(text: str) -> tuple[int, str]:
-    """(insert index, indent) for a new child of the default export's returned
-    JSX root. Refuses anything but the plain `export default function` shape."""
-    defaults = list(_DEFAULT_FN.finditer(text))
-    if len(defaults) != 1:
-        raise Refused("the page does not have one `export default function` component "
-                      "to place a JSON-LD <script> in")
-    rest_start = defaults[0].start()
-    returns = list(re.finditer(r"\breturn\s*\(", text[rest_start:]))
+def _place_script(text: str, lx: Lexed) -> tuple[int, str]:
+    """(insert index, indent) for a new first child of the JSX root that the
+    default-exported function component returns at its own body level."""
+    tokens = lx.tokens
+    starts = [i for i, t in enumerate(tokens)
+              if t.depth == 0 and t.text == "export" and i + 2 < len(tokens)
+              and tokens[i + 1].text == "default"]
+    shape = ("the page does not have one `export default function` component to place a "
+             "JSON-LD <script> in")
+    if len(starts) != 1:
+        raise Refused(shape)
+    i = starts[0] + 2
+    if tokens[i].text == "async":
+        i += 1
+    if tokens[i].text != "function":
+        raise Refused(shape)
+    i += 1
+    if tokens[i].kind == "ident":
+        i += 1
+    if tokens[i].text != "(":
+        raise Refused(shape)
+    level = 0
+    while i < len(tokens):
+        if tokens[i].text == "(":
+            level += 1
+        elif tokens[i].text == ")":
+            level -= 1
+            if level == 0:
+                break
+        i += 1
+    body = next((k for k in range(i + 1, len(tokens))
+                 if tokens[k].text == "{" and tokens[k].depth == 0), None)
+    if body is None:
+        raise Refused(shape)
+    close = next((k for k in range(body + 1, len(tokens))
+                  if tokens[k].text == "}" and tokens[k].depth == 0), len(tokens))
+    returns = [k for k in range(body + 1, close)
+               if tokens[k].text == "return" and tokens[k].depth == 1
+               and k + 1 < len(tokens) and tokens[k + 1].text == "("]
     if not returns:
-        raise Refused("the default export does not `return (` a JSX element to place "
-                      "a JSON-LD <script> in")
+        raise Refused("the default export does not `return (` a JSX element at its own "
+                      "body level to place a JSON-LD <script> in")
     if len(returns) > 1:
         raise Refused(f"the default export has {len(returns)} `return (` statements; "
                       "where the JSON-LD <script> belongs is ambiguous")
-    i = rest_start + returns[0].end()
-    while i < len(text) and text[i] in " \t\r\n":
-        i += 1
-    tag = re.compile(r"<([A-Za-z][\w.]*)?\b").match(text, i) if text[i:i + 1] == "<" else None
-    if tag is None:
+    paren = tokens[returns[0] + 1]
+    root = next((tag for tag in lx.tags if tag.start > paren.start), None)
+    if root is None or text[paren.end:root.start].strip():
         raise Refused("the default export does not return a JSX element")
-    j = tag.end()
-    while j < len(text) and text[j] != ">":
-        if text[j] == "{":
-            j = _scan_braces(text, j)
-            continue
-        if text[j] in "'\"":
-            j = text.index(text[j], j + 1) + 1
-            continue
-        j += 1
-    if j >= len(text) or text[j - 1] == "/":
+    if root.self_closing:
         raise Refused("the returned JSX element has no children to add a <script> to")
-    return j + 1, line_indent(text, i) + "  "
+    return root.end, line_indent(text, root.start) + "  "
 
 
 class NextAdapter(Adapter):
@@ -543,6 +581,7 @@ class NextAdapter(Adapter):
             raise Refused("in the App Router, <html lang> lives in the root layout and "
                           "applies to every route (and differs per locale on a "
                           "multilingual site); set it there by hand")
+        lexed(text)
         generated = _generate_refusal(text)
         if generated is not None:
             raise Refused(generated)
@@ -579,8 +618,9 @@ class NextAdapter(Adapter):
         if not ctx.rel.lower().endswith((".tsx", ".jsx", ".js")):
             raise Refused(f"{Path(ctx.rel).name} cannot contain JSX")
         wanted = edit.value
+        lx = lexed(text)
         matches = []
-        for script in _jsx_ld_scripts(text):
+        for script in _jsx_ld_scripts(text, lx):
             if script.literal is None:
                 raise Refused("an existing JSON-LD <script> is computed (not a string "
                               "literal), so it cannot be proven to be a different node; "
@@ -601,7 +641,7 @@ class NextAdapter(Adapter):
                 return text
             node = script.literal
             return text[:node.start] + literal + text[node.end:]
-        at, indent = _place_script(text)
+        at, indent = _place_script(text, lx)
         eol = newline_style(text)
         element = (f'<script type="application/ld+json" '
                    f"dangerouslySetInnerHTML={{{{ __html: {literal} }}}} />")
@@ -609,8 +649,8 @@ class NextAdapter(Adapter):
 
     def jsonld_health(self, text: str) -> tuple[int, int]:
         try:
-            scripts = _jsx_ld_scripts(text)
-        except Refused:
+            scripts = _jsx_ld_scripts(text, lex(text))
+        except (Refused, Unreadable):
             return (-1, -1)
         ok = 0
         for script in scripts:

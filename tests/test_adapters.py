@@ -648,3 +648,191 @@ def test_undo_refuses_a_malformed_adapter_field(tmp_path):
     journal.save(result.journal_path, data)
     with pytest.raises(engine.UndoRefused, match="unknown adapter"):
         engine.undo(root, last=True)
+
+
+# --- review round 1: ambiguous inputs must be refused, never edited -------------------------
+
+
+def next_page(tmp_path: Path, body: str, rel: str = "app/about/page.tsx") -> Path:
+    root = site(tmp_path, "nextjs")
+    (root / rel).write_text(body, encoding="utf-8")
+    return root
+
+
+def test_r1_a_comment_marker_inside_a_string_does_not_hide_the_metadata_export(tmp_path):
+    root = next_page(tmp_path, (
+        'const G = "/api/*";\n'
+        'export const metadata = { title: "Home" };\n\n'
+        "export default function P() {\n  return (\n    <main>\n"
+        "      {/* hero */}\n      <h1>x</h1>\n    </main>\n  );\n}\n"))
+    planned = A.plan(root, f"{SITE}/about", [A.set_description("D")])
+    assert planned.refused == []
+    assert planned.after.count("export const metadata") == 1
+    assert 'export const metadata = { title: "Home", description: "D" };' in planned.after
+
+
+def test_r1_an_export_inside_a_template_literal_is_never_edited(tmp_path):
+    root = next_page(tmp_path, (
+        "const doc = `\nexport const metadata = { title: \"Doc\" };\n`;\n\n"
+        "export default function P() {\n  return (\n    <main>{doc}</main>\n  );\n}\n"))
+    planned = A.plan(root, f"{SITE}/about", [A.set_description("D")])
+    assert 'export const metadata = { title: "Doc" };\n`;' in planned.after
+    assert planned.after.count('description: "D"') == 1
+    assert "\nexport const metadata = {\n  description: \"D\",\n};\n\nexport default" \
+        in planned.after
+
+
+def test_r1_a_template_literal_beside_the_real_export_is_not_ambiguous(tmp_path):
+    root = next_page(tmp_path, (
+        'export const metadata = { title: "Home" };\n'
+        "const doc = `export const metadata = { title: \"Doc\" };`;\n"
+        "export default function P() {\n  return (\n    <main>{doc}</main>\n  );\n}\n"))
+    planned = A.plan(root, f"{SITE}/about", [A.set_description("D")])
+    assert planned.refused == []
+    assert 'export const metadata = { title: "Home", description: "D" };' in planned.after
+
+
+def test_r1_jsx_text_with_an_apostrophe_does_not_confuse_the_scanner(tmp_path):
+    root = next_page(tmp_path, (
+        "export default function P() {\n  return (\n    <main>\n"
+        "      <p>Don't panic</p>\n    </main>\n  );\n}\n\n"
+        'export const metadata = { title: "Home" };\n'))
+    planned = A.plan(root, f"{SITE}/about", [A.set_description("D")])
+    assert planned.refused == []
+    assert planned.after.count("export const metadata") == 1
+
+
+def test_r2_a_nested_helper_return_is_not_the_component_return(tmp_path):
+    root = next_page(tmp_path, (
+        "export default function P() {\n"
+        "  const items = [1, 2].map((n) => {\n    return (\n      <li key={n}>{n}</li>\n"
+        "    );\n  });\n  return <ul>{items}</ul>;\n}\n"))
+    planned = A.plan(root, f"{SITE}/about", [A.inject_jsonld(ORG)])
+    assert planned.diff == ""
+    assert "return (" in planned.refused[0][1]
+
+
+def test_r2_the_component_level_return_is_found_beside_a_nested_one(tmp_path):
+    root = next_page(tmp_path, (
+        "export default function P() {\n"
+        "  const items = [1, 2].map((n) => {\n    return (\n      <li key={n}>{n}</li>\n"
+        "    );\n  });\n  return (\n    <ul>\n      {items}\n    </ul>\n  );\n}\n"))
+    planned = A.plan(root, f"{SITE}/about", [A.inject_jsonld(ORG)])
+    assert planned.refused == []
+    lines = planned.after.splitlines()
+    assert lines[lines.index("    <ul>") + 1].startswith('      <script type="application/ld+json"')
+    assert planned.after.count("ld+json") == 1
+
+
+@pytest.mark.parametrize("existing", [
+    ('<Script id="org" type="application/ld+json" '
+     "dangerouslySetInnerHTML={{ __html: JSON.stringify(org) }} />"),
+    '<Script type="application/ld+json">{JSON.stringify(org)}</Script>',
+    '<script type="application/ld+json">{JSON.stringify(org)}</script>',
+])
+def test_r3_an_unparsed_ldjson_occurrence_refuses_injection(tmp_path, existing):
+    root = next_page(tmp_path, (
+        'import Script from "next/script";\n\n'
+        "export default function P() {\n  return (\n    <main>\n"
+        f"      {existing}\n    </main>\n  );\n}}\n"))
+    planned = A.plan(root, f"{SITE}/about", [A.inject_jsonld(ORG)])
+    assert planned.diff == ""
+    assert planned.refused and "ld+json" in planned.refused[0][1].replace(
+        "JSON-LD", "ld+json")
+
+
+def test_r4_a_tag_inside_an_astro_expression_is_refused(tmp_path):
+    root = site(tmp_path, "astro")
+    page = root / "src/pages/index.astro"
+    page.write_text(page.read_text().replace(
+        "    <title>{title}</title>\n",
+        "    <title>{title}</title>\n"
+        '    {noindex && <meta name="robots" content="noindex" />}\n').replace(
+        'const title = "Home";', 'const title = "Home";\nconst noindex = false;'))
+    planned = A.plan(root, f"{SITE}/", [A.set_robots("index, follow")])
+    assert planned.diff == ""
+    assert "expression" in planned.refused[0][1]
+
+
+def test_r5_a_spread_on_the_layout_component_is_refused(tmp_path):
+    root = site(tmp_path, "astro")
+    page = root / "src/pages/about.astro"
+    page.write_text(page.read_text().replace(
+        '<Base title="About">', '<Base {...Astro.props} title="About">'))
+    planned = A.plan(root, f"{SITE}/about", [A.set_description("D")])
+    assert planned.diff == "" and "spread" in planned.refused[0][1]
+
+
+def test_r6_an_unterminated_quote_is_a_refusal_not_a_crash(tmp_path):
+    root = next_page(tmp_path, (
+        "export default function P() {\n  return (\n    <main className=\"oops>\n"
+        "      <h1>x</h1>\n    </main>\n  );\n}\n"))
+    planned = A.plan(root, f"{SITE}/about", [A.inject_jsonld(ORG), A.set_title("T")])
+    assert planned.diff == "" and len(planned.refused) == 2
+
+
+def test_r6_an_unscannable_file_is_not_reported_as_an_omnirank_bug(tmp_path):
+    root = next_page(tmp_path, "const s = 'unterminated;\nexport default function P() {}\n")
+    rel = "app/about/page.tsx"
+    git = __import__("tests.test_apply_engine", fromlist=["git"]).git
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "x")
+    before = (root / rel).read_text()
+    cand = forged(root, rel, before + "// x\n", adapter="nextjs")
+    decision = engine.decide(root, [cand])
+    assert decision.changes == []
+    assert "OmniRank bug" not in decision.skipped[0].reason
+    assert "cannot read" in decision.skipped[0].reason
+
+
+def test_r7_a_bom_before_use_client_is_still_a_client_component(tmp_path):
+    root = next_page(tmp_path, "﻿'use client';\n\nexport default function P() {\n"
+                               "  return (\n    <main>x</main>\n  );\n}\n")
+    planned = A.plan(root, f"{SITE}/about", [A.set_title("T")])
+    assert planned.diff == "" and "Client Component" in planned.refused[0][1]
+
+
+def test_r8_export_star_is_treated_as_a_re_export(tmp_path):
+    root = next_page(tmp_path, 'export * from "./seo";\n\nexport default function P() {\n'
+                               "  return (\n    <main>x</main>\n  );\n}\n")
+    planned = A.plan(root, f"{SITE}/about", [A.set_title("T")])
+    assert planned.diff == "" and "re-export" in planned.refused[0][1]
+
+
+@pytest.mark.parametrize("url", ["javascript:alert(1)", "https://x.example/a\x01b"])
+def test_r9_route_finding_validates_the_canonical_url(tmp_path, url):
+    root = site(tmp_path, "nextjs")
+    made = A.route_finding(missing(url), Location("app/about/page.tsx", None, "exact"),
+                           root, [], Detection("next-app-router", "high", ("x",)))
+    assert not made.fixed and "canonical" in made.reason
+
+
+def test_r10_prescribe_names_the_astro_adapter_for_astro_pages(tmp_path, monkeypatch,
+                                                                capsys):
+    root = site(tmp_path, "astro")
+    mock_audit(monkeypatch, [missing(f"{SITE}/")])
+    _, out, _ = run(["prescribe", SITE, "--root", str(root)], capsys)
+    assert "an Astro page's <head> is a template" in out
+    assert "Astro adapter" in out and "metadataBase" not in out
+
+
+def test_r10_an_astro_html_page_is_located(tmp_path):
+    root = site(tmp_path, "astro")
+    (root / "src/pages/contact.html").write_text("<html><head></head></html>")
+    found = locate(f"{SITE}/contact", detection=ASTRO, root=root)
+    assert (found.path, found.confidence) == ("src/pages/contact.html", "exact")
+
+
+def test_r10_an_astro_src_dir_is_not_located(tmp_path):
+    root = site(tmp_path, "astro")
+    (root / "astro.config.mjs").write_text("export default { srcDir: './site' };\n")
+    assert locate(f"{SITE}/", detection=ASTRO, root=root).path is None
+
+
+def test_r11_a_canonical_inside_noscript_is_refused(tmp_path):
+    (tmp_path / "index.html").write_text(
+        '<html><head><title>A</title>\n<noscript><link rel="canonical" '
+        'href="https://x.example/old"></noscript>\n</head></html>')
+    planned = A.plan(tmp_path, f"{SITE}/", [A.set_canonical(f"{SITE}/")],
+                     detection=Detection("static", "high", ("index.html",)))
+    assert planned.diff == "" and "noscript" in planned.refused[0][1]
