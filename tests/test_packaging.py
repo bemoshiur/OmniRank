@@ -77,3 +77,41 @@ def test_install_docs_are_truthful():
         assert f'uvx --from "{GIT_URL}" omnirank sweep https://example.com' in text, name
         assert "PyPI: not published yet" in text, name
         assert "uvx omnirank " not in text, name
+
+
+def test_packaged_config_schema_matches_root_copy():
+    packaged = ROOT / "scripts" / "py" / "omnirank" / "schemas" / "omnirank.config.schema.json"
+    root = ROOT / "schemas" / "omnirank.config.schema.json"
+    assert packaged.read_bytes() == root.read_bytes()
+
+
+def test_config_schema_is_read_from_inside_the_package():
+    from omnirank import config
+
+    pkg_dir = Path(omnirank.__file__).resolve().parent
+    assert pkg_dir in Path(str(config.SCHEMA_RESOURCE)).resolve().parents
+    assert config.SCHEMA_RESOURCE.is_file()
+
+
+def test_package_data_includes_schemas():
+    data = PYPROJECT["tool"]["setuptools"]["package-data"]["omnirank"]
+    assert "schemas/*.json" in data
+
+
+def test_config_loads_without_root_schemas_dir(tmp_path, monkeypatch):
+    from omnirank import config
+
+    root_schema = ROOT / "schemas" / "omnirank.config.schema.json"
+    real_read = Path.read_text
+
+    def guarded(self, *a, **k):
+        assert self.resolve() != root_schema.resolve(), "root schemas/ consulted"
+        return real_read(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", guarded)
+    cfg = tmp_path / "c.json"
+    cfg.write_text("{}")
+    try:
+        config.load_config(cfg)
+    except config.ConfigError as exc:
+        assert "failed validation" in str(exc)

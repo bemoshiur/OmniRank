@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import json
 import os
+from importlib import resources
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-SCHEMA_PATH = (
-    Path(__file__).resolve().parents[3] / "schemas" / "omnirank.config.schema.json"
-)
+# Packaged copy; tests keep it byte-identical to the repo-root schemas/ file.
+SCHEMA_RESOURCE = resources.files("omnirank") / "schemas" / "omnirank.config.schema.json"
 
 
 class ConfigError(Exception):
@@ -66,7 +66,7 @@ def load_config(path: str | Path) -> Config:
     except json.JSONDecodeError as exc:
         raise ConfigError(f"Config is not valid JSON: {exc}") from exc
 
-    schema = json.loads(SCHEMA_PATH.read_text())
+    schema = json.loads(SCHEMA_RESOURCE.read_text())
     errors = sorted(Draft202012Validator(schema).iter_errors(raw), key=lambda e: e.path)
     if errors:
         detail = "; ".join(
