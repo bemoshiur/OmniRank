@@ -164,7 +164,8 @@ writes them, behind those guarantees — see [Apply fixes, and undo them](#apply
 
 `aeo-onpage`'s "v0.2" target above predates this plan and has already slipped: 0.2.0
 shipped as a site-gates/AnswerBlock-bands/perf release instead, folded into the existing
-`audit` skill rather than a new one. Treat every target version in this table as
+`audit` skill rather than a new one. The unreleased `omnirank aeo` command covers the
+on-page rule checks, but there is still no `aeo-onpage` skill and nothing writes to a site. Treat every target version in this table as
 directional, not a commitment — none has a firm date. Adapters for WordPress, Jekyll,
 Shopify, Astro, Vue and Svelte land at v1.0. None of the skills in this table exist in the
 installed package today — asking Claude Code to "write our JSON-LD" or "submit this URL to
@@ -329,6 +330,22 @@ as a gap, never invented. `validate` reports invalid markup separately from vali
 that lacks properties Google documents for rich results. Neither command writes files, and
 schema markup is not claimed to increase AI citations. See
 [docs/schema-generator.md](docs/schema-generator.md).
+
+## Check a page's on-page AEO rules
+
+```bash
+omnirank aeo https://example.com/guide --root .
+omnirank aeo --file public/guide.html --json
+```
+
+Unreleased. Evaluates the twelve on-page answer-engine rules (answer first, question
+headings, self-contained passages, sourced facts, real lists and tables, definition
+sentences, entity consistency, freshness, author, semantic HTML, quote-ability, language)
+and prints each finding with `file:line`, before/after text and an evidence tag, plus one
+unified diff. It never invents copy: rewrites move, trim or restate text already on the page,
+and a missing fact becomes an `<!-- OMNIRANK-TODO: ... -->` block. It writes nothing, and
+`[correlational]` findings are not claimed to cause citations. See
+[docs/aeo-onpage.md](docs/aeo-onpage.md).
 
 ## Apply fixes, and undo them
 
@@ -543,6 +560,7 @@ applicable, and every command shown was actually run (recorded terminal output w
 | [getting-started.md](docs/getting-started.md) | Zero-to-first-audit: install, run, read the result, exit codes |
 | [configuration.md](docs/configuration.md) | Every `omnirank.config.json` field, with a complete example |
 | [audit-guide.md](docs/audit-guide.md) | The `audit` skill in depth: every gate, the scoring formula, a worked example |
+| [aeo-onpage.md](docs/aeo-onpage.md) | `omnirank aeo`: the 12 on-page rules, sourced diffs, TODO blocks, limits |
 | [geo-artifacts-guide.md](docs/geo-artifacts-guide.md) | Generating the three GEO artifacts and the OpenNext/CloudFront 403 trap |
 | [ci-integration.md](docs/ci-integration.md) | GitHub Actions, GitLab CI, shell examples, and choosing `--fail-on` gates |
 | [claude-code-setup.md](docs/claude-code-setup.md) | Installing as a Claude Code plugin and the real trigger phrases per skill |

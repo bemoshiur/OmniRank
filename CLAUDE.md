@@ -23,6 +23,11 @@ generated from `.agents/skills/`. Do not hand-edit them: edit `AGENTS.md` or
    prints Schema.org JSON-LD built only from real page, config, frontmatter or `--data` values,
    plus the gaps it left empty; `omnirank schema list` shows every supported type;
    `omnirank schema validate <path|url>` checks JSON-LD. None of them writes files.
+7. `omnirank aeo <url|--file PATH> [--root .] [--json]` checks a page against the 12 on-page
+   AEO rules and prints findings with `file:line`, before/after text, an evidence tag and a
+   unified diff. It writes nothing and never invents copy: missing facts become
+   `<!-- OMNIRANK-TODO: ... -->` blocks. Show the findings as printed; do not turn
+   `[correlational]` findings into claims about citations.
 
 `audit` and `fix` are deprecated aliases of `sweep` and `prescribe`.
 
