@@ -48,16 +48,21 @@ from .secrets import redact
 DEFAULT_CAP = 100
 MAX_SITEMAP_URLS = 50_000
 GIT_TIMEOUT = 60
-_KEY = re.compile(r"^[A-Za-z0-9-]+$", re.ASCII)
-_HOST = re.compile(r"^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-                   r"(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$", re.ASCII)
-_REF = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._/~^{}@-]{0,199}$", re.ASCII)
+_KEY = re.compile(r"^[A-Za-z0-9-]+\Z", re.ASCII)
+_HOST = re.compile(r"^(?=.{1,253}\Z)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+                   r"(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\Z", re.ASCII)
+_REF = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._/~^{}@-]{0,199}\Z", re.ASCII)
 
 GOOGLE_NOTE = (
-    "Google does not use IndexNow: keep your sitemap submitted in Google Search Console "
+    "Google does not use IndexNow (it is not among the participating engines listed on "
+    "indexnow.org, checked 2026-11-29): keep your sitemap submitted in Google Search Console "
     "(`omnirank connect gsc sitemaps submit`). IndexNow notifies participating engines "
-    "(indexnow.org lists Bing, Yandex, Naver, Seznam.cz, Yep and Amazon); it is a "
+    "(indexnow.org names Microsoft Bing, Naver, Seznam.cz, Yandex and Yep; its "
+    "searchengines.json also lists Internet Archive and Amazonbot endpoints); it is a "
     "notification, not a guarantee of crawling or indexing [standard].")
+_CONTROL = re.compile(r"[\x00-\x20\x7f]")
+GIT_HARDENING = ("-c", "core.fsmonitor=false", "-c", "diff.external=", "--no-pager",
+                 "--literal-pathspecs")
 
 
 class IndexNowError(Exception):
@@ -152,24 +157,39 @@ def key_file_action(root: str | Path, directory: str, key: str) -> tuple[WriteAc
 
 
 def write_key_file(root: str | Path, rel: str, key: str) -> dict:
+    """Create the key file. Each directory is opened relative to its parent with
+    O_DIRECTORY | O_NOFOLLOW, and the file with O_CREAT | O_EXCL | O_NOFOLLOW relative to
+    the last one, so a directory swapped for a symlink after the check cannot redirect the
+    write and an existing file is never truncated."""
     validate_key(key)
     root = Path(root)
     if _check_path(root, rel, key) == "present":
         return {"written": False, "path": rel}
-    path = root.resolve() / rel
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    parts = PurePosixPath(rel).parts
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    dir_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | nofollow
+    fds: list[int] = []
     try:
-        fd = os.open(path, flags, 0o644)
-    except FileExistsError:
-        raise IndexNowError(f"{rel} appeared while writing; not touched") from None
-    except OSError as exc:
-        raise IndexNowError(f"cannot create {rel}: {exc.strerror or exc}") from None
-    try:
-        os.fchmod(fd, 0o644)
-        os.write(fd, key.encode("ascii"))
-        os.fsync(fd)
+        try:
+            fds.append(os.open(root.resolve(), dir_flags))
+            for part in parts[:-1]:
+                fds.append(os.open(part, dir_flags, dir_fd=fds[-1]))
+            fd = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow, 0o644,
+                         dir_fd=fds[-1])
+        except FileExistsError:
+            raise IndexNowError(f"{rel} appeared while writing; not touched") from None
+        except OSError as exc:
+            raise IndexNowError(f"cannot create {rel}: {exc.strerror or exc} (a directory "
+                                "may have been replaced by a symlink)") from None
+        try:
+            os.fchmod(fd, 0o644)
+            os.write(fd, key.encode("ascii"))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
     finally:
-        os.close(fd)
+        for d in reversed(fds):
+            os.close(d)
     return {"written": True, "path": rel}
 
 
@@ -191,12 +211,14 @@ def validate_host(host: str) -> str:
 
 
 def _on_host(host: str, url: str) -> bool:
+    if not isinstance(url, str) or _CONTROL.search(url):
+        return False
     try:
         parts = urlsplit(url)
         port = parts.port
     except ValueError:
         return False
-    if parts.scheme not in ("http", "https") or parts.username or parts.password:
+    if parts.scheme not in ("http", "https") or "@" in parts.netloc:
         return False
     if port is not None and port != (443 if parts.scheme == "https" else 80):
         return False
@@ -207,7 +229,7 @@ def check_urls(host: str, urls: Sequence[str]) -> tuple[list[str], list[str]]:
     validate_host(host)
     ok: list[str] = []
     rejected: list[str] = []
-    for url in dict.fromkeys(u.strip() for u in urls if u and u.strip()):
+    for url in dict.fromkeys(u for u in urls if u):
         (ok if _on_host(host, url) else rejected).append(url)
     return ok, rejected
 
@@ -245,7 +267,7 @@ def submit_actions(host: str, key: str, key_location: str | None,
                         url=INDEXNOW_ENDPOINT,
                         summary=(f"Notify IndexNow of {len(p['urlList'])} changed URL(s) on "
                                  f"{host} (request {i} of {len(chunks)})"),
-                        body=p) for i, p in enumerate(chunks, 1)]
+                        body=p, public=("key",)) for i, p in enumerate(chunks, 1)]
 
 
 def make_client(**kw) -> ApiClient:
@@ -254,8 +276,9 @@ def make_client(**kw) -> ApiClient:
 
 def execute(api: ApiClient, action: WriteAction) -> dict:
     try:
+        # A write is never retried: a 429/5xx is reported, not re-sent.
         got = api.request("POST", INDEXNOW_ENDPOINT, json_body=action.body, auth=False,
-                          raw=True)
+                          raw=True, max_retries=0)
     except ApiError as exc:
         meaning = INDEXNOW_RESPONSES.get(exc.status or 0, "")
         raise IndexNowError(f"{exc}" + (f" -- {meaning}" if meaning else "")) from None
@@ -270,15 +293,23 @@ def changed_files(root: str | Path, base: str, *,
     if not isinstance(base, str) or not _REF.match(base) or ".." in base:
         raise IndexNowError(f"--changed-since {str(base)[:60]!r} is not a plain git ref "
                             "(branch, tag, commit or HEAD~N)")
-    cmd = ["git", "-C", str(root), "diff", "--name-status", "-z", "--no-renames",
+    # --relative (run from --root): paths relative to the root and only files under it,
+    # so a site in a subdirectory of the repository maps correctly and the rest of the
+    # repository is ignored. Hardened like apply: no fsmonitor hook, no external diff or
+    # textconv driver, no pager.
+    cmd = ["git", *GIT_HARDENING, "-C", str(root), "diff", "--name-status", "-z",
+           "--no-renames", "--relative", "--no-ext-diff", "--no-textconv", "--no-color",
            f"{base}..HEAD", "--"]
+    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C", "GIT_PAGER": "cat"}
     try:
-        done = runner(cmd, capture_output=True, timeout=GIT_TIMEOUT, check=False)
+        done = runner(cmd, capture_output=True, timeout=GIT_TIMEOUT, check=False, env=env)
     except (OSError, subprocess.SubprocessError) as exc:
         raise IndexNowError(f"git diff could not run: {exc}") from None
     if done.returncode != 0:
         detail = (done.stderr or b"").decode("utf-8", "replace").strip()[:200]
-        raise IndexNowError(f"git diff {base}..HEAD failed: {detail}")
+        raise IndexNowError(f"git diff {base}..HEAD failed: {detail} (is {base} a ref in this "
+                            "repository? In a shallow CI clone, fetch more history, e.g. "
+                            "actions/checkout with fetch-depth: 0)")
     tokens = (done.stdout or b"").decode("utf-8", "replace").split("\0")
     changed: list[str] = []
     deleted: list[str] = []

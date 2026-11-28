@@ -52,7 +52,10 @@ before a request.
 this month's remaining quota, or if the quota cannot be read. One run submits at most 500
 URLs ("The max number of urls that can be submitted in a batch is 500 unless it exceeds the
 available quota" — the SubmitUrlBatch page); duplicates are removed. The dry run needs no
-key and sends nothing, not even the quota read. For many changed URLs, prefer IndexNow
+key and sends nothing, not even the quota read. Writes (`SubmitFeed`, `SubmitUrlBatch`) are
+never retried: a `429` or `5xx` is reported, so a batch is never submitted (or counted
+against the quota) twice. Reads are retried as usual. URLs with whitespace, control
+characters or a user-info part are refused. For many changed URLs, prefer IndexNow
 ([indexnow.md](indexnow.md)).
 
 Response handling: Bing wraps results in `{"d": ...}`; a missing envelope, a wrong type or

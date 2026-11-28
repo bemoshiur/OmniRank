@@ -73,6 +73,10 @@ def register_secret(value: str | None) -> None:
         _registered.add(value)
 
 
+def is_registered(value: str) -> bool:
+    return value in _registered
+
+
 def forget_secrets() -> None:
     _registered.clear()
 

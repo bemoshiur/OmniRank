@@ -161,6 +161,17 @@ All notable changes to this project are documented here. The format follows
 - Every connector's HTTP client now has a host allow-list (HTTPS, default port, no user
   info) checked before the credential is read: the Search Console token only goes to
   Google's Search Console hosts, the GA4 token to the Analytics API hosts.
+- Review fixes for the GA4, Bing and IndexNow connectors: `indexnow submit --changed-since`
+  now works when `--root` is a subdirectory of the repository (`git diff --relative`, files
+  outside the root ignored) and its git call is hardened like `apply`'s; the GA4 tag scan is
+  bounded (2,000 calls and 2 MB of script per page, 50 M characters or 60 s per run, with a
+  `ga4.scan.truncated` warning) after a 1 MB page could take tens of seconds; every
+  `^...$` validator in the connectors now refuses a trailing newline; URLs with control
+  characters or an empty user-info part are rejected; Bing and IndexNow writes are never
+  retried; the key file is written through `dir_fd`/`O_NOFOLLOW` per directory; GA4
+  pagination stops after 200 requests or a page with no usable row; the write prompt shows
+  the public IndexNow key and notes how many values it masked; the IndexNow participant
+  wording now cites indexnow.org; docs/connect/ga4.md has Google's IP-handling statement.
 - `omnirank doctor` also reports `OMNIRANK_BING_API_KEY` and `OMNIRANK_INDEXNOW_KEY`
   presence (never values), calls Bing `GetUserSites` when a key is set and `--offline` is
   not, and notes when the saved Google login lacks `analytics.readonly`.

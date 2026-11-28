@@ -58,7 +58,10 @@ What is read, conservatively: only real, executable `<script>` elements (not ins
 inside them only JavaScript **code** — a tag written inside a string literal, a template
 literal or a JS comment is ignored. A regular-expression literal containing a quote can
 make the scanner treat the rest of that script as a string, so it may miss a tag (never
-invent one). Exit 1 when there is a warning or error, else 0.
+invent one). The scan is bounded so a hostile or huge page cannot hang it: at most 2,000
+`gtag()` calls and 2 MB of inline script per document, and 50 M characters or 60 seconds per
+run; when a bound is hit, a `ga4.scan.truncated` warning says what was not analysed. Exit 1
+when there is a warning or error, else 0.
 
 ## Reports (`report --preset`)
 
@@ -79,8 +82,14 @@ All names are from the [API schema](https://developers.google.com/analytics/devg
 missing value, a negative or non-numeric metric, or the wrong number of columns are skipped
 and counted, never repaired; a response whose headers do not match the request is refused.
 If Google applied thresholding, the output says so. `--end` may not be in the future.
+Pagination stops after 200 requests, or as soon as a page contains no usable row, and the
+report then says TRUNCATED.
 
-**Privacy.** Reports are aggregates. `landingPage` excludes the query string; anything that
+**Privacy.** Reports are aggregates. IP handling: Google states that "In Google Analytics 4,
+IP masking is not necessary since IP addresses are not logged or stored"
+([IP masking help page](https://support.google.com/analytics/answer/2763052), checked
+2026-11-29); OmniRank never receives or requests IP addresses. Consent banners and regional
+rules (e.g. GDPR) still apply to the tag itself; see the Consent Mode findings above. `landingPage` excludes the query string; anything that
 looks like an e-mail address in a dimension value is replaced with `[email removed]`. No
 user-level data is requested.
 

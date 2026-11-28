@@ -4,8 +4,11 @@ Unreleased. Read [README.md](README.md) first for the safety rules.
 
 IndexNow tells participating search engines that a URL changed. Submissions to
 `https://api.indexnow.org/indexnow` are shared with every participating engine
-(indexnow.org lists Bing, Yandex, Naver, Seznam.cz, Yep and Amazon,
-[FAQ](https://www.indexnow.org/faq), checked 2026-11-29). **Google does not use IndexNow**:
+([FAQ](https://www.indexnow.org/faq)). The [home page](https://www.indexnow.org/) names
+Microsoft Bing, Naver, Seznam.cz, Yandex and Yep; its
+[searchengines.json](https://www.indexnow.org/searchengines.json) also lists Internet
+Archive and Amazonbot endpoints (both checked 2026-11-29). Google is not listed anywhere
+there. **Google does not use IndexNow**:
 keep your sitemap submitted in Search Console (`omnirank connect gsc sitemaps submit`). A
 notification is not a guarantee of crawling or indexing; it only lets participating engines
 learn about changes sooner `[standard]`.
@@ -19,10 +22,12 @@ learn about changes sooner `[standard]`.
 | `connect indexnow submit --host HOST [--key KEY] [--key-location URL] (--url U ... \| --urls-file F \| --changed-since REF --sitemap PATH) [--max 100] [--all-confirmed] [--send] [--yes]` | POSTs the URLs | **yes**, dry run unless `--send` |
 
 The key comes from `--key` or `OMNIRANK_INDEXNOW_KEY`. It is **public by design** (engines
-fetch it from your site) and is not registered as a secret. The shared redaction still
-masks any field named `key`, so the printed request and the action log show
-`"key": "[REDACTED]"` while `keyLocation` (which contains the key) is shown as is; the
-request that is sent carries the real key.
+fetch it from your site) and is not registered as a secret, so the printed request shows it
+exactly as sent. The action log, which goes through the generic redaction, stores it as
+`"key": "[REDACTED]"`. If a URL in `urlList` contains something that looks like a secret
+(for example `?token=...`), the display masks it and adds a note line "N value(s) are masked
+in this display ...; they are sent unmasked, exactly as given" (the same rule applies to
+Bing's `urlList`).
 
 ## The key and the key file
 
@@ -40,8 +45,10 @@ values outside that are refused.
   the path are refused;
 - an existing file with the same key is left alone ("nothing to write"); an existing file
   with other content, or a symlinked file, is refused, never overwritten;
-- the file is opened with `O_CREAT | O_EXCL | O_NOFOLLOW` (mode 0644), so a file or symlink
-  that appears between the check and the write is not touched;
+- the write opens each directory relative to its parent with `O_DIRECTORY | O_NOFOLLOW`
+  and the file with `O_CREAT | O_EXCL | O_NOFOLLOW` (mode 0644), so a directory swapped for
+  a symlink, or a file that appears, between the check and the write is not followed or
+  touched (POSIX `dir_fd`; Windows was not considered);
 - dry run unless `--send`; `y/N` or `--yes`; refused on a non-interactive stdin without
   `--yes`; logged in `.omnirank/connect-log.jsonl`.
 
@@ -58,8 +65,9 @@ each chunk is printed and confirmed (or `--yes`) separately, logged, and a faile
 stops the run. Every URL must be on `--host` (http or https, default port, no user info;
 `www.` or another subdomain is a different host); otherwise nothing is sent. Answers are
 explained: `200` received, `202` received with the key still being validated, `400` bad
-format, `403` key not valid, `422` URL not on the host, `429` rate limited (OmniRank waits
-per `Retry-After` within its usual limits, otherwise stops).
+format, `403` key not valid, `422` URL not on the host, `429` rate limited. A submission is
+never retried: a `429` or `5xx` is reported and the run stops. URLs containing whitespace or
+control characters, or any user-info part (`https://@host/`), are rejected.
 
 **No mass resubmission.** More URLs than `--max` (default 100) are refused unless you pass
 `--all-confirmed`, stating that every one of them really changed. IndexNow's FAQ: "Do not
@@ -67,9 +75,13 @@ resubmit unchanged URLs".
 
 ## Changed URLs from git (`--changed-since REF --sitemap PATH`)
 
-1. `git diff --name-status --no-renames REF..HEAD` lists the files that changed. `REF` must
-   be a plain ref (branch, tag, commit, `HEAD~N`); anything starting with `-`, containing
-   `..`, spaces or shell characters is refused before git runs.
+1. `git diff --name-status --no-renames --relative REF..HEAD`, run from `--root`, lists the
+   files that changed under `--root`, relative to it (so a site in a subdirectory of the
+   repository works, and files elsewhere in the repository are ignored, not listed). A
+   rename is a deletion plus an addition. The call is hardened like `apply`'s: no
+   fsmonitor hook, no external diff or textconv driver, no pager. `REF` must be a plain ref
+   (branch, tag, commit, `HEAD~N`); anything starting with `-`, containing `..`, spaces,
+   newlines or shell characters is refused before git runs.
 2. Each URL in your local `<urlset>` sitemap (`--sitemap`; a sitemap index is refused —
    pass a child sitemap) that is on `--host` is located to its source file with OmniRank's
    locator (the same one `prescribe`/`apply` use; framework detected from `--root`).

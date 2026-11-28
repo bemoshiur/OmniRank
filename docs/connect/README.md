@@ -29,7 +29,9 @@ GA4 has no write. Every write:
 
 1. prints exactly what will be sent first: a one-line summary, the HTTP method and URL, the
    body (or "no request body") and the OAuth scope it needs. It prints this in every mode,
-   including `--yes`;
+   including `--yes`. A value that looks like a secret (for example a URL with
+   `?token=...`) is masked in the display, and a note line says how many values were masked
+   and that they are sent unmasked; values public by design (the IndexNow key) are shown;
 2. without `--send`: stops there ("Dry run: nothing was sent"), exit 0;
 3. with `--send`: asks `Send this? [y/N]`. Only `y` or `yes` sends; Enter, `n` or anything
    else does not (exit 1). `--yes` confirms in advance for scripts;
@@ -76,7 +78,7 @@ first 429. Redirects are never followed, and each connector has a host allow-lis
 default port, no user info), checked before the credential is even read: the Google token
 only goes to `www.googleapis.com`/`searchconsole.googleapis.com` (Search Console) or
 `analyticsdata.googleapis.com`/`analyticsadmin.googleapis.com` (GA4), the Bing key only to
-`ssl.bing.com`, and IndexNow requests only to `api.indexnow.org`. Other 4xx errors are not retried. A response that is not a JSON
+`ssl.bing.com`, and IndexNow requests only to `api.indexnow.org`. Other 4xx errors are not retried. Writes to Bing and IndexNow are never retried at all. A response that is not a JSON
 object (an HTML error page, for example) is an error that names the content type and size
 but never prints the body; a body larger than 20 MB is not read.
 
