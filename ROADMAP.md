@@ -28,10 +28,10 @@ citation.
 |---|---|---|---|
 | 0 | Baseline recorded in `docs/BASELINE.md` | in progress | Baseline committed; the demo-site audit is unmeasured |
 | 1 | Command renames (sweep, prescribe, then others) | in progress | `sweep` and `prescribe` exist, `audit` and `fix` are deprecated aliases; the other names are not implemented |
-| 2 | Package metadata for `uvx omnirank` | in progress | Package metadata complete; not published to PyPI; clean-machine install not verified |
+| 2 | Package metadata for `uvx omnirank` | in progress | Package metadata and install docs committed (`pyproject.toml`, `tests/test_packaging.py`); not published to PyPI; clean-machine install not verified |
 | 3 | `AGENTS.md`, mirrored skills, sync script | done | `AGENTS.md`, `.agents/skills/` and `scripts/sync-skills.py` with a drift check |
-| 4 | Community files, labels, starter issues | in progress | Governance, roadmap, labels and starter-issue drafts; issues are not yet created on GitHub |
-| 5 | GitHub Action, SARIF and JUnit output | in progress | Scheduled in the current slice; no code committed yet |
+| 4 | Community files, labels, starter issues | in progress | Governance, this roadmap, `.github/labels.yml` and starter-issue drafts are committed; the labels and issues are not yet created on GitHub |
+| 5 | GitHub Action, SARIF and JUnit output | in progress | `sweep --sarif/--junit` and a composite `action.yml` are committed with tests; not published to the GitHub Marketplace; SARIF display in the Security tab not verified on a real repository |
 | 6 | Schema generator suite and validators | planned | |
 | 7 | `apply --write` with undo, framework adapters | planned | `prescribe --write` is unavailable today |
 | 8 | AEO on-page rewriter | planned | |
