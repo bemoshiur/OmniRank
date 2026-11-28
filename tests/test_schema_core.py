@@ -481,10 +481,18 @@ def test_cli_generate_from_page_url(capsys):
 
 
 @respx.mock
-def test_cli_generate_unreachable_page_exits_1(capsys):
+def test_cli_generate_unreachable_page_exits_2(capsys):
+    # an IO failure is not "required gaps remain" (1): it is exit 2, like `aeo`
     respx.get(PAGE).mock(return_value=httpx.Response(404, text="nope"))
     code, _, err = _run(["schema", "generate", "Article", "--page", PAGE], capsys)
-    assert code == 1 and "404" in err
+    assert code == 2 and "404" in err
+
+
+@respx.mock
+def test_cli_validate_unreachable_url_exits_2(capsys):
+    respx.get(PAGE).mock(return_value=httpx.Response(500, text="boom"))
+    code, _, err = _run(["schema", "validate", PAGE], capsys)
+    assert code == 2 and "500" in err
 
 
 def test_cli_validate_file_exit_codes(tmp_path, capsys):
@@ -593,7 +601,7 @@ def test_fetch_failure_message_only_mentions_redirects_for_redirects(capsys):
     with respx.mock:
         respx.get(PAGE).mock(side_effect=httpx.ConnectError("boom"))
         code, _, err = _run(["schema", "generate", "Article", "--page", PAGE], capsys)
-    assert code == 1 and "redirect" not in err
+    assert code == 2 and "redirect" not in err
     with respx.mock:
         respx.get(PAGE).mock(return_value=httpx.Response(301, headers={"location": "/x"}))
         _, _, err = _run(["schema", "generate", "Article", "--page", PAGE], capsys)

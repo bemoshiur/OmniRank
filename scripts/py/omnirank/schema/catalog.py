@@ -47,7 +47,9 @@ CONTEXT = "https://schema.org"
 RICH_RESULTS_ENDED_NOTE = (
     "Google ended FAQ rich results on 7 May 2026 and HowTo rich results are gone. This "
     "markup is valid schema.org that describes the page's content structure; it does not "
-    "make a rich result, ranking or AI citation more likely.")
+    "make a rich result, ranking or AI citation more likely. Sources, checked on "
+    "2026-11-29: "
+    "https://developers.google.com/search/docs/appearance/structured-data/faqpage (FAQ), https://developers.google.com/search/blog/2023/08/howto-faq-changes (HowTo).")
 NOT_VISIBLE = ("not found in the page's visible text; content users cannot see is never "
                "marked up")
 

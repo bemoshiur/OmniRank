@@ -287,7 +287,8 @@ _add(Spec("FAQPage", (
       many=True, needs=("name", "acceptedAnswer")),
 ), ident=("mainEntity",), page_only=True,
     notes=(("Google ended FAQ rich results on 7 May 2026; this markup describes the "
-           "content only and is no rich-result promise."),)))
+           "content only and is no rich-result promise (source: https://developers.google.com/search/docs/appearance/structured-data/faqpage, "
+           "checked on 2026-11-29)."),)))
 _add(Spec("HowTo", (
     P("name", fb="article.headline"), P("description", fb="page.description"),
     P("image", "urls", fb="page.image"), P("totalTime", "duration"), _STEP,

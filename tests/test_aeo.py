@@ -805,6 +805,32 @@ def test_cli_exits_zero_on_a_compliant_page(tmp_path):
     assert code == 0 and "no findings" in out
 
 
+def test_as_of_env_pins_the_clock_and_exposes_the_stale_finding(tmp_path, monkeypatch):
+    page = tmp_path / "ok.html"
+    page.write_text(load("compliant.html"), encoding="utf-8")
+    assert cli(["aeo", "--file", str(page)])[0] == 0           # conftest pins 2026-11-29
+    monkeypatch.setenv("OMNIRANK_AS_OF", "2029-01-01")         # two+ years after the fixture date
+    code, out, _ = cli(["aeo", "--file", str(page)])
+    assert code == 1 and "aeo.freshness.stale" in out and "2029-01-01" in out
+
+
+def test_malformed_as_of_is_a_usage_error_not_a_silent_fallback(tmp_path, monkeypatch):
+    page = tmp_path / "ok.html"
+    page.write_text(load("compliant.html"), encoding="utf-8")
+    monkeypatch.setenv("OMNIRANK_AS_OF", "yesterday")
+    code, _, err = cli(["aeo", "--file", str(page)])
+    assert code == 2 and "OMNIRANK_AS_OF" in err
+
+
+def test_fetch_failure_names_the_reason_not_just_status_zero():
+    import httpx
+    import respx
+    with respx.mock:
+        respx.get("https://x.example/").mock(side_effect=httpx.ConnectError("connection refused"))
+        code, _, err = cli(["aeo", "https://x.example/"])
+    assert code == 2 and "connection refused" in err and "status 0" not in err
+
+
 def test_cli_usage_errors(tmp_path):
     assert cli(["aeo"])[0] == 2
     assert cli(["aeo", "--file", str(tmp_path / "missing.html")])[0] == 2

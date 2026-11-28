@@ -154,7 +154,8 @@ RETIRED_SOURCE = "https://developers.google.com/search/blog/2025/06/simplifying-
 ELIGIBILITY_RETIRED: dict[str, str] = {"Course": RETIRED_SOURCE, "Book": RETIRED_SOURCE}
 RICH_RESULTS_ENDED = (
     "FAQPage and HowTo: Google ended FAQ rich results on 7 May 2026 and HowTo rich results "
-    "are gone. This markup describes content structure only and is no rich-result promise.")
+    "are gone. This markup describes content structure only and is no rich-result promise. "
+    "Sources, checked on 2026-11-29: https://developers.google.com/search/docs/appearance/structured-data/faqpage (FAQ), https://developers.google.com/search/blog/2023/08/howto-faq-changes (HowTo).")
 ELIGIBILITY_SOURCES = {
     "Product": _SD + "product-snippet", "SoftwareApplication": _SD + "software-app",
     "LocalBusiness": _SD + "local-business", "Event": _SD + "event",
