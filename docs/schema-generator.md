@@ -66,8 +66,9 @@ and eligibility status; an unknown type exits 2.
   fact supplied by a caller using the Python API. Names are never derived from URL segments.
 - One author per article; extra authors are not emitted.
 - Text mode prints the JSON-LD then a Gaps section. `--json` prints
-  `{jsonld, omitted, sources, script}`, where `sources` maps `Type.property` to where the value
-  came from and `script` is a ready `<script type="application/ld+json">` block (`<` is
+  `{jsonld, omitted, sources, script, notes, evidence}`, where `sources` maps `Type.property`
+  to where the value came from, `notes` holds fixed notes (FAQPage/HowTo, Speakable) and
+  visibility warnings, `evidence` is the type's tag, and `script` is a ready `<script type="application/ld+json">` block (`<` is
   written as the JSON escape `\u003c`, so no value can close the tag; text mode applies the same escape).
 - Exit codes: `0` done, `1` required gaps remain (or the page could not be fetched), `2`
   usage error (unknown type, missing file, config or data file, conflicting flags, `--data`
@@ -86,12 +87,12 @@ fills two properties.
 |---|---|---|
 | Product, with Offer, AggregateRating, Review | microdata or `--data` | ratings and reviews only when the source has them; a price must be visible on the page when a page is given |
 | SoftwareApplication, WebApplication, MobileApplication, SoftwareSourceCode | microdata, `--data` | repository and language only from data |
-| LocalBusiness and subtypes (Restaurant, Store, Hotel, Dentist, LegalService, RealEstateAgent, AutoRepair, HealthClub, BeautySalon, Physician), OpeningHoursSpecification, GeoCoordinates | microdata, `--data`, config `nap` | the address comes from `omnirank.config.json` |
+| LocalBusiness and subtypes (Restaurant, Store, Hotel, Dentist, LegalService, RealEstateAgent, AutoRepair, HealthClub, BeautySalon, Physician), OpeningHoursSpecification, GeoCoordinates | microdata, `--data`, config `nap` | the business address comes from `omnirank.config.json` (only here and for educational organizations) |
 | Service, ProfessionalService | `--data`, page title and description | ProfessionalService is a LocalBusiness subtype |
-| Event | `--data` or microdata | `startDate` and `endDate` are never defaulted, inferred or repaired |
-| VideoObject, AudioObject, ImageObject | `<video>`, `<audio>`, `<figure>`, `--data` | upload dates come only from data |
+| Event | `--data` or microdata | `startDate`, `endDate` and `location` are never defaulted, inferred or repaired |
+| VideoObject, AudioObject, ImageObject | `<video>`, `<audio>`, `<figure>`, `--data` | upload dates come only from data; a video thumbnail comes only from the video's poster or data, never the page's `og:image` |
 | PodcastSeries, PodcastEpisode | `--data`, page | |
-| Course, EducationalOrganization (CollegeOrUniversity, School), Quiz | `--data`, config | Quiz is refused without a rendered page |
+| Course (rich result retired), EducationalOrganization (CollegeOrUniversity, School), Quiz | `--data`, config | Quiz is refused without a rendered page |
 | JobPosting | `--data` | title and description must be visible on the page when one is given |
 | Recipe, Book, Movie, Dataset | microdata, `--data` | |
 | FAQPage, HowTo, QAPage, DiscussionForumPosting | visible `<details>`/`<dl>`, an ordered step list, `--data` | refused without a rendered page; text must appear in the visible text |
@@ -104,12 +105,25 @@ How the contract applies:
 - **Gaps.** A missing value is omitted and listed. A node that cannot stand without a value
   (an Offer without a price, a Review without a rating or author, a Question without an
   answer) is left out whole, with a gap that says why. Required gaps exit 1.
-- **Visibility.** `--data` is never trusted over the page. Properties flagged as content
-  (FAQ and QA text, HowTo steps, review text, ratings, prices, job title and description) must
-  appear in the page's visible text, compared after whitespace and case normalisation. Content
-  inside `hidden`, `aria-hidden` or `display:none` is not visible. The types that describe
-  page content (FAQPage, HowTo, QAPage, DiscussionForumPosting, Quiz, Speakable) are not
-  produced from `--data` or frontmatter alone; pass `--page` or `--file <html>`.
+- **Visibility.** With `--data` or frontmatter, a value that is also a claim about the page
+  is checked against the page's visible text, compared after whitespace and case
+  normalisation. `--data` takes priority over the page as a source, but content properties
+  (prices, ratings, review text and authors, job title and description) must appear as
+  whole words or numbers (555-1212 never confirms 1212), and FAQ, QA, HowTo and quiz text
+  must equal the full text of a visible block, not a fragment of one. A review's author must
+  also be visible near its rating and text. Values read from visible page elements are
+  visible by construction. Content inside `hidden`, `aria-hidden`, `display:none`,
+  `visibility:hidden`, `opacity:0`, `.sr-only`, `<textarea>`, `<option>` and SVG `<title>`
+  is not visible. Without a page (`--data` only) prices, ratings and reviews cannot be
+  checked, and the result says so in `notes` ("Visibility not confirmed"). The types that
+  describe page content (FAQPage, HowTo, QAPage, DiscussionForumPosting, Quiz, Speakable)
+  are not produced from `--data` or frontmatter alone; pass `--page` or `--file <html>`.
+- **Ratings.** A `ratingValue` must lie between `worstRating` and `bestRating` (defaults 1
+  and 5); otherwise the rating, and any review or aggregate rating built on it, is left out
+  with a gap. The validator reports the same problem as invalid (`value.range`).
+- **Addresses.** The site address in `omnirank.config.json` fills only LocalBusiness
+  subtypes and EducationalOrganization. Event `location` and JobPosting `jobLocation` are
+  never taken from it: they come from `--data` or the page, or they are a required gap.
 - **Enums.** `availability`, `eventStatus` and similar values must be a real schema.org
   value (a bare name or a `schema.org` URL); anything else is refused.
 - **Unknown data.** A `--data` key the generator does not read is ignored and listed as a gap.
@@ -152,14 +166,19 @@ are not re-verified at runtime and Google changes them. Sources:
 | VideoObject | https://developers.google.com/search/docs/appearance/structured-data/video |
 | JobPosting | https://developers.google.com/search/docs/appearance/structured-data/job-posting |
 | Recipe | https://developers.google.com/search/docs/appearance/structured-data/recipe |
-| Course | https://developers.google.com/search/docs/appearance/structured-data/course-info |
 | Movie (carousel) | https://developers.google.com/search/docs/appearance/structured-data/movie |
 | Dataset | https://developers.google.com/search/docs/appearance/structured-data/dataset |
 | QAPage | https://developers.google.com/search/docs/appearance/structured-data/qapage |
 | DiscussionForumPosting | https://developers.google.com/search/docs/appearance/structured-data/discussion-forum |
 
-`eligibility: not tabulated` means no table is embedded, so nothing is checked: Book (Google
-limits it to onboarded partners and splits Work and Edition), Quiz, Service, WebAPI,
+`eligibility: rich result retired (checked_on 2026-11-29, <url>)` marks Course (Course info)
+and Book (Book actions): Google's June 2025 post
+(https://developers.google.com/search/blog/2025/06/simplifying-search-results) lists them
+among the features it is phasing out, and the Course info documentation was removed in
+September 2025. The markup is still valid schema.org; no requirements are embedded. A
+Course list carousel exists in Google's gallery but is not tabulated here.
+
+`eligibility: not tabulated` means no table is embedded, so nothing is checked: Quiz, Service, WebAPI,
 ProfessionalService beyond LocalBusiness, the media types without a Google page, PodcastSeries,
 PodcastEpisode, SoftwareSourceCode, EducationalOrganization beyond Organization, Speakable
 (beta) and FAQPage/HowTo (rich results ended).

@@ -181,7 +181,9 @@ def _visible(tag: Tag) -> bool:
         if el.has_attr("hidden") or el.get("aria-hidden") == "true":
             return False
         style = (el.get("style") or "").replace(" ", "").lower()
-        if "display:none" in style or "visibility:hidden" in style:
+        if "display:none" in style or "visibility:hidden" in style \
+                or re.search(r"opacity:0(?:;|!|$)", style) \
+                or "sr-only" in [c.lower() for c in el.get("class") or []]:
             return False
     return True
 

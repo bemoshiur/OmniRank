@@ -202,8 +202,8 @@ def test_fixture_generates_a_valid_sourced_graph(name):
         assert _in_material(value, material), (name, key, value)
     for label, where in result.sources.items():
         assert where.startswith(SOURCE_PREFIXES), (label, where)
-    html_wheres = [w for w in result.sources.values() if w.startswith("html:")]
-    assert len(html_wheres) == len(set(html_wheres)), "one page element filled two properties"
+    ids = _element_ids(result)
+    assert len(ids) == len(set(ids)), "one page element filled two properties"
 
 
 def _leaf_paths(node, prefix=""):
@@ -366,13 +366,200 @@ def test_enum_values_must_be_real_schema_org_values():
         "https://schema.org/EventCancelled")
 
 
+def _element_ids(result):
+    ids = []
+    for where in result.sources.values():
+        m = re.search(r"html:microdata [^@]*@(\d+)", where)
+        if m:
+            ids.append(m.group(1))
+    return ids
+
+
+def _micro_page(itemtype, body):
+    return ("<!doctype html><html lang='en'><head><title>T</title>"
+            "<link rel='canonical' href='https://acme.example/x'></head><body><main>"
+            f"<div itemscope itemtype='https://schema.org/{itemtype}'>{body}</div>"
+            "</main></body></html>")
+
+
 def test_one_page_element_never_fills_two_properties():
+    # one <time> naming two properties: the first in the spec wins, the other is a gap
+    event = generate_from_sources("Event", html=_micro_page(
+        "Event", '<h1 itemprop="name">Workshop</h1>'
+        '<time itemprop="startDate endDate" datetime="2026-12-12">12 Dec</time>'),
+        data={"location": {"name": "Hall"}})
+    node = event.jsonld["@graph"][0]
+    assert ("startDate" in node) != ("endDate" in node)
+    assert "startDate" in node  # the first property in the spec wins, deterministically
+    assert any(g.property == "Event.endDate" and "already supplies" in g.reason
+               for g in event.omitted)
+    product = generate_from_sources("Product", html=_micro_page(
+        "Product", '<h1 itemprop="name">Pot</h1><span itemprop="sku mpn gtin">X-1</span>'))
+    node = product.jsonld["@graph"][0]
+    assert sum(k in node for k in ("sku", "mpn", "gtin")) == 1
+    rating = generate_from_sources("Product", html=_micro_page(
+        "Product", '<h1 itemprop="name">Pot</h1>'
+        '<div itemprop="aggregateRating" itemscope itemtype="https://schema.org/AggregateRating">'
+        '<span itemprop="ratingValue ratingCount">4</span></div>'))
+    ids = _element_ids(rating)
+    assert len(ids) == len(set(ids))
+    for result in (event, product, rating):
+        ids = _element_ids(result)
+        assert len(ids) == len(set(ids))
+
+
+def test_gate_claims_are_keyed_on_the_element_not_the_property():
     g, node = Gate(exclusive_html=True), {}
-    fact = Fact("Hello", "html:h1")
-    assert g.emit(node, "T", "name", fact)
-    assert not g.emit(node, "T", "headline", fact)
+    one = Fact("Hello", "html:microdata T.name@7", claim="html:element@7")
+    two = Fact("Hello", "html:microdata T.headline@7", claim="html:element@7")
+    assert g.emit(node, "T", "name", one)
+    assert not g.emit(node, "T", "headline", two)
     assert node == {"name": "Hello"}
-    assert "already supplies T.name" in g.omitted[0].reason
+
+
+def test_event_location_is_never_taken_from_the_site_address():
+    data = _load("Event")[1]
+    data.pop("location")
+    result = _gen("Event", data=data)
+    node = result.jsonld["@graph"][0]
+    assert "location" not in node
+    assert any(g.property == "Event.location" and g.required for g in result.omitted)
+    report = validate(result.jsonld)
+    assert any(i.property == "location" and i.level == "required" for i in report.not_eligible)
+
+
+def test_job_location_is_never_taken_from_the_site_address():
+    data = _load("JobPosting")[1]
+    data.pop("jobLocation")
+    result = _gen("JobPosting", data=data)
+    assert "jobLocation" not in result.jsonld["@graph"][0]
+    assert any(g.property == "JobPosting.jobLocation" and g.required for g in result.omitted)
+    report = validate(result.jsonld)
+    assert any(i.property == "jobLocation" and i.level == "required"
+               for i in report.not_eligible)
+
+
+def test_the_business_address_still_fills_local_business_and_schools():
+    assert "address" in _gen("LocalBusiness").jsonld["@graph"][0]
+    assert "address" in _gen("EducationalOrganization").jsonld["@graph"][0]
+
+
+@pytest.mark.parametrize("rating,expect", [
+    ({"ratingValue": 4.6, "ratingCount": 10}, True),
+    ({"ratingValue": 87, "ratingCount": 10}, False),          # no bestRating: default 5
+    ({"ratingValue": 7, "bestRating": 10, "ratingCount": 3}, True),
+    ({"ratingValue": 11, "bestRating": 10, "ratingCount": 3}, False),
+    ({"ratingValue": 0, "ratingCount": 3}, False),            # worstRating defaults to 1
+    ({"ratingValue": 0, "worstRating": 0, "ratingCount": 3}, True),
+    ({"ratingValue": 3, "bestRating": 2, "ratingCount": 3}, False),
+])
+def test_aggregate_rating_must_lie_in_its_sourced_range(rating, expect):
+    result = generate_from_sources("Product", data={"name": "Pot", "aggregateRating": rating})
+    node = result.jsonld["@graph"][0]
+    assert ("aggregateRating" in node) is expect
+    if not expect:
+        assert any(g.property.startswith("Product.aggregateRating") and "range" in g.reason
+                   for g in result.omitted)
+
+
+def test_review_rating_must_lie_in_its_range():
+    data = {"name": "Pot", "review": [{"author": "Bob", "reviewRating": {"ratingValue": 9}}]}
+    result = generate_from_sources("Product", data=data)
+    assert "review" not in result.jsonld["@graph"][0]
+    data["review"][0]["reviewRating"]["bestRating"] = 10
+    assert "review" in generate_from_sources("Product", data=data).jsonld["@graph"][0]
+
+
+def test_validator_rejects_out_of_range_ratings_in_hand_written_markup():
+    doc = {"@context": "https://schema.org", "@type": "Product", "name": "Pot",
+           "aggregateRating": {"@type": "AggregateRating", "ratingValue": 87,
+                               "ratingCount": 3}}
+    assert [i.code for i in validate(doc).invalid] == ["value.range"]
+    doc["aggregateRating"]["bestRating"] = 100
+    assert validate(doc).is_valid
+
+
+def test_numbers_match_whole_tokens_only():
+    html = "<html><body><h1>Pot</h1><p>Call 555-1212 today</p></body></html>"
+    data = {"name": "Pot", "offers": {"price": "1212", "priceCurrency": "USD"}}
+    result = generate_from_sources("Product", html=html, data=data)
+    assert "offers" not in result.jsonld["@graph"][0]
+    html = "<html><body><h1>Pot</h1><p>Only $1212 today</p></body></html>"
+    assert "offers" in generate_from_sources("Product", html=html,
+                                             data=data).jsonld["@graph"][0]
+
+
+def test_a_review_needs_its_author_to_be_visible_too():
+    html = "<html><body><h1>Pot 1</h1><p>A plain pot.</p></body></html>"
+    data = {"name": "Pot", "review": [{"author": "Bob", "reviewBody": "A plain pot.",
+                                       "reviewRating": {"ratingValue": 1}}]}
+    result = generate_from_sources("Product", html=html, data=data)
+    assert "review" not in result.jsonld["@graph"][0]
+    assert any("visible" in g.reason for g in result.omitted)
+
+
+def test_a_review_author_must_sit_next_to_the_review():
+    filler = "<p>" + "plain words " * 80 + "</p>"
+    html = (f"<html><body><h1>Pot</h1><p>Bob</p>{filler}"
+            "<p>Rated 4 stars. Fine pot.</p></body></html>")
+    data = {"name": "Pot", "review": [{"author": "Bob", "reviewBody": "Fine pot.",
+                                       "reviewRating": {"ratingValue": 4}}]}
+    assert "review" not in generate_from_sources(
+        "Product", html=html, data=data).jsonld["@graph"][0]
+    near = html.replace("<p>Bob</p>" + filler, "").replace(
+        "<p>Rated", "<p>Bob: Rated")
+    assert "review" in generate_from_sources("Product", html=near,
+                                             data=data).jsonld["@graph"][0]
+
+
+def test_faq_answers_match_a_whole_visible_block_not_a_fragment():
+    html = ("<html><body><h1>FAQ</h1><p>How many plants?</p><p>I have two plants.</p>"
+            "</body></html>")
+    data = {"mainEntity": [{"name": "How many plants?",
+                            "acceptedAnswer": {"text": "two"}}]}
+    result = generate_from_sources("FAQPage", html=html, data=data)
+    assert result.jsonld["@graph"] == []
+    data["mainEntity"][0]["acceptedAnswer"]["text"] = "I have two plants."
+    assert generate_from_sources("FAQPage", html=html, data=data).jsonld["@graph"]
+
+
+def test_data_only_output_says_visibility_was_not_confirmed():
+    data = {"name": "Pot", "offers": {"price": "9", "priceCurrency": "USD"},
+            "review": [{"author": "Bob", "reviewRating": {"ratingValue": 4}}]}
+    result = generate_from_sources("Product", data=data)
+    assert result.required_gaps == []
+    note = next(n for n in result.notes if n.startswith("Visibility not confirmed"))
+    assert "Product.offers[0].price" in note and "ratingValue" in note
+    with_page = generate_from_sources("Product", html=_load("Product")[0])
+    assert not any(n.startswith("Visibility not confirmed") for n in with_page.notes)
+
+
+def test_course_and_book_eligibility_are_marked_retired_not_tabulated():
+    by = {r["type"]: r["eligibility"] for r in listing()}
+    assert by["Course"].startswith("rich result retired (checked_on 2026-11-29, https://")
+    assert by["Book"].startswith("rich result retired (checked_on 2026-11-29, https://")
+    assert "Course" not in ELIGIBILITY
+    report = validate(_gen("Course").jsonld)
+    assert report.is_valid and report.not_eligible == []
+    assert any("retired" in n for n in report.notes)
+
+
+def test_hidden_text_helpers():
+    html = ("<body><p>shown</p><p class='sr-only'>screen only</p>"
+            "<p style='opacity: 0'>faded</p><p style='opacity:0.5'>half</p>"
+            "<textarea>typed</textarea><select><option>opt</option></select>"
+            "<svg><title>icon title</title></svg></body>")
+    text = visible_text(html)
+    assert "shown" in text and "half" in text
+    for word in ("screen only", "faded", "typed", "opt", "icon title"):
+        assert word not in text
+
+
+def test_a_video_thumbnail_never_falls_back_to_the_page_image():
+    html = _load("VideoObject")[0].replace(' poster="/media/repot.jpg"', "")
+    result = generate_from_sources("VideoObject", html=html, data=_load("VideoObject")[1])
+    assert "thumbnailUrl" not in result.jsonld["@graph"][0]
+    assert any(g.property == "VideoObject.thumbnailUrl" and g.required for g in result.omitted)
 
 
 def test_a_dropped_node_releases_its_sources():
@@ -459,7 +646,7 @@ def test_listing_gives_every_type_an_evidence_tag_and_an_eligibility_status():
         assert r["eligibility"]
     by = {r["type"]: r["eligibility"] for r in rows}
     assert by["Product"].startswith("tabulated, checked on 2026-")
-    assert by["Book"] == "not tabulated" and by["Quiz"] == "not tabulated"
+    assert by["Quiz"] == "not tabulated"
     assert by["FAQPage"] == "rich results ended; content structure only"
     assert by["HowTo"] == "rich results ended; content structure only"
 
@@ -490,7 +677,7 @@ def test_nested_offer_and_review_are_checked_inside_a_product():
 
 def test_generated_fixtures_are_eligible_where_google_documents_a_table():
     for name in ("Product", "LocalBusiness", "Event", "VideoObject", "JobPosting", "Recipe",
-                 "Course", "Dataset", "QAPage", "DiscussionForumPosting", "Review",
+                 "Dataset", "QAPage", "DiscussionForumPosting", "Review",
                  "SoftwareApplication", "Movie"):
         report = validate(_gen(name).jsonld)
         required = [i for i in report.not_eligible if i.level == "required"]
@@ -514,9 +701,13 @@ def _remove_from_data(data, dotted):
 
 def _remove_from_html(html, where):
     soup = BeautifulSoup(html, "lxml")
-    m = re.search(r"@(\d+)$", where)
+    m = re.search(r"@(\d+)(\+\d+ more)?$", where)
     if where.startswith("html:microdata") and m:
         soup.find_all(True)[int(m.group(1))].decompose()
+    elif where in ("html:h1", "html:title"):
+        soup.find(where[5:]).decompose()
+    elif where.startswith("html:time[datetime]"):
+        soup.find("time").decompose()
     elif where == "html:meta[description]":
         soup.find("meta", attrs={"name": "description"}).decompose()
     elif where == "html:meta[og:image]":
@@ -573,12 +764,14 @@ def test_random_source_removal_never_produces_an_unsourced_value(name):
     rng = random.Random(f"catalog-{name}")
     base = _gen(name)
     labels = list(base.sources)
-    effective = 0
+    effective = tried = 0
+    supported = [w for w in set(base.sources.values()) if _without(name, w) is not None]
     for _ in range(12):
         where = base.sources[rng.choice(labels)]
         got = _without(name, where)
         if got is None:
             continue
+        tried += 1
         html, data, config = got
         result = generate_from_sources(_type_of(name), html=html, data=data,
                                        config_facts=config)
@@ -595,7 +788,10 @@ def test_random_source_removal_never_produces_an_unsourced_value(name):
                 assert _in_material(value, material), (name, where, key, value)
         else:
             assert result.required_gaps and result.sources == {}
-    assert effective >= 0
+    # every removable source changes the output; unsupported ones (config-less page facts)
+    # are skipped, but a fixture with removable sources must exercise at least one
+    if supported:
+        assert tried >= 1 and effective >= 1, (name, tried, effective)
 
 
 def test_removing_every_source_leaves_an_empty_graph_and_required_gaps():

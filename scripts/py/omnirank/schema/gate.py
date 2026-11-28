@@ -21,6 +21,9 @@ class Fact:
 
     value: Any
     where: str
+    # Identity of the page element behind the value; defaults to ``where``. Two properties
+    # sharing a claim cannot both be filled (one element, one property).
+    claim: str | None = None
 
 
 @dataclass(frozen=True)
@@ -71,7 +74,7 @@ class Gate:
             self.gap(label, f"value from {fact.where} is empty", required)
             return False
         if self.exclusive_html and fact.where.startswith("html:"):
-            owner = self._claims.setdefault(fact.where, label)
+            owner = self._claims.get(fact.claim or fact.where, label)
             if owner != label:
                 self.gap(label, f"{fact.where} already supplies {owner}; one page element "
                                 "never fills two properties", required)
@@ -102,6 +105,8 @@ class Gate:
                          required)
                 return False
         node[prop] = value
+        if self.exclusive_html and fact.where.startswith("html:"):
+            self._claims[fact.claim or fact.where] = label
         self.sources[label] = fact.where
         return True
 

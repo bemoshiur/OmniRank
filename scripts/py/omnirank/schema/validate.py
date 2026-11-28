@@ -23,6 +23,7 @@ from .vocab import (
     is_iso_date,
     is_subtype,
     props_for,
+    rating_problem,
 )
 
 ELIGIBILITY_CHECKED_ON = "2026-11-29"
@@ -94,10 +95,6 @@ ELIGIBILITY.update({
                         "recipeCategory", "recipeCuisine", "recipeIngredient",
                         "recipeInstructions", "recipeYield", "totalTime", "video"],
     },
-    "Course": {  # .../structured-data/course-info
-        "required": ["name", "description"],
-        "recommended": ["provider"],
-    },
     "Movie": {  # .../structured-data/movie (carousel)
         "required": ["image", "name"],
         "recommended": ["aggregateRating", "dateCreated", "director", "review"],
@@ -150,6 +147,11 @@ ELIGIBILITY_NESTED: dict[str, dict] = {
                         "reviewRating.worstRating"],
     },
 }
+# Google's June 2025 post lists these among the structured data features it phased out
+# (Course info, Book actions, ...); its September 2025 update says the Course info page was
+# removed. Verified on ELIGIBILITY_CHECKED_ON; no requirements are embedded for them.
+RETIRED_SOURCE = "https://developers.google.com/search/blog/2025/06/simplifying-search-results"
+ELIGIBILITY_RETIRED: dict[str, str] = {"Course": RETIRED_SOURCE, "Book": RETIRED_SOURCE}
 RICH_RESULTS_ENDED = (
     "FAQPage and HowTo: Google ended FAQ rich results on 7 May 2026 and HowTo rich results "
     "are gone. This markup describes content structure only and is no rich-result promise.")
@@ -157,7 +159,7 @@ ELIGIBILITY_SOURCES = {
     "Product": _SD + "product-snippet", "SoftwareApplication": _SD + "software-app",
     "LocalBusiness": _SD + "local-business", "Event": _SD + "event",
     "VideoObject": _SD + "video", "JobPosting": _SD + "job-posting",
-    "Recipe": _SD + "recipe", "Course": _SD + "course-info", "Movie": _SD + "movie",
+    "Recipe": _SD + "recipe", "Movie": _SD + "movie",
     "Dataset": _SD + "dataset", "QAPage": _SD + "qapage",
     "DiscussionForumPosting": _SD + "discussion-forum", "Review": _SD + "review-snippet",
     "FAQPage": _SD + "faqpage (feature removed)",
@@ -270,6 +272,8 @@ class _Checker:
         modelled = next((t for t in types if t in PARENTS or t == "Thing"), None)
         if modelled is None:
             return
+        if is_subtype(modelled, "Rating") and (why := rating_problem(node)):
+            self.bad("value.range", f"{path}.ratingValue", why, "ratingValue")
         table = props_for(modelled)
         by_lower = {k.lower(): k for k in table}
         for prop, value in node.items():
@@ -374,6 +378,13 @@ def _eligibility(checker: _Checker, nodes: list[tuple[dict, str]], by_id: dict):
             if t in ("FAQPage", "HowTo") and RICH_RESULTS_ENDED not in report.notes:
                 report.notes.append(RICH_RESULTS_ENDED)
             _nested(report, node, path, t, by_id)
+            if t in ELIGIBILITY_RETIRED:
+                note = (f"{t}: Google retired this rich result (see {ELIGIBILITY_RETIRED[t]}, "
+                        f"checked on {ELIGIBILITY_CHECKED_ON}); the markup is still valid "
+                        "schema.org and nothing was checked for eligibility")
+                if note not in report.notes:
+                    report.notes.append(note)
+                continue
             if key is None:
                 if t in PARENTS or t in KNOWN_TYPES:
                     note = (f"no Google rich-result requirements are embedded for {t}; "

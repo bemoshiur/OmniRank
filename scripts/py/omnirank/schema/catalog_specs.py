@@ -70,6 +70,12 @@ POSTAL = C("address", "PostalAddress", (
     P("addressRegion", fb="site.address.region"), P("postalCode", fb="site.address.postalCode"),
     P("addressCountry", fb="site.address.country"),
 ), needs=("streetAddress|addressLocality|addressRegion|postalCode|addressCountry",), req=True)
+# For places that are not the site's own business (an event venue, a job site) the config
+# address is NOT a source: it would put the site's address on someone else's location.
+POSTAL_OWN_DATA = C("address", "PostalAddress", (
+    P("streetAddress"), P("addressLocality"), P("addressRegion"), P("postalCode"),
+    P("addressCountry"),
+), needs=("streetAddress|addressLocality|addressRegion|postalCode|addressCountry",), req=True)
 GEO = C("geo", "GeoCoordinates", (P("latitude", "number"), P("longitude", "number")),
         needs=("latitude", "longitude"))
 HOURS = C("openingHoursSpecification", "OpeningHoursSpecification", (
@@ -82,7 +88,8 @@ RATING = C("aggregateRating", "AggregateRating", (
     needs=("ratingValue", "ratingCount|reviewCount"))
 REVIEW = C("review", "Review", (
     P("reviewBody", vis="soft"), P("datePublished", "date"),
-    C("author", "Person", (P("name"), P("url", "url")), needs=("name",), scalar="name"),
+    C("author", "Person", (P("name", vis="soft"), P("url", "url")), needs=("name",),
+      scalar="name"),
     C("reviewRating", "Rating", (P("ratingValue", "number", vis="soft"),
                                  P("bestRating", "number"), P("worstRating", "number")),
       needs=("ratingValue",))),
@@ -95,7 +102,7 @@ PERSON = lambda name, **kw: C(name, "Person", (P("name"), P("url", "url")),
                               needs=("name",), scalar="name", **kw)
 ORG = lambda name, **kw: C(name, "Organization", (P("name"), P("url", "url")),
                            needs=("name",), scalar="name", **kw)
-LOCATION = C("location", "Place", (P("name"), POSTAL), needs=("name|address",), req=True)
+LOCATION = C("location", "Place", (P("name"), POSTAL_OWN_DATA), needs=("name|address",), req=True)
 
 _BUSINESS = (
     P("name", req=True, fb="site.name"), P("description", fb="page.description"),
@@ -136,7 +143,7 @@ _ARTICLE_COMMON = (
 def _video_members():
     return (
         P("name", req=True, fb="article.headline"), P("description", fb="page.description"),
-        P("thumbnailUrl", "urls", req=True, fb="page.image"),
+        P("thumbnailUrl", "urls", req=True),
         P("uploadDate", "date", req=True), P("contentUrl", "url"), P("embedUrl", "url"),
         P("duration", "duration"), P("expires", "date"), ORG("publisher"),
     )
@@ -232,7 +239,7 @@ _add(Spec("JobPosting", (
     P("validThrough", "date"), P("employmentType", "enum"), P("jobLocationType", "enum"),
     C("hiringOrganization", "Organization", (P("name"), P("url", "url"), P("logo", "url")),
       needs=("name",), scalar="name", req=True),
-    C("jobLocation", "Place", (POSTAL,), needs=("address",), req=True),
+    C("jobLocation", "Place", (POSTAL_OWN_DATA,), needs=("address",), req=True),
     C("baseSalary", "MonetaryAmount", (P("currency"), C("value", "QuantitativeValue", (
         P("value", "number"), P("minValue", "number"), P("maxValue", "number"),
         P("unitText")), needs=("value|minValue|maxValue", "unitText"))),
@@ -308,7 +315,8 @@ _add(Spec("DiscussionForumPosting", (
 ), ident=("text",), page_only=True))
 _add(Spec("Review", (
     P("reviewBody", vis="soft"), P("datePublished", "date", fb="article.datePublished"),
-    C("author", "Person", (P("name", fb="author.name"), P("url", "url", fb="author.url")),
+    C("author", "Person", (P("name", fb="author.name", vis="soft"),
+                           P("url", "url", fb="author.url")),
       needs=("name",), scalar="name", req=True),
     C("itemReviewed", "Thing", (P("name"), P("url", "url")), needs=("name",), req=True),
     C("reviewRating", "Rating", (P("ratingValue", "number", vis="soft"),
