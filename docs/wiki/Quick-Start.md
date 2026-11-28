@@ -1,14 +1,15 @@
 # Quick Start
 
-> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
 
 This page takes a fresh checkout of OmniRank from zero to a first audit report in seven
 numbered steps: clone the repository, create a virtual environment, install the CLI, run
 `omnirank sweep` against a live URL, read the score and findings, locate the JSON report
 OmniRank writes to disk, and preview a mechanical fix available today.
 
-Every command below was actually run against the real repository at v0.4.0, and the
-output shown is pasted verbatim — nothing staged, nothing cropped.
+Every command below was actually run against the real repository at v0.4.0 under its
+then-current names (`audit`/`fix`), and the output shown is pasted verbatim — nothing
+staged, nothing cropped. Recorded terminal output below was captured under the old names (`audit`/`fix`).
 
 ## Prerequisites
 
@@ -65,7 +66,7 @@ No configuration file is required to audit a live site — a bare URL is enough:
 python3 -m omnirank.cli sweep https://example.com
 ```
 
-Real output, captured on this machine against `https://example.com`:
+Real output, captured on this machine against `https://example.com` under the old name `audit`:
 
 ```
 OmniRank 0.4.0 — https://example.com

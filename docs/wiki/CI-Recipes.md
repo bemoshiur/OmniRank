@@ -1,5 +1,7 @@
 # CI Recipes
 
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+
 This page shows three ways to run `omnirank sweep` as a build gate — GitHub Actions,
 GitLab CI, and a generic shell script — plus how `omnirank prescribe` fits the same pipeline as
 a second, distinct gate. Each recipe turns a specific class of problem into a non-zero

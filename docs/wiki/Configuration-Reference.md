@@ -205,7 +205,7 @@ can never fail a build under any circumstance, and one (`link-text`) mixes warni
 info. Full breakdown: [[CI-Recipes#which-gates-can-actually-fail-a-build-with---fail-on]].
 
 **`crawl-hygiene` was removed from this enum in v0.2.1** — it validated successfully but
-matched no finding a plain `omnirank sweep` run could ever produce, since the check that
+matched no finding a plain `omnirank sweep` (`audit` in v0.4.0) run could ever produce, since the check that
 would emit it needs an explicit removed-URL list no config field supplies. `sitemap-health`
 is not inert: `hygiene.check_sitemap()` is wired in as of v0.2.1, distinguishing a
 redirecting sitemap entry (warning) from a dead one (error).

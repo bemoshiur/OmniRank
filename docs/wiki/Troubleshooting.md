@@ -1,5 +1,7 @@
 # Troubleshooting
 
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+
 This page collects real error text from likely OmniRank failures, each reproduced against
 v0.4.0: the PEP 668 externally-managed-environment error, a missing environment variable
 for a secrets pointer, a 403 on `llms-full.txt` or `facts.json` in production, a site
