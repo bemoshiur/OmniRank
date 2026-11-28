@@ -58,17 +58,14 @@ jobs:
         if: always()
         with:
           sarif_file: ${{ steps.sweep.outputs.sarif-path }}
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: omnirank-junit
-          path: ${{ steps.sweep.outputs.junit-path }}
 ```
 
 Replace `@main` with a tag or commit SHA you trust. With `continue-on-error: true` the
-job passes even when a gate fails; drop it (and use `if: always()` on the later steps)
+job passes even when a gate fails; drop it (and use `if: always()` on the upload step)
 if a failing gate should fail the job.
+
+The SARIF location of each result is a page URL, not a source file in the repository, so
+how code scanning displays it in the Security tab is unverified.
 
 Private repositories need GitHub Advanced Security for code scanning; public ones do not.
 
