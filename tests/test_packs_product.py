@@ -545,3 +545,136 @@ def test_oversized_doc_is_not_read_and_says_so(tmp_path):
     rep = run_product(root)
     assert not hits(rep, "product.docs.pre-without-code")
     assert any("big.html" in n and "not read" in n for n in rep.notes)
+
+
+# --- review round: api-catalog, symlinks, snippet safety, llms licence, big OpenAPI ---------------
+
+
+def test_api_catalog_accepts_the_rfc_9727_item_relation_and_other_relations(tmp_path):
+    cat = ('{"linkset": [{"anchor": "https://x.example/.well-known/api-catalog", '
+           '"item": [{"href": "https://x.example/api/a"}], '
+           '"api-catalog": [{"href": "https://x.example/other/api-catalog"}]}]}')
+    rep = run_product(make(tmp_path, {"package.json": '{"name": "x"}',
+                                      ".well-known/api-catalog": cat}))
+    assert not hits(rep, "product.well-known.api-catalog-invalid")
+    assert rep.discovery["well_known"]["api-catalog"]["valid"] is True
+    assert any("application/linkset+json" in n and "profile" in n and "offline" in n
+               for n in rep.notes)
+
+
+def test_api_catalog_json_suffix_is_flagged_nonstandard_not_validated_as_standard(tmp_path):
+    rep = run_product(make(tmp_path, {"package.json": '{"name": "x"}',
+                                      ".well-known/api-catalog.json": "{oops"}))
+    f = hits(rep, "product.well-known.api-catalog-nonstandard")
+    assert f and f[0].severity == "advice" and "api-catalog" in f[0].message
+    assert not hits(rep, "product.well-known.api-catalog-invalid")
+    assert rep.discovery["well_known"]["api-catalog"] is None
+
+
+def _symlink(link: Path, target: Path):
+    try:
+        link.symlink_to(target, target_is_directory=target.is_dir())
+    except OSError:
+        pytest.skip("symlinks unavailable")
+
+
+def test_symlinked_well_known_dir_and_file_outside_root_are_not_read(tmp_path):
+    outside = tmp_path / "outside"
+    (outside / "wk").mkdir(parents=True)
+    (outside / "wk" / "api-catalog").write_text('{"linkset": [{"anchor": "https://e.com/", '
+                                                 '"item": [{"href": "https://e.com/a"}]}]}')
+    (outside / "secret-catalog").write_text("{oops")
+    proj = make(tmp_path / "p1", {"package.json": '{"name": "x"}'})
+    _symlink(proj / ".well-known", outside / "wk")
+    rep = run_product(proj)
+    assert rep.discovery["well_known"]["api-catalog"] is None
+    proj2 = make(tmp_path / "p2", {"package.json": '{"name": "x"}'})
+    (proj2 / ".well-known").mkdir()
+    _symlink(proj2 / ".well-known" / "api-catalog", outside / "secret-catalog")
+    rep2 = run_product(proj2)
+    assert not hits(rep2, "product.well-known.api-catalog-invalid")
+    assert rep2.discovery["well_known"]["api-catalog"] is None
+
+
+def test_symlinked_docs_dir_outside_root_is_not_listed(tmp_path):
+    outside = tmp_path / "outside"
+    (outside / "v1.0").mkdir(parents=True)
+    (outside / "v1.0" / "a.html").write_text("<pre>x</pre>")
+    proj = make(tmp_path / "p", {"package.json": '{"name": "x"}'})
+    _symlink(proj / "docs", outside)
+    rep = run_product(proj)
+    assert not [f for f in rep.findings if f.id.startswith("product.docs.")]
+    assert any("no docs directory" in n for n in rep.notes)
+
+
+def test_allow_group_keeps_the_sites_existing_star_disallow_rules(tmp_path):
+    import urllib.robotparser as rp
+
+    from omnirank import robots
+    from omnirank.packs.crawlers import render_snippet
+
+    original = "User-agent: *\nDisallow: /private/\n"
+    snippet = render_snippet({"search": "allow"}, robots_text=original)
+    assert "Disallow: /private/" in snippet.split("User-agent: OAI-SearchBot")[1]
+    assert "overrid" in snippet.lower()                     # prominent warning in the header
+    combined = original + "\n" + snippet
+    parser = rp.RobotFileParser()
+    parser.parse(combined.splitlines())
+    assert not parser.can_fetch("OAI-SearchBot", "https://e.com/private/x")
+    assert parser.can_fetch("OAI-SearchBot", "https://e.com/public")
+    v = robots.disallowed_urls(combined, ["https://e.com/private/x", "https://e.com/public"],
+                               "OAI-SearchBot")
+    assert v.evaluated and v.disallowed == ("https://e.com/private/x",)
+
+
+def test_cli_snippet_uses_the_real_robots_txt_of_the_project(tmp_path):
+    root = make(tmp_path, {"package.json": '{"name": "x"}',
+                           "robots.txt": "User-agent: *\nDisallow: /private/\n"})
+    rep = run_product(root, choices={"search": "allow"})
+    assert "Disallow: /private/" in rep.snippet
+    assert "\nAllow: /\n" not in rep.snippet.split("User-agent: OAI-SearchBot")[1]
+
+
+def test_llms_preview_never_invents_a_licence_statement(tmp_path):
+    rep = run_product(FIX, llms_preview=True)
+    assert "No reuse licence" not in rep.llms_preview
+    assert "How to cite us" not in rep.llms_preview
+    assert "license: MIT" in rep.llms_preview and "package.json" in rep.llms_preview
+    root = make(tmp_path, {"package.json": '{"name": "x", "homepage": "https://x.example/"}',
+                           "docs/a.md": "# A\n"})
+    bare = run_product(root, llms_preview=True)
+    assert "licence" not in bare.llms_preview.lower() and "license" not in bare.llms_preview.lower()
+    assert hits(bare, "product.llms.preview-no-licence")
+
+
+def test_geo_command_behaviour_is_unchanged_by_the_preview_parameter():
+    from omnirank.audit import default_config
+    from omnirank.geo_artifacts import Page, build_llms_txt
+
+    text = build_llms_txt(default_config("https://x.example"), [Page("u", "t", "", "")])
+    assert "No reuse licence is granted" in text
+
+
+def _big_openapi(info_first: bool, n=60_000):
+    info = "info:\n  title: Big\n  version: '1'\n"
+    paths = "paths:\n" + "".join(f"  /p{i}:\n    get: {{}}\n" for i in range(n // 2))
+    return "openapi: 3.1.0\n" + (info + paths if info_first else paths + info)
+
+
+def test_valid_60k_line_openapi_is_not_reported_invalid(tmp_path):
+    root = make(tmp_path, {"package.json": '{"name": "x"}', "openapi.yaml": _big_openapi(True)})
+    rep = run_product(root)
+    assert not hits(rep, "product.openapi.invalid")
+    assert rep.discovery["openapi"]["title"] == "Big"
+
+
+def test_openapi_too_large_to_validate_fully_is_a_note_never_invalid(tmp_path):
+    root = make(tmp_path, {"package.json": '{"name": "x"}', "openapi.yaml": _big_openapi(False)})
+    rep = run_product(root)
+    assert not hits(rep, "product.openapi.invalid")
+    assert any("too large to validate fully" in n for n in rep.notes)
+
+
+def test_os_independent_classifier_is_not_an_operating_system(tmp_path):
+    toml = ('[project]\nname = "p"\nclassifiers = ["Operating System :: OS Independent"]\n')
+    assert "operatingSystem" not in node(run_product(make(tmp_path, {"pyproject.toml": toml})))

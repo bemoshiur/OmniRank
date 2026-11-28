@@ -67,13 +67,20 @@ history (working tree plus the last eight commits that touched it), finds the ve
   a change that did not happen. Revert the date, or make the update real.
 - differs by five or fewer words: `blog.refresh.trivial-change` (advice).
 
-It never suggests a new date, and any larger body change passes: the check cannot judge whether
+Only a date that is **later** than both the previous `updated` and the publish `date` counts as
+a bump, and dates are compared as parsed calendar dates, so a same-day reformat
+(`2024-02-01` to `"2024-02-01T00:00:00Z"`), adding `updated` equal to `date`, or moving it
+backwards are not flagged. Renames are followed. Shallow clones and posts with a single version
+in git get a note ("history too short"), not silence. It never suggests a new date, and any larger body change passes: the check cannot judge whether
 an edit mattered, only whether there was one. It is skipped with a note when git is missing,
 the directory is not in a work tree, or `--no-git` is given.
 
 ### Search Console CSV (optional, no API)
 
-`--gsc-csv` takes a Search Console performance export. The reader accepts a UTF-8 BOM, UTF-16
+`--gsc-csv` takes a Search Console performance export. The Search Console web UI exports one
+dimension per table (Queries, Pages, Dates), so a file with both `Query` and `Page` columns
+needs the Search Console API, Looker Studio or the bulk data export; a Pages table alone is
+enough for decay. The reader accepts a UTF-8 BOM, UTF-16
 (Excel) exports, `,` `;` or tab delimiters, quoted commas, thousands separators and decimal
 commas, and caps the file at 500,000 rows and any field at 131,072 characters.
 
@@ -95,7 +102,8 @@ and a message listing what was found.
   or more distinct pages (the floor filters noise; with no `Impressions` column, at least
   one click on each). Several pages ranking for one query is not an error in itself, so this is
   a list of candidates to check for overlapping intent.
-- **Decay** (`[correlational]`): a page whose clicks fell by at least 30% and at least 10 clicks
+- **Decay** (`[correlational]`): a page whose clicks fell by at least 30% (an exact, inclusive
+  integer test: 90 to 63 is flagged, 90 to 64 is not) and at least 10 clicks
   between two periods, counting only pages that had at least 20 clicks before. Give a second,
   earlier export with `--gsc-prev-csv`, or one export with a `Date` column covering two 90-day
   windows. The tool cannot see the date range of a CSV, so it assumes two exports cover

@@ -22,6 +22,7 @@ from __future__ import annotations
 import csv
 import io
 import math
+import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -76,6 +77,7 @@ class Table:
     rows: list[Row] = field(default_factory=list)
     delimiter: str = ","
     bad_rows: int = 0
+    bad_sample: str = ""
     truncated: bool = False
 
 
@@ -100,11 +102,21 @@ def _header_key(text: str) -> str:
 
 
 def _int(text: str) -> int | None:
-    s = text.strip().replace("\xa0", "").replace(" ", "").replace(" ", "")
-    s = s.replace("’", "").replace("'", "").replace(",", "").replace(".", "")
-    if not s or len(s) > 12 or not (s.isascii() and s.isdigit()):
+    """An integer count. Thousands separators ("1,234", "1.234.567") and zero decimals
+    ("12.0", "1,234.00") are accepted; "3.5" or "12.25" are NOT counts and are rejected."""
+    s = text.strip().replace("\xa0", "").replace(" ", "").replace("\u202f", "")
+    s = s.replace("\u2019", "").replace("'", "")
+    if not s or len(s) > 20 or not s.isascii():
         return None
-    return int(s)
+    parts = re.split(r"[.,]", s)
+    if len(parts) > 1 and parts[-1] and set(parts[-1]) == {"0"} and len(parts[-1]) != 3:
+        parts = parts[:-1]                      # a zero decimal: "12.0", "1,234.00"
+    if len(parts) == 1:
+        return int(parts[0]) if parts[0].isdigit() and len(parts[0]) <= 12 else None
+    if not (1 <= len(parts[0]) <= 3 and all(p.isdigit() for p in parts)
+            and all(len(p) == 3 for p in parts[1:])):
+        return None
+    return int("".join(parts))
 
 
 def _float(text: str) -> float | None:
@@ -187,8 +199,10 @@ def _read_rows(path: Path, reader, header: list[str], delim: str) -> Table:
     if "clicks" not in index or not has_dim:
         found = ", ".join(repr(h.strip()) for h in header[:12])
         raise GscError(f"{path} cannot be used: {REQUIRED_MESSAGE}. Headers found: {found}. "
-                       "Export from Search Console > Performance with Query and Page "
-                       "dimensions, or a Pages report")
+                       "The Search Console web UI exports one dimension per table (Queries, "
+                       "Pages, Dates, ...), so a single file with both Query and Page needs "
+                       "the Search Console API, Looker Studio or the bulk data export; a "
+                       "Pages table alone is enough for decay")
     table = Table(str(path), columns=names, delimiter=delim)
     ncols = len(header)
     for fields_ in reader:
@@ -203,10 +217,14 @@ def _read_rows(path: Path, reader, header: list[str], delim: str) -> Table:
         clicks = _int(fields_[index["clicks"]])
         if clicks is None:
             table.bad_rows += 1
+            table.bad_sample = table.bad_sample or (
+                f"Clicks value {fields_[index['clicks']][:20]!r} is not a whole number")
             continue
         impressions = _int(fields_[index["impressions"]]) if "impressions" in index else None
         if "impressions" in index and impressions is None:
             table.bad_rows += 1
+            table.bad_sample = table.bad_sample or (
+                f"Impressions value {fields_[index['impressions']][:20]!r} is not a whole number")
             continue
         position = _float(fields_[index["position"]]) if "position" in index else None
         query = fields_[index["query"]].strip() if "query" in index else None
@@ -257,7 +275,9 @@ def cannibalization(table: Table, min_impressions: int = 10, limit: int = 200) -
                          "position": round(c[2] / c[3], 1) if c[3] else None,
                          "share_of_impressions": share})
         out.append({"query": shown[q], "pages": rows, "total_impressions": total_imp,
-                    "total_clicks": total_clicks})
+                    "total_clicks": total_clicks,
+                    "share_basis": "impressions" if has_imp and total_imp else "clicks",
+                    "min_impressions": min_impressions if has_imp else None})
     out.sort(key=lambda c: (-c["total_impressions"], -c["total_clicks"], c["query"]))
     return out[:limit]
 
@@ -313,7 +333,8 @@ def decay(current: Table, previous: Table | None, *, window_days: int = 90,
             absent.append({"page": page, "previous_clicks": before})
             continue
         now = cur_clicks[page]
-        if before - now >= min_drop and now <= before * (1 - drop_ratio):
+        # inclusive, exact integer test of "fell by at least drop_ratio" (default 30%)
+        if before - now >= min_drop and now * 100 <= before * round(100 * (1 - drop_ratio)):
             decayed.append({"page": page, "previous_clicks": before, "current_clicks": now,
                             "drop_pct": round((before - now) * 100 / before, 1)})
     decayed.sort(key=lambda d: (-(d["previous_clicks"] - d["current_clicks"]), d["page"]))
@@ -343,7 +364,8 @@ def analyse_gsc(run, posts, csv_path, prev_path) -> dict:
         if t.truncated:
             run.note(f"{t.path}: only the first {MAX_ROWS} rows were read")
         if t.bad_rows:
-            run.note(f"{t.path}: {t.bad_rows} row(s) skipped (non-numeric or short rows)")
+            run.note(f"{t.path}: {t.bad_rows} row(s) skipped (non-numeric or short rows); "
+                     f"first problem: {t.bad_sample or 'short row'}")
 
     slug_map: dict[str, list] = {}
     for p in posts:
@@ -382,9 +404,10 @@ def analyse_gsc(run, posts, csv_path, prev_path) -> dict:
                      "not record its range, so clicks are compared as given")
         for d in dec["decayed"][:50]:
             post = post_for(d["page"])
+            span = "the two windows" if dec["mode"] == "date-column" else "the two exports"
             run.add("blog.gsc.decay", WARNING,
                     f"{d['page']} clicks fell {d['previous_clicks']} -> {d['current_clicks']} "
-                    f"({d['drop_pct']}%) between the two exports. The cause is not known "
+                    f"({d['drop_pct']}%) between {span}. The cause is not known "
                     "(seasonality, ranking, search-result changes); review the post for stale "
                     "facts and set `updated` only if the content really changes, since a date "
                     "bump alone is fake freshness", "[correlational]",

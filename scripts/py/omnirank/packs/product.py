@@ -37,6 +37,7 @@ STATIC_DIRS = ("public", "static", "website/static")
 DOC_SUFFIXES = {".md", ".mdx", ".html", ".htm"}
 MAX_FILE_BYTES = 2_000_000
 MAX_JSON_BYTES = 1_000_000
+OPENAPI_HEAD_LINES = 20_000
 MAX_FILES = 20_000
 MAX_DEPTH = 8
 ALIAS_DIRS = {"latest", "stable", "current"}
@@ -85,12 +86,20 @@ class _Run:
         self.version: str | None = None
         self.homepage: str | None = None
         self.name: str | None = None
+        self.license: tuple[str, str] | None = None
 
     def add(self, id_, severity, message, evidence, path=None, line=None):
         self.rep.findings.append(PackFinding(id_, severity, message, evidence, path, line))
 
     def note(self, text):
         self.rep.notes.append(text)
+
+    def inside(self, p: Path) -> bool:
+        """True when p, symlinks resolved, is still under the project root."""
+        try:
+            return p.resolve().is_relative_to(self.root.resolve())
+        except (OSError, RuntimeError, ValueError):
+            return False
 
     def rel(self, p: Path) -> str:
         return p.relative_to(self.root).as_posix()
@@ -238,7 +247,7 @@ def _read_pyproject(run: _Run) -> tuple[dict, dict]:
         for c in cls:
             if isinstance(c, str) and c.startswith("Operating System :: "):
                 last = c.split("::")[-1].strip()
-                if last and last not in oses:
+                if last and last != "OS Independent" and last not in oses:
                     oses.append(last)
         if oses:
             rec["operatingSystem"] = _fact(", ".join(oses), f"input:{p.name}:project.classifiers")
@@ -368,6 +377,8 @@ def _schema(run: _Run) -> None:
                 f"says {yv.value}; package.json is used, but the two should agree",
                 "[guideline]")
     merged = {**{k: v for k, v in py_rec.items()}, **pkg_rec}
+    run.license = next((x.get("license") and (x["license"], x["file"])
+                        for x in (pkg_extra, py_extra) if x.get("license")), None)
     run.version = (merged.get("softwareVersion").value if merged.get("softwareVersion") else None)
     run.homepage = merged["url"].value if "url" in merged else None
     run.name = (merged.get("name") or readme_rec.get("name") or Fact(None, "")).value
@@ -433,7 +444,8 @@ def _version_key(name: str) -> tuple[int, ...] | None:
 
 
 def _doc_roots(run: _Run) -> list[Path]:
-    return [run.root / d for d in DOCS_DIRS if (run.root / d).is_dir()]
+    return [run.root / d for d in DOCS_DIRS
+            if (run.root / d).is_dir() and run.inside(run.root / d)]
 
 
 def _fence_blocks(text: str):
@@ -472,7 +484,8 @@ def _docs(run: _Run) -> None:
                  and any(p.is_relative_to(r) for r in roots)][:3000]
     # versioned docs
     for root in roots:
-        children = [c for c in sorted(root.iterdir()) if c.is_dir() and c.name not in SKIP_DIRS]
+        children = [c for c in sorted(root.iterdir())
+                    if c.is_dir() and c.name not in SKIP_DIRS and run.inside(c)]
         versions = {c.name: _version_key(c.name) for c in children}
         versioned = {n: k for n, k in versions.items() if k is not None}
         alias = [c for c in children if c.name.lower() in ALIAS_DIRS]
@@ -661,13 +674,28 @@ def _llms(run: _Run, preview: bool) -> None:
                 pages.append(Page(run.rel(p), title, desc or "", ""))
     config = Config({"site": {"name": run.name, "url": run.homepage.rstrip("/"),
                               "entityType": "SoftwareApplication"}})
-    run.rep.llms_preview = build_llms_txt(config, pages)
+    text = build_llms_txt(config, pages, include_licence=False)
+    lic_file = run.find({"license", "license.md", "license.txt", "licence", "licence.md"})
+    if run.license or lic_file:
+        bits = []
+        if run.license:
+            bits.append(f"the project manifest ({run.license[1]}) declares license: "
+                        f"{run.license[0]}")
+        if lic_file:
+            bits.append(f"a {run.rel(lic_file)} file is in the repository")
+        joined = "; ".join(bits)
+        text += "\n## License\n\n" + joined[0].upper() + joined[1:] + ". This line only " \
+            "repeats those files; it is not a grant for the documentation.\n"
+    else:
+        run.add("product.llms.preview-no-licence", ADVICE,
+                "no license field in the manifest and no LICENSE file, so the llms.txt preview "
+                "states no licence; OmniRank does not invent one", "[experimental]")
+    run.rep.llms_preview = text
     run.rep.llms_preview_notice = (
         "[experimental] Preview only; nothing was written. llms.txt is a developer "
         "convenience, not a ranking or citation lever. Link targets are repository paths, not "
-        "URLs: replace them with your published URLs. The 'How to cite us' block is "
-        "geo_artifacts' default (no reuse licence granted): replace it with your real "
-        "documentation licence.")
+        "URLs: replace them with your published URLs. No licence statement is written beyond "
+        "quoting the manifest or LICENSE file.")
 
 
 # --- agent discovery ----------------------------------------------------------------------------------
@@ -689,6 +717,7 @@ def _discovery(run: _Run) -> None:
     if spec is not None:
         rel = run.rel(spec)
         data = None
+        truncated = False
         text = run.read_text(spec, 20_000_000)
         if text is not None:
             if spec.suffix.lower() == ".json":
@@ -697,13 +726,20 @@ def _discovery(run: _Run) -> None:
                 except (ValueError, RecursionError):
                     data = None
             else:
-                data, _ = yaml_parse(text.splitlines(),
-                                          only_top_keys={"openapi", "swagger", "info"})
+                lines = text.splitlines()
+                head = lines[:OPENAPI_HEAD_LINES]
+                data, _ = yaml_parse(head, only_top_keys={"openapi", "swagger", "info"})
+                truncated = len(lines) > OPENAPI_HEAD_LINES
         info = data.get("info") if isinstance(data, dict) else None
         ver = (data or {}).get("openapi", (data or {}).get("swagger")) if isinstance(data, dict) else None
         title = info.get("title") if isinstance(info, dict) else None
         iver = info.get("version") if isinstance(info, dict) else None
-        if not (ver is not None and isinstance(title, str) and iver is not None):
+        complete = ver is not None and isinstance(title, str) and iver is not None
+        if not complete and truncated:
+            run.note(f"{rel} is too large to validate fully (only its first "
+                     f"{OPENAPI_HEAD_LINES} lines were read and they lack the version or "
+                     "info.title/info.version); it was not judged invalid")
+        elif not complete:
             run.add("product.openapi.invalid", WARNING,
                     f"{rel} is not a usable OpenAPI description: it needs an 'openapi' (or "
                     "'swagger') version and info.title and info.version", "[guideline]", rel)
@@ -720,17 +756,31 @@ def _discovery(run: _Run) -> None:
     wk: dict = {"api-catalog": None, "other": []}
     for base in (run.root / ".well-known", run.root / "public" / ".well-known",
                  run.root / "static" / ".well-known"):
-        if not base.is_dir():
+        if not base.is_dir() or not run.inside(base):
             continue
         for entry in sorted(base.iterdir()):
-            if entry.name.lower() in ("api-catalog", "api-catalog.json") and entry.is_file():
+            if not run.inside(entry):
+                run.note(f"{run.rel(entry)} points outside the project and was not read")
+                continue
+            low = entry.name.lower()
+            if low == "api-catalog" and entry.is_file():
                 wk["api-catalog"] = _api_catalog(run, entry)
+            elif low == "api-catalog.json":
+                run.add("product.well-known.api-catalog-nonstandard", ADVICE,
+                        f"{run.rel(entry)}: RFC 9727 names the file /.well-known/api-catalog "
+                        "with no .json suffix; this file is not validated as the standard "
+                        "location", "[standard]", run.rel(entry))
+                wk["other"].append(entry.name)
             else:
                 wk["other"].append(entry.name)
     d["well_known"] = wk
     if wk["other"]:
         run.note("other /.well-known/ entries are listed but not validated (no standard is "
                  "checked for them here): " + ", ".join(wk["other"]))
+    if wk["api-catalog"] is not None:
+        run.note("the api-catalog media type (application/linkset+json with profile="
+                 "\"https://www.rfc-editor.org/info/rfc9727\", per RFC 9727) is set by your "
+                 "server and cannot be checked offline")
     if wk["api-catalog"] is None and d["openapi"]:
         run.add("product.well-known.no-api-catalog", ADVICE,
                 "an OpenAPI description exists but there is no /.well-known/api-catalog; "
@@ -783,10 +833,13 @@ def _api_catalog(run: _Run, path: Path) -> dict:
         if not isinstance(item, dict) or not _http(item.get("anchor")):
             bad(f"linkset entry {i} has no absolute 'anchor' URL")
             return out
-        rels = [k for k in ("service-desc", "service-doc", "service-meta", "status")
-                if isinstance(item.get(k), list)]
+        # RFC 9727 examples use service-desc/service-doc/service-meta/status, "item" (an
+        # anchor listing its APIs) and "api-catalog" (nested catalogs); other relations
+        # are allowed, so any relation whose value is a list of link objects is checked.
+        rels = [k for k, v in item.items() if k != "anchor" and isinstance(v, list)]
         if not rels:
-            bad(f"linkset entry {i} has no service-desc, service-doc, service-meta or status links")
+            bad(f"linkset entry {i} has no link relations (service-desc, service-doc, "
+                "service-meta, status, item, ...)")
             return out
         for r in rels:
             for link in item[r]:
@@ -896,7 +949,7 @@ def _crawlers(run: _Run, choices: dict[str, str]) -> None:
                     "that follows the * group); search engines cannot crawl it. If that is not "
                     "intended, fix it before choosing anything about AI crawlers",
                     "[standard]", run.rel(p))
-    run.rep.snippet = crawlers.render_snippet(choices)
+    run.rep.snippet = crawlers.render_snippet(choices, text)
     if choices:
         for cat in crawlers.CATEGORIES:
             if cat not in choices:
