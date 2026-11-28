@@ -1,0 +1,26 @@
+{
+  "title": "Garden designer",
+  "description": "We are hiring a garden designer in Dhaka. Full time.",
+  "datePosted": "2026-12-01",
+  "validThrough": "2027-01-15",
+  "employmentType": "FULL_TIME",
+  "hiringOrganization": {
+    "name": "Acme Garden Supply Ltd",
+    "url": "https://acme.example"
+  },
+  "jobLocation": {
+    "address": {
+      "streetAddress": "12 Orchard Road",
+      "addressLocality": "Dhaka",
+      "addressCountry": "BD"
+    }
+  },
+  "baseSalary": {
+    "currency": "BDT",
+    "value": {
+      "minValue": 60000,
+      "maxValue": 80000,
+      "unitText": "MONTH"
+    }
+  }
+}

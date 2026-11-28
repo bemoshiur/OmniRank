@@ -1,0 +1,13 @@
+{
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "temporalCoverage": "2026-01-01/2026-06-30",
+  "keywords": [
+    "humidity",
+    "houseplants"
+  ],
+  "distribution": {
+    "contentUrl": "https://acme.example/data/humidity.csv",
+    "encodingFormat": "text/csv"
+  },
+  "creator": "Acme Garden Supply"
+}

@@ -8,6 +8,7 @@ one exception: a wrong-case spelling of a known property.
 """
 from __future__ import annotations
 
+import math
 import re
 from datetime import datetime
 from urllib.parse import urlparse
@@ -95,6 +96,120 @@ Date DateTime Text URL Number Integer Boolean Time ContactPoint PostalAddress
 """
 OTHER_TYPES = frozenset(re.findall(r"\w+", _OTHER_TYPE_NAMES))
 
+PARENTS.update({
+    "Product": "Thing", "Offer": "Intangible", "AggregateOffer": "Offer",
+    "Rating": "Intangible", "AggregateRating": "Rating", "Brand": "Intangible",
+    "Review": "CreativeWork", "Place": "Thing", "GeoCoordinates": "StructuredValue",
+    "OpeningHoursSpecification": "StructuredValue", "VirtualLocation": "Intangible",
+    "Event": "Thing", "Service": "Intangible", "WebAPI": "Service",
+    "SoftwareApplication": "CreativeWork", "WebApplication": "SoftwareApplication",
+    "MobileApplication": "SoftwareApplication", "SoftwareSourceCode": "CreativeWork",
+    "Restaurant": "LocalBusiness", "Store": "LocalBusiness", "Hotel": "LocalBusiness",
+    "Dentist": "LocalBusiness", "LegalService": "LocalBusiness",
+    "RealEstateAgent": "LocalBusiness", "AutoRepair": "LocalBusiness",
+    "HealthClub": "LocalBusiness", "BeautySalon": "LocalBusiness",
+    "Physician": "LocalBusiness",
+    "VideoObject": "MediaObject", "AudioObject": "MediaObject", "DataDownload": "MediaObject",
+    "PodcastSeries": "CreativeWork", "PodcastEpisode": "CreativeWork", "Course": "CreativeWork",
+    "CollegeOrUniversity": "EducationalOrganization", "School": "EducationalOrganization",
+    "Quiz": "CreativeWork", "JobPosting": "Intangible", "MonetaryAmount": "StructuredValue",
+    "QuantitativeValue": "StructuredValue", "PropertyValue": "StructuredValue",
+    "HowTo": "CreativeWork", "Recipe": "HowTo", "HowToStep": "CreativeWork",
+    "HowToSection": "CreativeWork", "NutritionInformation": "StructuredValue",
+    "Book": "CreativeWork", "Movie": "CreativeWork", "Dataset": "CreativeWork",
+    "DataCatalog": "CreativeWork", "QAPage": "WebPage", "Question": "CreativeWork",
+    "Answer": "CreativeWork", "Comment": "CreativeWork",
+    "DiscussionForumPosting": "CreativeWork", "APIReference": "TechArticle",
+    "SpeakableSpecification": "Intangible",
+})
+
+PROPS["Thing"].update({
+    "offers": ("node:Offer",), "aggregateRating": ("node:AggregateRating",),
+    "review": ("node:Review",),
+})
+PROPS["CreativeWork"].update({
+    "text": (T,), "creator": ("node:Person", "node:Organization"),
+    "speakable": ("node:SpeakableSpecification",), "version": (T, N),
+    "educationalLevel": (T,), "teaches": (T,), "provider": ("node:Organization", "node:Person"),
+    "citation": (T, "node:CreativeWork"), "funder": ("node:Organization", "node:Person"),
+    "position": (I,),
+})
+PROPS["MediaObject"].update({
+    "uploadDate": (D,), "duration": (T,), "embedUrl": (U,), "expires": (D,),
+    "transcript": (T,), "encodingFormat": (T,),
+})
+PROPS.update({
+    "Product": {"sku": (T,), "gtin": (T,), "mpn": (T,), "brand": ("node:Brand", T),
+                "color": (T,), "category": (T,)},
+    "Offer": {"price": (N, T), "priceCurrency": (T,), "availability": (U,),
+              "priceValidUntil": (D,), "itemCondition": (U,), "seller": ("node:Organization",)},
+    "Rating": {"ratingValue": (N, T), "bestRating": (N, T), "worstRating": (N, T),
+               "ratingCount": (I,), "reviewCount": (I,)},
+    "Review": {"reviewRating": ("node:Rating",), "itemReviewed": ("node:Thing",),
+               "reviewBody": (T,)},
+    "Place": {"address": ("node:PostalAddress", T), "geo": ("node:GeoCoordinates",),
+              "telephone": (T,)},
+    "GeoCoordinates": {"latitude": (N, T), "longitude": (N, T)},
+    "OpeningHoursSpecification": {"dayOfWeek": (U,), "opens": (T,), "closes": (T,),
+                                  "validFrom": (D,), "validThrough": (D,)},
+    "LocalBusiness": {"geo": ("node:GeoCoordinates",),
+                      "openingHoursSpecification": ("node:OpeningHoursSpecification",),
+                      "priceRange": (T,), "servesCuisine": (T,), "menu": (U, T),
+                      "areaServed": (T,)},
+    "VirtualLocation": {},
+    "Event": {"startDate": (D,), "endDate": (D,), "previousStartDate": (D,),
+              "location": ("node:Place", "node:VirtualLocation", T), "eventStatus": (U,),
+              "eventAttendanceMode": (U,), "organizer": ("node:Organization", "node:Person"),
+              "performer": ("node:Person", "node:Organization")},
+    "Service": {"provider": ("node:Organization", "node:Person"), "serviceType": (T,),
+                "areaServed": (T,)},
+    "WebAPI": {"documentation": (U, "node:CreativeWork"), "termsOfService": (U,)},
+    "SoftwareApplication": {"applicationCategory": (T,), "operatingSystem": (T,),
+                            "softwareVersion": (T,), "downloadUrl": (U,),
+                            "screenshot": (U, "node:ImageObject"), "fileSize": (T,),
+                            "softwareRequirements": (T,)},
+    "SoftwareSourceCode": {"codeRepository": (U,), "programmingLanguage": (T,),
+                           "runtimePlatform": (T,)},
+    "PodcastSeries": {"webFeed": (U,)},
+    "PodcastEpisode": {"partOfSeries": ("node:PodcastSeries",), "duration": (T,),
+                       "audio": ("node:AudioObject",), "episodeNumber": (I,),
+                       "associatedMedia": ("node:MediaObject",)},
+    "Course": {"courseCode": (T,)},
+    "Quiz": {"hasPart": ("node:Question",), "assesses": (T,)},
+    "JobPosting": {"title": (T,), "datePosted": (D,), "validThrough": (D,),
+                   "hiringOrganization": ("node:Organization",),
+                   "jobLocation": ("node:Place",), "employmentType": (T,),
+                   "baseSalary": ("node:MonetaryAmount",), "jobLocationType": (T,)},
+    "MonetaryAmount": {"currency": (T,), "value": (N, T, "node:QuantitativeValue")},
+    "QuantitativeValue": {"value": (N, T), "unitText": (T,), "minValue": (N,), "maxValue": (N,)},
+    "PropertyValue": {"value": (N, T), "propertyID": (T,), "unitText": (T,)},
+    "HowTo": {"step": ("node:HowToStep", "node:HowToSection"), "totalTime": (T,)},
+    "Recipe": {"recipeIngredient": (T,),
+               "recipeInstructions": (T, "node:HowToStep", "node:HowToSection"),
+               "recipeYield": (T,), "prepTime": (T,), "cookTime": (T,),
+               "recipeCategory": (T,), "recipeCuisine": (T,),
+               "nutrition": ("node:NutritionInformation",), "video": ("node:VideoObject",)},
+    "NutritionInformation": {"calories": (T,)},
+    "HowToStep": {},
+    "HowToSection": {"itemListElement": ("node:HowToStep",)},
+    "Book": {"isbn": (T,), "bookFormat": (U,), "numberOfPages": (I,), "bookEdition": (T,),
+             "workExample": ("node:Book",)},
+    "Movie": {"director": ("node:Person",), "actor": ("node:Person",), "duration": (T,),
+              "trailer": ("node:VideoObject",)},
+    "Dataset": {"variableMeasured": (T, "node:PropertyValue"), "measurementTechnique": (T,),
+                "temporalCoverage": (T,), "spatialCoverage": (T, "node:Place"),
+                "distribution": ("node:DataDownload",),
+                "includedInDataCatalog": ("node:DataCatalog",)},
+    "Question": {"acceptedAnswer": ("node:Answer",), "suggestedAnswer": ("node:Answer",),
+                 "answerCount": (I,), "upvoteCount": (I,)},
+    "Answer": {"upvoteCount": (I,)},
+    "DiscussionForumPosting": {"comment": ("node:Comment",), "commentCount": (I,)},
+    "Comment": {"upvoteCount": (I,)},
+    "TechArticle": {"proficiencyLevel": (T,)},
+    "APIReference": {"programmingModel": (T,), "targetPlatform": (T,)},
+    "SpeakableSpecification": {"cssSelector": (T,), "xpath": (T,)},
+})
+
 KNOWN_TYPES = frozenset(PARENTS) | frozenset(OTHER_TYPES) | {"Thing"}
 
 
@@ -140,3 +255,29 @@ def is_http_url(value: object) -> bool:
         return False
     parts = urlparse(value)
     return parts.scheme in ("http", "https") and bool(parts.netloc)
+
+
+_NUM = re.compile(r"^-?[0-9]+(\.[0-9]+)?$")
+_DURATION = re.compile(
+    r"^P(?=[0-9T])([0-9]+Y)?([0-9]+M)?([0-9]+W)?([0-9]+D)?(T(?=[0-9])([0-9]+H)?([0-9]+M)?"
+    r"([0-9]+(\.[0-9]+)?S)?)?$")
+_TIME = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$")
+
+
+def is_number(value: object) -> bool:
+    """A finite real number, or text holding one (``"19.99"``). Never a bool."""
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, (int, float)):
+        return math.isfinite(value)
+    return isinstance(value, str) and bool(_NUM.match(value))
+
+
+def is_duration(value: object) -> bool:
+    """ISO 8601 duration such as ``PT1H30M`` or ``P1DT2H``."""
+    return isinstance(value, str) and bool(_DURATION.match(value))
+
+
+def is_time(value: object) -> bool:
+    """24-hour ``HH:MM`` (optionally ``:SS``)."""
+    return isinstance(value, str) and bool(_TIME.match(value))

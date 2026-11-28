@@ -275,7 +275,7 @@ def test_missing_url_omits_the_node_and_reports_a_required_gap():
 
 def test_unknown_type_is_a_value_error():
     with pytest.raises(ValueError):
-        generate("Product", {})
+        generate("Spaceship", {})
 
 
 # --- the spec quality bar ---------------------------------------------------------
@@ -461,7 +461,7 @@ def test_cli_generate_markdown_with_config(capsys):
 
 
 def test_cli_usage_errors_exit_2(capsys):
-    assert _run(["schema", "generate", "Product"], capsys)[0] == 2
+    assert _run(["schema", "generate", "Spaceship"], capsys)[0] == 2
     assert _run(["schema", "generate", "Article", "--file", "/nope/x.html"], capsys)[0] == 2
     assert _run(["schema", "generate", "Article", "--config", "/nope.json"], capsys)[0] == 2
     assert _run(["schema", "validate", "/nope/x.html"], capsys)[0] == 2
@@ -552,7 +552,7 @@ def test_lone_time_equal_to_meta_modified_is_not_published():
 
 
 def test_unrecognised_type_is_not_invalid():
-    report = validate(_wrap({"@type": "Dentist", "name": "Smile"}))
+    report = validate(_wrap({"@type": "Volcano", "name": "Etna"}))
     assert report.is_valid and report.invalid == []
     assert [i.code for i in report.unrecognised] == ["type.unrecognised"]
     assert "bundled subset" in report.unrecognised[0].message

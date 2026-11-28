@@ -30,6 +30,17 @@ All notable changes to this project are documented here. The format follows
   validator separates `invalid` from `valid but not eligible`; its eligibility tables are
   hand-transcribed and dated, not checked live. Neither command writes files. See
   [docs/schema-generator.md](docs/schema-generator.md).
+- The schema generator now covers the rest of the catalog: Product (Offer, AggregateRating and
+  Review only from real data), SoftwareApplication/WebApplication/MobileApplication/
+  SoftwareSourceCode, LocalBusiness and subtypes (OpeningHoursSpecification, GeoCoordinates),
+  Service/ProfessionalService, Event, VideoObject/ImageObject/AudioObject/PodcastSeries/
+  PodcastEpisode, Course/EducationalOrganization/Quiz, JobPosting, Recipe, Book, Movie,
+  Dataset, FAQPage, HowTo, QAPage, DiscussionForumPosting, Review, TechArticle/APIReference/
+  WebAPI and Speakable (`[experimental]`). `schema generate` gains `--data PATH` (a JSON file
+  of real records) and `schema list` prints the catalog with an evidence tag and eligibility
+  status per type. Content that users cannot see is refused (checked against the page's
+  visible text), FAQPage and HowTo results carry a fixed note that their rich results ended,
+  and the validator gained dated eligibility tables for the types Google documents.
 
 ### Deprecated
 

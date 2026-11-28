@@ -1,0 +1,24 @@
+{
+  "startDate": "2026-12-12T10:00:00+06:00",
+  "endDate": "2026-12-12T12:00:00+06:00",
+  "eventStatus": "EventScheduled",
+  "eventAttendanceMode": "OfflineEventAttendanceMode",
+  "location": {
+    "name": "Acme Garden Supply",
+    "address": {
+      "streetAddress": "12 Orchard Road",
+      "addressLocality": "Dhaka",
+      "addressCountry": "BD"
+    }
+  },
+  "offers": {
+    "price": "15",
+    "priceCurrency": "USD",
+    "availability": "InStock",
+    "url": "https://acme.example/events/repotting-workshop/tickets"
+  },
+  "organizer": {
+    "name": "Acme Garden Supply",
+    "url": "https://acme.example"
+  }
+}

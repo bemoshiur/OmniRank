@@ -1,0 +1,8 @@
+{
+  "provider": {
+    "name": "Acme Garden Supply",
+    "url": "https://acme.example"
+  },
+  "courseCode": "HP101",
+  "educationalLevel": "Beginner"
+}

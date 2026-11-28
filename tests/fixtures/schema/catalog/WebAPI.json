@@ -1,0 +1,6 @@
+{
+  "documentation": "https://acme.example/docs/api",
+  "termsOfService": "https://acme.example/terms",
+  "serviceType": "REST API",
+  "provider": "Acme Garden Supply"
+}

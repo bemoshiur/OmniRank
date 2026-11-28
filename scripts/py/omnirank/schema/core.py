@@ -24,6 +24,8 @@ class SchemaResult:
     jsonld: dict
     omitted: list[Gap] = field(default_factory=list)
     sources: dict[str, str] = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
+    evidence: str = "[standard]"
 
     @property
     def required_gaps(self) -> list[Gap]:
@@ -31,7 +33,8 @@ class SchemaResult:
 
     def to_dict(self) -> dict:
         return {"jsonld": self.jsonld, "omitted": [g.to_dict() for g in self.omitted],
-                "sources": self.sources, "script": render_script_tag(self.jsonld)}
+                "sources": self.sources, "script": render_script_tag(self.jsonld),
+                "notes": self.notes, "evidence": self.evidence}
 
 
 def dump_jsonld(jsonld: dict) -> str:
@@ -269,6 +272,10 @@ def generate(type_: str, source: Mapping[str, Fact]) -> SchemaResult:
 
     ``source`` maps fact keys to :class:`Fact`; nothing outside it can reach the output.
     """
+    from .catalog import CATALOG_TYPES, generate_catalog
+
+    if type_ in CATALOG_TYPES:
+        return generate_catalog(type_, source)
     if type_ not in TYPES:
         raise ValueError(f"unsupported type {type_!r}; choose one of {sorted(TYPES)}")
     b = _Build(source)

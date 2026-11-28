@@ -1,0 +1,12 @@
+{
+  "educationalLevel": "Beginner",
+  "assesses": "Watering",
+  "hasPart": [
+    {
+      "name": "How often should a monstera be watered?",
+      "acceptedAnswer": {
+        "text": "When the top 5 cm of soil is dry."
+      }
+    }
+  ]
+}
