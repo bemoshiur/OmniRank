@@ -20,7 +20,8 @@ Only the four `mechanical` fixes (see [fix-preview.md](fix-preview.md)), only in
 - the locator found the file with confidence `exact`. A file found with `inferred`
   confidence is written only with `--allow-inferred`, and that flag lifts nothing else:
   the tier, blast-radius and protected-surface ceilings still apply, and the fix is still
-  labelled `unsafe` in the output;
+  labelled `unsafe` in the output. `--allow-inferred` cannot be combined with `--force`
+  (exit 2): two risk dials must not multiply;
 - applicability allows it (a file serving more than one route is never written);
 - the file is safe to touch (next section);
 - the diff applies to the file's current bytes exactly.
@@ -46,7 +47,9 @@ These are refusals, not warnings. Nothing is guessed.
 | Lockfiles (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `poetry.lock`, `Cargo.lock`, `go.sum`, any `*.lock`, and similar) | Never edited |
 | Anything inside `.git/`, `.omnirank/`, `node_modules/` | Never edited |
 | Any file type other than `.html`/`.htm` | Only what the generators edit |
-| A file with uncommitted changes, an untracked file, or a git-ignored file | Git could not restore your work. `--force` overrides |
+| A file with uncommitted changes, an untracked file, or a git-ignored file | Git could not restore your work. `--force` overrides. The check asks the repository that owns the file, so files inside a submodule or a nested repository are checked against that repository |
+| A read-only file (no owner write bit) | `--force` overrides; the read-only mode is kept |
+| A path whose case differs from the name on disk (`index.html` when the file is `Index.html`, on a case-insensitive filesystem) | The file the locator named is not the file on disk |
 | A hard-linked file, a file owned by another user, a non-UTF-8 file | Replacing it would change more than its text |
 | A project that is not a git repository | Git is the real rollback; without it only the journal can undo. `--force` overrides |
 | A git merge, rebase, cherry-pick or revert in progress | Writing into a conflicted tree loses work. `--force` does **not** override this |
@@ -56,25 +59,43 @@ These are refusals, not warnings. Nothing is guessed.
 When two different fixes touch overlapping lines of one file, the first is written and the
 second is skipped with "re-run apply afterwards to pick it up".
 
+Uncommitted changes in other files are left alone; apply prints one line saying the
+working tree has uncommitted changes elsewhere.
+
 ## How a write happens
 
 1. Every file is re-read and its SHA-256 compared with the bytes the fix was computed
    from. Every patch must match the file byte for byte at the exact line it names (no
    offset search, no fuzz) and must reproduce the very diff that was printed.
-2. Each new file body is written to a temporary file next to the target, flushed to disk,
-   and given the original file's permission bits.
-3. `.omnirank/` is added to `.gitignore` if the project is a git repository and git does
-   not already ignore it. That one line is appended; nothing else in `.gitignore` changes.
-   `undo` does not remove it.
-4. The journal is written (status `pending`).
-5. The targets are replaced with `os.replace`. If any replace fails, the files already
-   replaced are put back and the journal is marked `rolled-back`.
-6. The journal is marked `applied`.
+2. Each new file body is written to a temporary file (`.omnirank-*.tmp`) next to the
+   target, flushed to disk, and given the original file's permission bits.
+3. The journal is written (status `pending`).
+4. The targets are replaced with `os.replace`, each re-hashed just before. If any
+   replace fails, or the run is interrupted (Ctrl-C), the files already replaced are put
+   back, every temporary file is removed and the journal is marked `rolled-back`; an
+   interrupted run exits 130.
+5. The journal is marked `applied`.
+6. Only now, `.omnirank/` is added to `.gitignore` if the project is a git repository and
+   git does not already ignore it. That one line is appended (re-checked just before, so a
+   concurrent edit is never overwritten); nothing else in `.gitignore` changes. `undo` does
+   not remove it.
 
-If anything in steps 1 to 4 fails, no file is changed. A hash mismatch on one file stops
-the whole run: all files or none. Line endings (LF, CRLF, lone CR), a missing final
-newline and any UTF-8 text (Bengali included) come out exactly as they went in, apart from
-the lines the diff changes.
+If anything in steps 1 to 3 fails, no file is changed and no temporary file is left. A
+hash mismatch on one file stops the whole run: all files or none.
+
+Two failure cases do leave files written, and both say so and name the command to run:
+
+- the rollback in step 4 itself fails: the journal stays `pending`, the message names
+  `omnirank undo <id>`, and exit is 1;
+- the journal cannot be saved in step 5 (for example, disk full): the files are written,
+  the journal stays `pending`, the message names `omnirank undo --last`, and exit is 2.
+
+`undo` handles a `pending` journal file by file.
+
+LF and CRLF line endings, a missing final newline, a UTF-8 byte-order mark and any UTF-8
+text (Bengali included) come out exactly as they went in, apart from the lines the diff
+changes. A file that uses lone-CR line endings is one line to the diff machinery, so the
+edit is spliced inline into that line and its bytes elsewhere are unchanged.
 
 A second `apply --write` on an already-fixed tree finds no diff and writes nothing, not
 even a journal. Idempotency comes from each fix detecting the existing shape (for example
@@ -114,8 +135,11 @@ refuses if a later apply changed the same file; undo the later one first.
 
 | Command | 0 | 1 | 2 |
 |---|---|---|---|
-| `apply` | nothing to write, or everything writable was written | a dry run has a diff, or the write was refused or aborted (nothing written) | usage or config error, including an unknown `--only` id |
-| `undo` | restored | refused (edited since, already undone, nothing to undo) | usage error |
+| `apply` | everything writable was written, or there was nothing to write, and no fix was refused | work left undone: a dry run has a diff, a fix was refused or deferred (dirty or read-only file, unsafe path, ambiguity, overlap), or the write was aborted. Nothing was written by an aborted write unless its rollback failed, which the message says | usage or config error (an unknown `--only` id, `--force` with `--allow-inferred`), or the journal could not be saved after the files were written |
+| `undo` | restored | refused (edited since, already undone, nothing to undo) | usage error, or a file could not be read or written |
+
+Exit 130 means the run was interrupted. Fixes the generators decline (display-only,
+already fixed) do not turn exit 0 into 1; fixes apply itself refused do.
 
 ## `prescribe --write`
 
