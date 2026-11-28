@@ -28,8 +28,9 @@ NOT_CONTENT = ("nav", "footer", "aside", "form")
 INSIDE_ITEM = ("li", "td", "th", "dd", "dt", "blockquote", "figure", "figcaption")
 
 _TERMINATORS = "।.!?？"
-_ABBREV = re.compile(r"(?:\b(?:e\.g|i\.e|vs|etc|dr|mr|mrs|ms|prof|inc|no|fig)\.|\b[A-Z]\.)$",
-                     re.IGNORECASE)
+_ABBREV = re.compile(
+    r"(?:\b(?:e\.g|i\.e|vs|etc|dr|mr|mrs|ms|prof|inc|no|fig|approx|ltd|co|st|jr|sr|eq|cf|ca|est|"
+    r"dept)\.|\b[A-Z]\.)$", re.IGNORECASE)
 _BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 _MONTHS = {m: i for i, m in enumerate(
     ["january", "february", "march", "april", "may", "june", "july", "august",
@@ -87,6 +88,9 @@ def sentences(text: str) -> list[str]:
             end += 1
         if end < len(text) and not text[end].isspace():
             continue                                     # 3.5, example.com, ?utm
+        following = text[end:].lstrip()
+        if following and (following[0].isdigit() or following[0].islower()):
+            continue                         # "approx. 40", "it. then": not a boundary
         if ch == "." and _ABBREV.search(text[start:i + 1]):
             continue
         out.append(text[start:end].strip())

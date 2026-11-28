@@ -217,16 +217,43 @@ def bluf(ctx: Ctx) -> list[Finding]:
     return findings
 
 
+_DEPENDENT_START = re.compile(
+    r"^(however|but|also|it|this|these|they|that|those|such|then|moreover|furthermore|"
+    r"additionally|instead|thus|so|and|এটি|এটা|এগুলো|এগুলি|তারা|ইহা|তবে|কিন্তু|এছাড়াও|এছাড়া)\b"
+    r"|^(এটি|এটা|এগুলো|এগুলি|তারা|ইহা|তবে|কিন্তু|এছাড়াও|এছাড়া)(?=\s|$)", re.IGNORECASE)
+_POINTS_ELSEWHERE = re.compile(
+    r"\b(above|below|this section|previous|previously|following|mentioned|earlier|later)\b"
+    r"|উপরে|নিচে|পূর্বে|আগে", re.IGNORECASE)
+_QUALIFIER = re.compile(
+    r"\b(only|legacy|deprecated|discontinued|note|notes|applies to|apply to|does not apply|"
+    r"do not apply|except|unless|as of|since|until|version|v\d+|\d+\.x|beta|experimental|"
+    r"this (page|section|article)|not supported)\b|শুধু|কেবল|ব্যতীত|ছাড়া", re.IGNORECASE)
+
+
+def _unsafe_cut(pool: list[tuple[int, str]], chosen: int) -> str | None:
+    """Why the first `chosen+1` sentences cannot stand alone as the answer, or None. The
+    answer is always a PREFIX of the existing sentences in their original order; it is
+    refused when it would lean on, or be qualified by, a sentence it leaves behind."""
+    answer = [s for _, s in pool[:chosen + 1]]
+    left = [s for _, s in pool[chosen + 1:]]
+    for sentence in (answer[0], answer[-1]):
+        if _DEPENDENT_START.match(sentence):
+            return f"the answer would start or end on {sentence.split()[0]!r}, which leans on a neighbouring sentence"
+    if any(_POINTS_ELSEWHERE.search(s) for s in answer):
+        return "a sentence in the answer points at text elsewhere (above, below, previous, following)"
+    if left and _DEPENDENT_START.match(left[0]):
+        return f"the next sentence starts with {left[0].split()[0]!r} and would be separated from what it refers to"
+    if any(_QUALIFIER.search(s) for s in left):
+        return "a sentence that would be left behind scopes or qualifies the answer (only, legacy, except, unless, version...)"
+    return None
+
+
 def _bluf_one(ctx: Ctx, sec: Section, paras: list[Tag], head: str, first: str,
               size: int) -> Finding:
     unit = "words" if ctx.band.unit == "words" else "characters"
     pool = [(i, s) for i, p in enumerate(paras) for s in sentences(visible_text(p))]
-    start = 0
-    if ctx.entity and sec.level == 1:
-        hit = next((k for k, (_, s) in enumerate(pool) if defines(s, ctx.entity)), 0)
-        start = hit
     chosen, total = None, 0
-    for j in range(start, len(pool)):
+    for j in range(len(pool)):
         total += _size(pool[j][1], ctx.band)
         if ctx.band.contains(total):
             chosen = j
@@ -236,6 +263,18 @@ def _bluf_one(ctx: Ctx, sec: Section, paras: list[Tag], head: str, first: str,
     base = {"rule": 1, "severity": "warning", "evidence": EXPERIMENTAL, "heading": head,
             "line": line_of(ctx, paras[0]), "before": first}
     where = f"the first paragraph under {head!r} has {size} {unit}"
+    defined = ctx.entity and sec.level == 1 and next(
+        (k for k, (_, s) in enumerate(pool) if defines(s, ctx.entity)), 0)
+    if defined:
+        todo, edits = todo_after(ctx, sec.heading, "aeo.bluf", (
+            f"the definition of {ctx.entity!r} is sentence {defined + 1} of the opening; put "
+            "it first by hand and check the sentences before it still make sense. OmniRank "
+            "does not reorder text."))
+        return Finding(id="aeo.bluf.buried", todo=todo, edits=edits, message=(
+            f"{where}, outside {ctx.band.describe()}, and the definition of {ctx.entity!r} "
+            f"comes after it. Answer-first is a writing convention, not a proven citation "
+            f"lever; moving a sentence can change what its neighbours mean, so OmniRank "
+            f"does not reorder. {_NO_CAUSE}"), **base)
     if chosen is None:
         if total < ctx.band.minimum:
             text = (f"{where}; target {ctx.band.describe()}, and the page has no more text "
@@ -243,20 +282,25 @@ def _bluf_one(ctx: Ctx, sec: Section, paras: list[Tag], head: str, first: str,
                     "from facts you can source.")
             todo, edits = todo_after(ctx, sec.heading, "aeo.bluf", text)
             return Finding(id="aeo.bluf.length", todo=todo, edits=edits, message=(
-                f"{where}, below {ctx.band.describe()}. Answer-first is a "
-                f"writing convention, not a proven citation lever. {_NO_CAUSE}"), **base)
+                f"{where}, below {ctx.band.describe()}. Answer-first is a writing "
+                f"convention, not a proven citation lever. {_NO_CAUSE}"), **base)
         return Finding(id="aeo.bluf.length", message=(
             f"{where}; no run of whole sentences fits {ctx.band.describe()}. Rewrite the "
             f"opening by hand. {_NO_CAUSE}"), **base)
-    edits = _bluf_edits(ctx, paras, pool, start, chosen)
-    answer = " ".join(s for _, s in pool[start:chosen + 1])
-    kind = "buried" if start > 0 else "length"
-    verb = ("The answer is on the page but not first; moving it directly under the "
-            "heading." if start else
-            f"Using the first whole sentences that fit {ctx.band.describe()}; the rest of "
-            "the paragraph is kept right after.")
-    return Finding(id=f"aeo.bluf.{kind}", after=answer, edits=edits, message=(
-        f"{where}, outside {ctx.band.describe()}. {verb} {_NO_CAUSE}"), **base)
+    reason = _unsafe_cut(pool, chosen)
+    if reason:
+        todo, edits = todo_after(ctx, sec.heading, "aeo.bluf", (
+            f"{where}; target {ctx.band.describe()}. OmniRank did not trim it because "
+            f"{reason}. Rewrite the opening by hand."))
+        return Finding(id="aeo.bluf.length", todo=todo, edits=edits, message=(
+            f"{where}, outside {ctx.band.describe()}. No safe whole-sentence cut exists: "
+            f"{reason}. {_NO_CAUSE}"), **base)
+    edits = _bluf_edits(ctx, paras, pool, 0, chosen)
+    answer = " ".join(s for _, s in pool[:chosen + 1])
+    return Finding(id="aeo.bluf.length", after=answer, edits=edits, message=(
+        f"{where}, outside {ctx.band.describe()}. Using the first whole sentences, in their "
+        f"original order, that fit {ctx.band.describe()}; the rest is kept right after. "
+        f"{_NO_CAUSE}"), **base)
 
 
 def _bluf_edits(ctx: Ctx, paras: list[Tag], pool: list[tuple[int, str]], start: int,
@@ -365,6 +409,7 @@ def question_headings(ctx: Ctx) -> list[Finding]:
 _CTA = re.compile(
     r"\b(want to|ready to|interested|learn more|get started|sign up|contact|looking for|"
     r"need help|any questions|curious|why wait)\b", re.IGNORECASE)
+_SECOND_PERSON = re.compile(r"\b(you|your|yours|you're|we|our|ours|us)\b", re.IGNORECASE)
 _PUNCT = ".,;:!?()\"'\u201c\u201d?"
 _FILLER = {"the", "and", "for", "how", "what", "why", "who", "when", "where", "which", "with",
            "about", "does", "are", "you", "your", "can", "should", "will", "that", "this"}
@@ -381,9 +426,11 @@ def _content_words(text: str) -> set[str]:
 
 
 def _fits_heading(head: str, question: str) -> bool:
-    """The question may replace the heading only if it keeps the heading's subject (shares
-    a content word) and is a real question, not a call to action."""
-    return not _CTA.search(question) and bool(_content_words(head) & _content_words(question))
+    """The question may replace the heading only if it keeps EVERY content word of the
+    heading and is a real question, not a call to action or a second-person hook."""
+    words = _content_words(head)
+    return (not _CTA.search(question) and not _SECOND_PERSON.search(question)
+            and bool(words) and words <= _content_words(question))
 
 
 def _convert(ctx: Ctx, sec: Section, para: Tag, head: str, sents: list[str]) -> Finding:
@@ -769,7 +816,7 @@ _HEADING_CLASSES = {"h1", "h2", "h3", "h4", "h5", "h6", "heading"}
 
 def semantic(ctx: Ctx) -> list[Finding]:
     soup, out = ctx.page.soup, []
-    common = {"rule": 10, "evidence": CORRELATIONAL}
+    common = {"rule": 10, "evidence": GUIDELINE}
     if not soup.find("main") and not soup.find(attrs={"role": "main"}):
         out.append(Finding(id="aeo.semantic.main", severity="info", message=(
             "No <main> landmark. It marks the content a parser should read; add it by "
