@@ -11,6 +11,7 @@ from typing import Any
 
 from .vocab import is_http_url, is_iso_date
 
+SOURCE_PREFIXES = ("html:", "config:", "frontmatter:", "input:", "derived:")
 NO_VALUE = "no value found on the page, in the config or in frontmatter"
 
 
@@ -59,7 +60,8 @@ class Gate:
         if fact is None:
             self.gap(label, NO_VALUE, required)
             return False
-        if not isinstance(fact.where, str) or not fact.where.strip():
+        if not isinstance(fact.where, str) or not fact.where.startswith(SOURCE_PREFIXES) \
+                or not fact.where.split(":", 1)[1].strip():
             self.gap(label, "value has no recorded source; refusing to emit it", required)
             return False
         if _blank(fact.value):

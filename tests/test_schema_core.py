@@ -28,7 +28,8 @@ def _config_facts():
 
 def _article_source(name="article.html", url=PAGE):
     html = (FIX / name).read_text(encoding="utf-8")
-    return merge_facts(_config_facts(), facts_from_html(html, url))
+    # same order as runner.py: page facts first, so they win over config where both exist
+    return merge_facts(facts_from_html(html, url), _config_facts())
 
 
 def _nodes(result):
@@ -182,7 +183,7 @@ def test_every_type_validates(type_):
     assert res.jsonld["@graph"], type_
     report = validate(res.jsonld)
     assert report.invalid == [], (type_, report.invalid)
-    assert all(n["@type"] == type_ or True for n in res.jsonld["@graph"])
+    assert type_ in {n["@type"] for n in res.jsonld["@graph"]}
 
 
 def test_requested_subtype_is_used():
@@ -232,7 +233,7 @@ def test_logo_only_from_a_real_source():
 
 def test_markdown_frontmatter_drives_an_article():
     fm = facts_from_frontmatter((FIX / "post.md").read_text(encoding="utf-8"))
-    res = generate("BlogPosting", merge_facts(_config_facts(), fm))
+    res = generate("BlogPosting", merge_facts(fm, _config_facts()))
     nodes = _nodes(res)
     post = nodes["BlogPosting"]
     assert post["headline"] == "Composting for beginners"
@@ -305,6 +306,11 @@ FIXTURE_CASES = [
     ("AboutPage", "about.html", "https://acme.example/about"),
     ("Organization", "home.html", "https://acme.example/"),
     ("Person", "article.html", PAGE),
+    ("ProfilePage", "article.html", PAGE),
+    ("ContactPage", "about.html", "https://acme.example/about"),
+    ("CollectionPage", "home.html", "https://acme.example/"),
+    ("NewsArticle", "article.html", PAGE),
+    ("BreadcrumbList", "article.html", PAGE),
 ]
 
 
@@ -333,7 +339,7 @@ def test_random_html_element_removal_never_emits_unsourced(seed):
     for tag in list(soup.find_all(True)):
         if tag.name not in ("html", "body", "head") and rng.random() < 0.3:
             tag.decompose()
-    facts = merge_facts(_config_facts(), facts_from_html(str(soup), PAGE))
+    facts = merge_facts(facts_from_html(str(soup), PAGE), _config_facts())
     res = generate("Article", facts)
     _assert_fully_sourced(res, facts)
     if res.jsonld["@graph"]:
@@ -341,7 +347,7 @@ def test_random_html_element_removal_never_emits_unsourced(seed):
 
 
 def test_generated_values_always_come_from_a_fact_even_with_hostile_input():
-    facts = {"page.url": Fact("https://acme.example/x", "input"),
+    facts = {"page.url": Fact("https://acme.example/x", "input:page-url"),
              "page.name": Fact("   ", "html:title"),
              "article.headline": Fact("Real", "html:h1"),
              "article.datePublished": Fact("2026-13-45", "html:time")}
@@ -370,7 +376,7 @@ def test_validator_separates_invalid_from_not_eligible():
 @pytest.mark.parametrize("doc,code", [
     ({"@type": "Article"}, "context.missing"),
     ({"@context": "https://example.com/ctx", "@type": "Article"}, "context.bad"),
-    ({"@context": "https://schema.org", "@type": "Artcle"}, "type.unknown"),
+    ({"@context": "https://schema.org", "@type": "article"}, "type.case"),
     ({"@context": "https://schema.org"}, "type.missing"),
     ({"@context": "https://schema.org", "@type": "Article", "datePublished": "yesterday"},
      "value.date"),
@@ -520,3 +526,94 @@ def test_generate_does_not_mutate_its_source():
     before = copy.deepcopy(src)
     generate("Article", src)
     assert src == before
+
+
+# --- review follow-up -----------------------------------------------------------------
+
+
+def _times(body):
+    return facts_from_html(f"<html><body><article><h1>T</h1>{body}</article></body></html>",
+                           "https://a.example/p")
+
+
+def test_one_time_never_fills_both_published_and_modified():
+    f = _times('<p>Posted <time class="updated" datetime="2024-02-01">x</time></p>')
+    assert f["article.dateModified"].value == "2024-02-01"
+    assert "article.datePublished" not in f
+
+
+def test_lone_time_equal_to_meta_modified_is_not_published():
+    html = ('<html><head><meta property="article:modified_time" content="2024-03-01"></head>'
+            '<body><article><h1>T</h1><p>Last edit <time datetime="2024-03-01">x</time></p>'
+            '</article></body></html>')
+    f = facts_from_html(html, "https://a.example/p")
+    assert f["article.dateModified"].value == "2024-03-01"
+    assert "article.datePublished" not in f
+
+
+def test_unrecognised_type_is_not_invalid():
+    report = validate(_wrap({"@type": "Dentist", "name": "Smile"}))
+    assert report.is_valid and report.invalid == []
+    assert [i.code for i in report.unrecognised] == ["type.unrecognised"]
+    assert "bundled subset" in report.unrecognised[0].message
+    assert report.to_dict()["unrecognised"]
+
+
+def test_wrong_case_known_type_is_invalid():
+    report = validate(_wrap({"@type": "organization"}))
+    assert [i.code for i in report.invalid] == ["type.case"]
+
+
+def test_vocab_context_object_is_accepted():
+    doc = {"@context": {"@vocab": "https://schema.org/"}, "@type": "WebPage"}
+    assert validate(doc).invalid == []
+    assert validate({"@context": {"@vocab": "https://x.example/"}, "@type": "WebPage"}).invalid
+
+
+def test_gate_requires_a_known_where_prefix():
+    g, node = Gate(), {}
+    assert not g.emit(node, "A", "name", Fact("x", "somewhere"))
+    assert "source" in g.omitted[0].reason
+    for where in ("html:h1", "config:site.name", "frontmatter:title", "input:page-url",
+                  "derived:x"):
+        assert g.emit({}, "A", "name", Fact("x", where))
+
+
+def test_text_mode_escapes_angle_brackets(tmp_path, capsys):
+    page = tmp_path / "p.html"
+    page.write_text('<html lang="en"><head><title>a</script><b>x</title>'
+                    '<link rel="canonical" href="https://a.example/p"></head>'
+                    "<body><h1>h</h1></body></html>", encoding="utf-8")
+    _, out, _ = _run(["schema", "generate", "WebPage", "--file", str(page)], capsys)
+    assert "</script>" not in out
+    assert "\\u003c" in out
+
+
+def test_fetch_failure_message_only_mentions_redirects_for_redirects(capsys):
+    with respx.mock:
+        respx.get(PAGE).mock(side_effect=httpx.ConnectError("boom"))
+        code, _, err = _run(["schema", "generate", "Article", "--page", PAGE], capsys)
+    assert code == 1 and "redirect" not in err
+    with respx.mock:
+        respx.get(PAGE).mock(return_value=httpx.Response(301, headers={"location": "/x"}))
+        _, _, err = _run(["schema", "generate", "Article", "--page", PAGE], capsys)
+    assert "redirect" in err
+
+
+def test_validate_json_file_with_deep_nesting_is_reported_not_raised(tmp_path, capsys):
+    p = tmp_path / "deep.json"
+    p.write_text("[" * 100000 + "]" * 100000)
+    assert _run(["schema", "validate", str(p)], capsys)[0] == 1
+
+
+def test_person_id_drops_the_author_url_fragment():
+    facts = {"page.url": Fact("https://a.example/p", "input:page-url"),
+             "author.name": Fact("A", "html:x"),
+             "author.url": Fact("https://a.example/a#bio", "html:x")}
+    person = _nodes(generate("Person", facts))["Person"]
+    assert person["@id"] == "https://a.example/a#person"
+
+
+def test_last_breadcrumb_source_names_the_page_url_fallback():
+    f = facts_from_html((FIX / "article.html").read_text(encoding="utf-8"), PAGE)
+    assert "page URL" in f["page.breadcrumbs"].where

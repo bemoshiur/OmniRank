@@ -19,7 +19,7 @@ from .vocab import is_http_url, is_iso_date
 
 Facts = dict[str, Fact]
 _WS = re.compile(r"\s+")
-_MODIFIED_WORDS = re.compile(r"updated|modified|edited|revised", re.IGNORECASE)
+_MODIFIED_WORDS = re.compile(r"updated|modified|edit|revised", re.IGNORECASE)
 
 
 def _clean(text: str | None) -> str:
@@ -212,6 +212,7 @@ def _breadcrumbs(soup: BeautifulSoup, base: str | None, page_url: str | None):
         return None
     items = nav.find_all("li") or nav.find_all("a")
     crumbs = []
+    fell_back = False
     for pos, li in enumerate(items):
         name = _clean(li.get_text(" "))
         link = li if li.name == "a" else li.find("a")
@@ -220,10 +221,14 @@ def _breadcrumbs(soup: BeautifulSoup, base: str | None, page_url: str | None):
             continue
         if url is None and pos == len(items) - 1 and page_url:
             url = page_url
+            fell_back = url is not None
         crumbs.append({"name": name, "url": url})
     if not crumbs or any(c["url"] is None for c in crumbs):
         return None
-    return Fact(crumbs, "html:breadcrumb nav")
+    where = "html:breadcrumb nav"
+    if fell_back:
+        where += " (last item has no link; its URL is the page URL)"
+    return Fact(crumbs, where)
 
 
 def _dates(soup: BeautifulSoup) -> Facts:
@@ -249,8 +254,17 @@ def _dates(soup: BeautifulSoup) -> Facts:
         put(key, _meta(soup, "property", prop), f"html:meta[{prop}]")
     if "article.datePublished" not in facts:
         scope = soup.find("article") or soup
+        found = facts.get("article.dateModified")
+
+        def unclassified(t) -> bool:
+            classes = " ".join(t.get("class") or []).lower()
+            marked = any(w in classes for w in ("published", "entry-date", "updated",
+                                                "modified"))
+            return (_visible(t) and not t.get("itemprop") and not marked
+                    and not (found and t["datetime"].strip() == found.value))
+
         times = [t for t in scope.find_all("time", attrs={"datetime": True})
-                 if _visible(t) and not t.get("itemprop")]
+                 if unclassified(t)]
         if len(times) == 1:
             t = times[0]
             context = _clean(t.parent.get_text(" ")) if t.parent else ""
