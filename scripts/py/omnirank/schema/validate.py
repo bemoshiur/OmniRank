@@ -48,7 +48,119 @@ ELIGIBILITY: dict[str, dict] = {
         "recommended": ["dateCreated", "dateModified"],
     },
 }
+
+_SD = "https://developers.google.com/search/docs/appearance/structured-data/"
+# Catalog types, transcribed from the same pages on the same date (see ELIGIBILITY_SOURCES).
+# Book (partner-only, Work/Edition split) and Quiz/Service/Podcast/media types without a
+# Google page are deliberately NOT tabulated.
+ELIGIBILITY.update({
+    "Product": {  # .../structured-data/product-snippet
+        "required": ["name", "review|aggregateRating|offers"],
+        "recommended": ["aggregateRating", "offers", "review"],
+    },
+    "SoftwareApplication": {  # .../structured-data/software-app
+        "required": ["name", "offers.price", "aggregateRating|review"],
+        "recommended": ["applicationCategory", "operatingSystem"],
+    },
+    "LocalBusiness": {  # .../structured-data/local-business
+        "required": ["name", "address"],
+        "recommended": ["geo", "geo.latitude", "geo.longitude", "openingHoursSpecification",
+                        "openingHoursSpecification.dayOfWeek",
+                        "openingHoursSpecification.opens", "openingHoursSpecification.closes",
+                        "priceRange", "telephone", "url"],
+    },
+    "Event": {  # .../structured-data/event
+        "required": ["name", "startDate", "location", "location.address|location.name"],
+        "recommended": ["description", "endDate", "eventStatus", "image", "offers",
+                        "offers.availability", "offers.price", "offers.priceCurrency",
+                        "offers.url", "organizer", "organizer.name", "performer",
+                        "performer.name", "previousStartDate"],
+    },
+    "VideoObject": {  # .../structured-data/video
+        "required": ["name", "thumbnailUrl", "uploadDate"],
+        "recommended": ["contentUrl|embedUrl", "description", "duration",
+                        "creator|author", "expires"],
+    },
+    "JobPosting": {  # .../structured-data/job-posting
+        "required": ["datePosted", "description", "hiringOrganization", "jobLocation",
+                     "title"],
+        "recommended": ["baseSalary", "employmentType", "identifier", "jobLocationType",
+                        "validThrough"],
+    },
+    "Recipe": {  # .../structured-data/recipe
+        "required": ["image", "name"],
+        "recommended": ["aggregateRating", "author", "cookTime", "datePublished",
+                        "description", "keywords", "nutrition.calories", "prepTime",
+                        "recipeCategory", "recipeCuisine", "recipeIngredient",
+                        "recipeInstructions", "recipeYield", "totalTime", "video"],
+    },
+    "Course": {  # .../structured-data/course-info
+        "required": ["name", "description"],
+        "recommended": ["provider"],
+    },
+    "Movie": {  # .../structured-data/movie (carousel)
+        "required": ["image", "name"],
+        "recommended": ["aggregateRating", "dateCreated", "director", "review"],
+    },
+    "Dataset": {  # .../structured-data/dataset
+        "required": ["description", "name"],
+        "recommended": ["alternateName", "citation", "creator", "funder",
+                        "hasPart|isPartOf", "identifier", "isAccessibleForFree", "keywords",
+                        "license", "measurementTechnique", "sameAs", "spatialCoverage",
+                        "temporalCoverage", "variableMeasured", "version", "url",
+                        "includedInDataCatalog", "distribution", "distribution.contentUrl",
+                        "distribution.encodingFormat"],
+    },
+    "QAPage": {  # .../structured-data/qapage
+        "required": ["mainEntity", "mainEntity.name", "mainEntity.answerCount",
+                     "mainEntity.acceptedAnswer|mainEntity.suggestedAnswer",
+                     "mainEntity.acceptedAnswer.text|mainEntity.suggestedAnswer.text"],
+        "recommended": ["mainEntity.author", "mainEntity.datePublished",
+                        "mainEntity.text", "mainEntity.upvoteCount"],
+    },
+    "DiscussionForumPosting": {  # .../structured-data/discussion-forum
+        "required": ["author", "author.name", "datePublished", "text|image|video"],
+        "recommended": ["author.url", "comment", "commentCount", "creativeWorkStatus",
+                        "dateModified", "headline", "image", "interactionStatistic",
+                        "isPartOf", "sharedContent", "url", "video"],
+    },
+    "Review": {  # .../structured-data/review-snippet (a standalone Review)
+        "required": ["author", "itemReviewed", "itemReviewed.name", "reviewRating",
+                     "reviewRating.ratingValue"],
+        "recommended": ["datePublished", "reviewRating.bestRating",
+                        "reviewRating.worstRating"],
+    },
+})
+# Nodes checked where they are nested (Product > Offer ...). Keyed by the nested type; the
+# optional "parents" limits which parent types the rule applies to.
+ELIGIBILITY_NESTED: dict[str, dict] = {
+    "Offer": {  # .../structured-data/product-snippet (Offer)
+        "parents": ("Product",),
+        "required": ["price|priceSpecification.price"],
+        "recommended": ["availability", "priceCurrency|priceSpecification.priceCurrency",
+                        "priceValidUntil"],
+    },
+    "AggregateRating": {  # .../structured-data/review-snippet
+        "required": ["ratingValue", "ratingCount|reviewCount"],
+        "recommended": ["bestRating", "worstRating"],
+    },
+    "Review": {  # .../structured-data/review-snippet (nested: itemReviewed is the parent)
+        "required": ["author", "reviewRating", "reviewRating.ratingValue"],
+        "recommended": ["datePublished", "reviewRating.bestRating",
+                        "reviewRating.worstRating"],
+    },
+}
+RICH_RESULTS_ENDED = (
+    "FAQPage and HowTo: Google ended FAQ rich results on 7 May 2026 and HowTo rich results "
+    "are gone. This markup describes content structure only and is no rich-result promise.")
 ELIGIBILITY_SOURCES = {
+    "Product": _SD + "product-snippet", "SoftwareApplication": _SD + "software-app",
+    "LocalBusiness": _SD + "local-business", "Event": _SD + "event",
+    "VideoObject": _SD + "video", "JobPosting": _SD + "job-posting",
+    "Recipe": _SD + "recipe", "Course": _SD + "course-info", "Movie": _SD + "movie",
+    "Dataset": _SD + "dataset", "QAPage": _SD + "qapage",
+    "DiscussionForumPosting": _SD + "discussion-forum", "Review": _SD + "review-snippet",
+    "FAQPage": _SD + "faqpage (feature removed)",
     "Article": "https://developers.google.com/search/docs/appearance/structured-data/article",
     "Organization": "https://developers.google.com/search/docs/appearance/structured-data/organization",
     "WebSite": "https://developers.google.com/search/docs/appearance/site-names",
@@ -259,6 +371,9 @@ def _eligibility(checker: _Checker, nodes: list[tuple[dict, str]], by_id: dict):
         for t in _types(node):
             chain = ancestors(t)
             key = next((c for c in chain if c in ELIGIBILITY or c == "BreadcrumbList"), None)
+            if t in ("FAQPage", "HowTo") and RICH_RESULTS_ENDED not in report.notes:
+                report.notes.append(RICH_RESULTS_ENDED)
+            _nested(report, node, path, t, by_id)
             if key is None:
                 if t in PARENTS or t in KNOWN_TYPES:
                     note = (f"no Google rich-result requirements are embedded for {t}; "
@@ -276,6 +391,33 @@ def _eligibility(checker: _Checker, nodes: list[tuple[dict, str]], by_id: dict):
                             "eligibility.missing", path,
                             f"{t} is missing {entry!r} ({level} by Google's {key} "
                             f"documentation)", entry, level))
+
+
+def _nested(report, node, path, parent_type, by_id, depth=0):
+    """Check Offer/AggregateRating/Review nodes where they sit inside another node."""
+    if depth > 10:
+        return
+    for prop, value in node.items():
+        if prop.startswith("@"):
+            continue
+        for k, item in enumerate(value if isinstance(value, list) else [value]):
+            if not isinstance(item, dict) or set(item) == {"@id"}:
+                continue
+            here = f"{path}.{prop}[{k}]" if isinstance(value, list) else f"{path}.{prop}"
+            for t in _types(item):
+                rule = ELIGIBILITY_NESTED.get(t)
+                if rule and (not rule.get("parents")
+                             or any(p in ancestors(parent_type) for p in rule["parents"])):
+                    for level in ("required", "recommended"):
+                        for entry in rule[level]:
+                            if not any(_lookup(item, alt, by_id) for alt in entry.split("|")):
+                                report.not_eligible.append(Issue(
+                                    "eligibility.missing", here,
+                                    f"{t} is missing {entry!r} ({level} by Google's "
+                                    f"documentation for {t} inside {parent_type})",
+                                    entry, level))
+            nested_type = next(iter(_types(item)), parent_type)
+            _nested(report, item, here, nested_type, by_id, depth + 1)
 
 
 def _breadcrumb(report, node, path, by_id):

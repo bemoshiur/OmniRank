@@ -11,7 +11,13 @@ from pathlib import Path
 
 from ..config import ConfigError, load_config
 from ..fetch import fetch, make_client
-from .core import TYPES, dump_jsonld, generate
+from .catalog import (
+    CATALOG_TYPES,
+    all_types,
+    generate_from_sources,
+    listing,
+)
+from .core import dump_jsonld, generate
 from .extract import facts_from_config, facts_from_frontmatter, facts_from_html, merge_facts
 from .validate import ELIGIBILITY_CHECKED_ON, extract_jsonld, validate
 
@@ -37,9 +43,22 @@ def _fetch_failure(url: str, got) -> str:
 
 def run_generate(args) -> int:
     type_ = args.type
-    if type_ not in TYPES:
-        _err(f"unknown schema type {type_!r}. Supported: {', '.join(sorted(TYPES))}")
+    if type_ not in all_types():
+        _err(f"unknown schema type {type_!r}. Supported: {', '.join(sorted(all_types()))}")
         return 2
+    data = None
+    if getattr(args, "data", None):
+        try:
+            data = json.loads(Path(args.data).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+            _err(f"cannot read --data {args.data}: {exc}")
+            return 2
+        if not isinstance(data, dict):
+            _err("--data must be a JSON object")
+            return 2
+        if type_ not in CATALOG_TYPES:
+            _err(f"--data is only used by catalog types, not {type_}")
+            return 2
 
     layers = []
     try:
@@ -50,6 +69,7 @@ def run_generate(args) -> int:
         return 2
 
     page_layers = []
+    html_text = md_text = None
     if args.file:
         path = Path(args.file)
         if not path.is_file():
@@ -62,8 +82,10 @@ def run_generate(args) -> int:
             return 2
         if path.suffix.lower() in MARKDOWN_SUFFIXES:
             page_layers.append(facts_from_frontmatter(text))
+            md_text = text
         else:
             page_layers.append(facts_from_html(text, None))
+            html_text = text
     elif args.page:
         if not _is_url(args.page):
             _err(f"--page needs an absolute http(s) URL, got {args.page!r}")
@@ -74,15 +96,27 @@ def run_generate(args) -> int:
             _err(_fetch_failure(args.page, got))
             return 1
         page_layers.append(facts_from_html(got.text, args.page))
+        html_text = got.text
 
     # Frontmatter and page data describe the page; config describes the site. The first
     # layer wins, so page facts beat config where the two overlap.
-    result = generate(type_, merge_facts(*page_layers, *layers))
+    facts = merge_facts(*page_layers, *layers)
+    if type_ in CATALOG_TYPES:
+        result = generate_from_sources(
+            type_, html=html_text, frontmatter=md_text, data=data,
+            page_url=args.page if args.page else None,
+            config_facts=merge_facts(*layers))
+    else:
+        result = generate(type_, facts)
     if args.json:
         print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
     else:
         print(dump_jsonld(result.jsonld))
         print()
+        for note in result.notes:
+            print(f"Note: {note}")
+        if result.notes:
+            print()
         required = result.required_gaps
         if not result.omitted:
             print("Gaps: none")
@@ -93,6 +127,20 @@ def run_generate(args) -> int:
                 tag = "required" if gap.required else "optional"
                 print(f"  [{tag}] {gap.property}: {gap.reason}")
     return 1 if result.required_gaps else 0
+
+
+def run_list(args) -> int:
+    rows = listing()
+    if args.json:
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        return 0
+    width = max(len(r["type"]) for r in rows)
+    print(f"{len(rows)} schema.org types (evidence tag: validity of the vocabulary; "
+          "eligibility follows Google's docs and can go stale)")
+    for r in rows:
+        print(f"  {r['type']:<{width}}  {r['evidence']:<14} eligibility: {r['eligibility']}"
+              + (f"  [{r['via']}]" if r["via"] != "core" and r["via"] != "catalog" else ""))
+    return 0
 
 
 def _report_text(target: str, blocks: int, errors: list[str], reports: list) -> str:

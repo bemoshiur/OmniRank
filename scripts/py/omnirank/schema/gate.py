@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .vocab import is_http_url, is_iso_date
+from .vocab import is_duration, is_http_url, is_iso_date, is_number, is_time
 
 SOURCE_PREFIXES = ("html:", "config:", "frontmatter:", "input:", "derived:")
 NO_VALUE = "no value found on the page, in the config or in frontmatter"
@@ -49,6 +49,9 @@ def _blank(value: Any) -> bool:
 class Gate:
     omitted: list[Gap] = field(default_factory=list)
     sources: dict[str, str] = field(default_factory=dict)
+    # When set, one page element (an ``html:`` source) may fill only one property.
+    exclusive_html: bool = False
+    _claims: dict[str, str] = field(default_factory=dict)
 
     def gap(self, label: str, reason: str, required: bool = False) -> None:
         self.omitted.append(Gap(label, reason, required))
@@ -67,8 +70,20 @@ class Gate:
         if _blank(fact.value):
             self.gap(label, f"value from {fact.where} is empty", required)
             return False
+        if self.exclusive_html and fact.where.startswith("html:"):
+            owner = self._claims.setdefault(fact.where, label)
+            if owner != label:
+                self.gap(label, f"{fact.where} already supplies {owner}; one page element "
+                                "never fills two properties", required)
+                return False
         value = fact.value
-        if kind == "urls":
+        if kind == "texts":
+            items = value if isinstance(value, list) else [value]
+            if not items or not all(isinstance(v, str) and v.strip() for v in items):
+                self.gap(label, f"value from {fact.where} is not a list of non-empty text", required)
+                return False
+            value = items
+        elif kind == "urls":
             items = value if isinstance(value, list) else [value]
             good = [v for v in items if is_http_url(v)]
             if len(good) != len(items):
@@ -80,7 +95,8 @@ class Gate:
         else:
             check = {"text": lambda v: isinstance(v, str) and bool(v.strip()),
                      "url": is_http_url, "date": is_iso_date,
-                     "int": lambda v: isinstance(v, int) and not isinstance(v, bool)}[kind]
+                     "int": lambda v: isinstance(v, int) and not isinstance(v, bool),
+                     "number": is_number, "duration": is_duration, "time": is_time}[kind]
             if not check(value):
                 self.gap(label, f"value from {fact.where} is not a valid {kind}: {value!r}",
                          required)

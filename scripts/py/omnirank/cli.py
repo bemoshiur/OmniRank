@@ -319,16 +319,22 @@ def _build_parser() -> argparse.ArgumentParser:
     schema_sub = schema.add_subparsers(dest="schema_command", required=True)
     gen = schema_sub.add_parser(
         "generate", help="Build JSON-LD for a page from real sources; gaps are listed, never filled")
-    gen.add_argument("type", help="Organization, Corporation, NGO, WebSite, WebPage, AboutPage, "
-                                  "ContactPage, CollectionPage, ProfilePage, Article, "
-                                  "BlogPosting, NewsArticle, Person or BreadcrumbList")
+    gen.add_argument("type", help='A type from "omnirank schema list", for example Article, '
+                                  "Product, LocalBusiness, Event, FAQPage or Recipe")
     src = gen.add_mutually_exclusive_group()
     src.add_argument("--page", metavar="URL", help="Fetch this page and read its HTML")
     src.add_argument("--file", metavar="PATH",
                      help="Read a local HTML file, or a markdown file's frontmatter")
     gen.add_argument("--config", help="Path to omnirank.config.json (site facts)")
+    gen.add_argument("--data", metavar="PATH",
+                     help="JSON file with real records for catalog types (prices, events, "
+                          "jobs, reviews); every value is still gated")
     gen.add_argument("--json", action="store_true",
                      help="Emit {jsonld, omitted, sources, script} as JSON")
+    lst = schema_sub.add_parser(
+        "list", help="List every type the generator supports, with evidence tag and "
+                     "eligibility status")
+    lst.add_argument("--json", action="store_true", help="Emit the catalog as JSON")
     val = schema_sub.add_parser(
         "validate", help="Check JSON-LD in a file (.json/.html) or URL")
     val.add_argument("target", metavar="PATH|URL")
@@ -348,9 +354,10 @@ def main(argv: list[str] | None = None) -> int:
         args.command = new
 
     if args.command == "schema":
-        from .schema.runner import run_generate, run_validate
+        from .schema.runner import run_generate, run_list, run_validate
 
-        return (run_generate if args.schema_command == "generate" else run_validate)(args)
+        return {"generate": run_generate, "validate": run_validate,
+                "list": run_list}[args.schema_command](args)
 
     if args.command not in {"sweep", "geo", "prescribe"}:
         return 2

@@ -9,8 +9,10 @@ stdout, and you decide where it lives.
 - Valid JSON-LD against the schema.org vocabulary is `[standard]`.
 - Eligibility for a Google rich result is `[guideline]`: it follows Google's documentation,
   which changes. FAQ rich results ended on 7 May 2026 and HowTo rich results are gone, so
-  FAQPage and HowTo are not generated here; when they arrive they will be offered as content
-  structure only.
+  FAQPage and HowTo are offered as content structure only, and every FAQPage/HowTo result
+  carries a fixed note saying so.
+- Speakable is `[experimental]`: Google documents it as a beta limited to English content on
+  Google Home devices for U.S. users.
 - Structured data correlates with AI citation in observational studies `[correlational]`.
   OmniRank does not say schema increases AI citations, and it promises no ranking, rich
   result or citation. The goal is accurate machine-readable facts, nothing more.
@@ -23,7 +25,8 @@ Every property goes through one gate. A value is emitted only if it has a record
 |---|---|
 | `html:...` | the page's visible text, `<title>`, meta tags, `<time datetime>`, `rel=author`, breadcrumb nav, images, a visible search form |
 | `config:...` | `omnirank.config.json`: `site`, `nap`, `sameAs` |
-| `frontmatter:...` | a markdown file's frontmatter (`title`, `description`, `date`, `updated`, `author`, `image`, `canonical`, `lang`) |
+| `frontmatter:...` | a markdown file's frontmatter (`title`, `description`, `date`, `updated`, `author`, `image`, `canonical`, `lang`, and keys named like a type's properties) |
+| `input:data:...` | a JSON file you pass with `--data`: real records such as events, jobs, prices or reviews |
 | `derived:...` | structure computed from sourced facts: `@id` links, breadcrumb order, the SearchAction shape |
 
 If a value is missing, malformed (a date that is not ISO 8601, a URL that is not absolute
@@ -39,12 +42,15 @@ no date gets no `datePublished`.
 ## `omnirank schema generate`
 
 ```bash
-omnirank schema generate <type> [--page URL | --file PATH] [--config PATH] [--json]
+omnirank schema generate <type> [--page URL | --file PATH] [--config PATH] [--data PATH] [--json]
+omnirank schema list [--json]
 ```
 
-Types: `Organization`, `Corporation`, `NGO`, `WebSite`, `WebPage`, `AboutPage`,
+Core types: `Organization`, `Corporation`, `NGO`, `WebSite`, `WebPage`, `AboutPage`,
 `ContactPage`, `CollectionPage`, `ProfilePage`, `Article`, `BlogPosting`, `NewsArticle`,
-`Person`, `BreadcrumbList`.
+`Person`, `BreadcrumbList`. The catalog types are listed under
+[The catalog](#the-catalog). `omnirank schema list` prints every type with its evidence tag
+and eligibility status; an unknown type exits 2.
 
 - `--page URL` fetches the page (redirects are not followed); `--file PATH` reads a local
   HTML file, or the frontmatter of a `.md`/`.markdown`/`.mdx` file. They are mutually
@@ -64,7 +70,99 @@ Types: `Organization`, `Corporation`, `NGO`, `WebSite`, `WebPage`, `AboutPage`,
   came from and `script` is a ready `<script type="application/ld+json">` block (`<` is
   written as the JSON escape `\u003c`, so no value can close the tag; text mode applies the same escape).
 - Exit codes: `0` done, `1` required gaps remain (or the page could not be fetched), `2`
-  usage error (unknown type, missing file or config, conflicting flags).
+  usage error (unknown type, missing file, config or data file, conflicting flags, `--data`
+  with a core type).
+
+## The catalog
+
+Catalog types share the gate and the validator with the core types. Each one reads its
+facts, in this order, from `--data`, frontmatter keys named like the properties, schema.org
+microdata (`itemscope`/`itemprop`) on visible elements, a few visible patterns, and finally
+page or config facts (title, meta description, `og:image`, dates, the business address in
+`nap`). A page fact fills only the one property it is mapped to, and one page element never
+fills two properties.
+
+| Type | Source of truth | Notes |
+|---|---|---|
+| Product, with Offer, AggregateRating, Review | microdata or `--data` | ratings and reviews only when the source has them; a price must be visible on the page when a page is given |
+| SoftwareApplication, WebApplication, MobileApplication, SoftwareSourceCode | microdata, `--data` | repository and language only from data |
+| LocalBusiness and subtypes (Restaurant, Store, Hotel, Dentist, LegalService, RealEstateAgent, AutoRepair, HealthClub, BeautySalon, Physician), OpeningHoursSpecification, GeoCoordinates | microdata, `--data`, config `nap` | the address comes from `omnirank.config.json` |
+| Service, ProfessionalService | `--data`, page title and description | ProfessionalService is a LocalBusiness subtype |
+| Event | `--data` or microdata | `startDate` and `endDate` are never defaulted, inferred or repaired |
+| VideoObject, AudioObject, ImageObject | `<video>`, `<audio>`, `<figure>`, `--data` | upload dates come only from data |
+| PodcastSeries, PodcastEpisode | `--data`, page | |
+| Course, EducationalOrganization (CollegeOrUniversity, School), Quiz | `--data`, config | Quiz is refused without a rendered page |
+| JobPosting | `--data` | title and description must be visible on the page when one is given |
+| Recipe, Book, Movie, Dataset | microdata, `--data` | |
+| FAQPage, HowTo, QAPage, DiscussionForumPosting | visible `<details>`/`<dl>`, an ordered step list, `--data` | refused without a rendered page; text must appear in the visible text |
+| Review | microdata, `--data` | |
+| TechArticle, APIReference, WebAPI | page, frontmatter, `--data` | |
+| Speakable `[experimental]` | CSS selectors in `--data` | selectors must match visible content; it emits a WebPage with a SpeakableSpecification |
+
+How the contract applies:
+
+- **Gaps.** A missing value is omitted and listed. A node that cannot stand without a value
+  (an Offer without a price, a Review without a rating or author, a Question without an
+  answer) is left out whole, with a gap that says why. Required gaps exit 1.
+- **Visibility.** `--data` is never trusted over the page. Properties flagged as content
+  (FAQ and QA text, HowTo steps, review text, ratings, prices, job title and description) must
+  appear in the page's visible text, compared after whitespace and case normalisation. Content
+  inside `hidden`, `aria-hidden` or `display:none` is not visible. The types that describe
+  page content (FAQPage, HowTo, QAPage, DiscussionForumPosting, Quiz, Speakable) are not
+  produced from `--data` or frontmatter alone; pass `--page` or `--file <html>`.
+- **Enums.** `availability`, `eventStatus` and similar values must be a real schema.org
+  value (a bare name or a `schema.org` URL); anything else is refused.
+- **Unknown data.** A `--data` key the generator does not read is ignored and listed as a gap.
+- **Microdata on `<meta>`/`<link>`.** Only for enumerations, durations and `priceCurrency`;
+  other properties are read from visible elements.
+- **One graph.** A catalog result is the entity (with its nested nodes) with an `@id` of
+  `<page URL>#<type>`. It is not wrapped in Organization/WebSite nodes; generate those with
+  the core types.
+- **Limits.** Boolean properties (for example JobPosting `directApply`) are not generated.
+  Book is generated as a single Work; Google's Work/Edition split for books is not.
+  JobPosting `identifier`, `applicantLocationRequirements` and similar are not generated.
+
+### FAQPage and HowTo
+
+Every FAQPage and HowTo result carries this note: Google ended FAQ rich results on
+7 May 2026 and HowTo rich results are gone, so the markup describes content structure only
+and makes no promise of a rich result, ranking or AI citation. `omnirank schema validate`
+adds the same note when it meets either type.
+
+### JobPosting and the Indexing API
+
+Google's JobPosting page recommends the Indexing API for job posting URLs. The API is meant
+for JobPosting (and livestream) pages only; OmniRank does not call it, and later connect
+work must refuse it for other page types. This is a docs note: nothing in `schema generate`
+touches the API.
+
+### Eligibility tables
+
+`omnirank schema validate` embeds required/recommended properties for the types Google
+documents, transcribed by hand from the Search Central pages on `checked_on` 2026-11-29. They
+are not re-verified at runtime and Google changes them. Sources:
+
+| Type | Google page |
+|---|---|
+| Product (Offer, AggregateRating, Review nested) | https://developers.google.com/search/docs/appearance/structured-data/product-snippet |
+| Review, AggregateRating | https://developers.google.com/search/docs/appearance/structured-data/review-snippet |
+| SoftwareApplication (and subtypes) | https://developers.google.com/search/docs/appearance/structured-data/software-app |
+| LocalBusiness (and subtypes) | https://developers.google.com/search/docs/appearance/structured-data/local-business |
+| Event | https://developers.google.com/search/docs/appearance/structured-data/event |
+| VideoObject | https://developers.google.com/search/docs/appearance/structured-data/video |
+| JobPosting | https://developers.google.com/search/docs/appearance/structured-data/job-posting |
+| Recipe | https://developers.google.com/search/docs/appearance/structured-data/recipe |
+| Course | https://developers.google.com/search/docs/appearance/structured-data/course-info |
+| Movie (carousel) | https://developers.google.com/search/docs/appearance/structured-data/movie |
+| Dataset | https://developers.google.com/search/docs/appearance/structured-data/dataset |
+| QAPage | https://developers.google.com/search/docs/appearance/structured-data/qapage |
+| DiscussionForumPosting | https://developers.google.com/search/docs/appearance/structured-data/discussion-forum |
+
+`eligibility: not tabulated` means no table is embedded, so nothing is checked: Book (Google
+limits it to onboarded partners and splits Work and Edition), Quiz, Service, WebAPI,
+ProfessionalService beyond LocalBusiness, the media types without a Google page, PodcastSeries,
+PodcastEpisode, SoftwareSourceCode, EducationalOrganization beyond Organization, Speakable
+(beta) and FAQPage/HowTo (rich results ended).
 
 ## `omnirank schema validate`
 
@@ -82,12 +180,13 @@ Two separate lists are reported:
   malformed date or URL, a duplicate `@id`, an empty `@graph`, or a property written in the
   wrong case.
 - **Not eligible**: the markup is valid but lacks properties Google's documentation requires
-  or recommends for that type (Article, Organization, WebSite, ProfilePage, BreadcrumbList).
+  or recommends for that type (Article, Organization, WebSite, ProfilePage, BreadcrumbList and
+  the catalog types listed under [Eligibility tables](#eligibility-tables)).
 
 Limits to know about:
 
 - The vocabulary is a bundled subset of schema.org. A type outside the subset (for example
-  `Dentist`) is listed separately as **unrecognised**: it is not invalid and does not change the
+  `Volcano`) is listed separately as **unrecognised**: it is not invalid and does not change the
   exit code. `"@context": {"@vocab": "https://schema.org/"}` is accepted. Properties outside it are listed as unchecked rather than
   rejected.
 - The eligibility tables are embedded data (`ELIGIBILITY` in `omnirank/schema/validate.py`),
@@ -96,5 +195,6 @@ Limits to know about:
 
 ## Not built yet
 
-Product, SoftwareApplication, LocalBusiness, Service, Event, media, Course, JobPosting and
-the other catalogue types; FAQPage/HowTo as content structure; writing markup into a site.
+Writing markup into a site (framework injection, a typed `schema.ts` helper); boolean
+properties; Book Work/Edition; multiple authors. Everything in the plan's catalog table has a
+generator.

@@ -317,11 +317,13 @@ only `.agents/skills/`.
 
 ```bash
 omnirank schema generate Article --file post.html --config omnirank.config.json
+omnirank schema generate Event --file event.html --data event.json
+omnirank schema list
 omnirank schema validate https://example.com/blog/post
 ```
 
 `generate` builds one linked `@graph` and emits a property only when its value is on the
-page, in the config or in markdown frontmatter. Everything it could not source is listed
+page, in the config, in markdown frontmatter or in a `--data` JSON file you supply. Everything it could not source is listed
 as a gap, never invented. `validate` reports invalid markup separately from valid markup
 that lacks properties Google documents for rich results. Neither command writes files, and
 schema markup is not claimed to increase AI citations. See

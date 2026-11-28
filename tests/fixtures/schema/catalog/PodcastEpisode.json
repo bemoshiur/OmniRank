@@ -1,0 +1,12 @@
+{
+  "datePublished": "2026-05-20",
+  "duration": "PT32M",
+  "episodeNumber": 12,
+  "partOfSeries": {
+    "name": "The Houseplant Hour",
+    "url": "https://acme.example/podcast"
+  },
+  "audio": {
+    "contentUrl": "https://acme.example/podcast/ep-12.mp3"
+  }
+}
