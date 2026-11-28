@@ -9,11 +9,11 @@ the unified diff it would apply.
 `omnirank prescribe` writes nothing. There is no `--write` flag, and passing one exits 2
 with an explanation rather than silently doing nothing.
 
-Writing is gated on the locator being proven against real repositories and on the
-write guarantees in `docs/research/2026-08-04-automation-architecture.md` §2.5
-being implemented and tested — not on a release number. This release deliberately
-spends its budget on audit coverage instead: auditing better is zero-risk, and a
-richer audit is what earns the right to edit files later.
+To write these fixes, use [`omnirank apply`](apply.md): it runs the same fix plan, is a
+dry run by default, and writes only behind `--write`, with the write guarantees from
+`docs/research/2026-08-04-automation-architecture.md` §2.5 (hash-checked patches, atomic
+all-or-nothing writes, a journal and `omnirank undo`). `apply` is unreleased (newer than
+0.4.0). `prescribe` stays preview-only; `omnirank fix` remains its deprecated alias.
 
 ```bash
 omnirank prescribe https://example.com --root .

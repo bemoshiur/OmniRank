@@ -148,7 +148,8 @@ with its own gate count instead of a flat constant — **scores from 0.3.0 and 0
 not comparable.** `omnirank prescribe` still writes nothing to your project; file
 modification ships once the locator is proven against real repositories and the write
 guarantees in `docs/research/2026-08-04-automation-architecture.md` §2.5 are
-implemented and tested. Everything under Roadmap below is not present in v0.4.0.
+implemented and tested. Everything under Roadmap below is not present in v0.4.0. Unreleased: `omnirank apply --write` now
+writes them, behind those guarantees — see [Apply fixes, and undo them](#apply-fixes-and-undo-them).
 
 ## Roadmap
 
@@ -328,6 +329,22 @@ as a gap, never invented. `validate` reports invalid markup separately from vali
 that lacks properties Google documents for rich results. Neither command writes files, and
 schema markup is not claimed to increase AI citations. See
 [docs/schema-generator.md](docs/schema-generator.md).
+
+## Apply fixes, and undo them
+
+```bash
+omnirank apply https://example.com --root .            # dry run: prints the diff, writes nothing
+omnirank apply https://example.com --root . --write    # writes, journaled
+omnirank undo --last --root .                          # restores the files
+```
+
+Unreleased (newer than v0.4.0). `apply` runs the same plan as `prescribe` and writes only
+the `mechanical` fixes located with `exact` confidence (`inferred` with
+`--allow-inferred`), into `.html`/`.htm` files. It refuses paths outside `--root` or
+through symlinks, `.env` files, keys, lockfiles and files with uncommitted changes
+(`--force` overrides the last). Writes are hash-checked, atomic, all-or-nothing and
+journaled in `.omnirank/journal/`; a second run writes nothing. `prescribe --write` still
+exits 2. See [docs/apply.md](docs/apply.md).
 
 ## Use OmniRank as a CI gate
 
