@@ -76,7 +76,16 @@ def _retry_after(value: str | None, now: float) -> float | None:
     return max(0.0, when.timestamp() - now)
 
 
+_CTL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
 def _error_detail(resp: _Resp) -> str:
+    """Server-provided error text with control characters (ESC and other C0/C1) replaced,
+    so a hostile server cannot drive the terminal or forge log lines through it."""
+    return _CTL.sub("?", _error_text(resp))
+
+
+def _error_text(resp: _Resp) -> str:
     ctype = resp.headers.get("Content-Type", "unknown").split(";")[0].strip()[:60]
     if "json" in ctype:
         try:

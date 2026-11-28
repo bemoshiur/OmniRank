@@ -332,8 +332,7 @@ def test_autodetect_ignores_symlinked_candidates(tmp_path):
 def test_parser_options_alone_refuse_entities_and_network(tmp_path, monkeypatch):
     """Defence in depth: even if the DOCTYPE pre-check were bypassed, the XML parser must
     not expand entities or read files."""
-    import re
-    monkeypatch.setattr(naver, "_DOCTYPE", re.compile(rb"(?!x)x"))
+    monkeypatch.setattr(naver.xmlsafe, "check_untrusted", lambda data: (None, ""))
     secret = write(tmp_path / "secret.txt", "TOP-SECRET-VALUE")
     xml = (f'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e SYSTEM "file://{secret}">]>'
            f'<urlset xmlns="{SM_NS}"><url><loc>&e;</loc></url></urlset>')

@@ -40,9 +40,10 @@ def _y_user(args, root: Path) -> int:
 
 def _y_hosts(args, root: Path) -> int:
     client = _yandex_client()
-    hosts = client.hosts(_uid(args, client))
+    report = client.hosts_report(_uid(args, client))
+    hosts, dropped = report["hosts"], report["dropped"]
     if args.json:
-        _emit({"hosts": hosts})
+        _emit({"hosts": hosts, "dropped": dropped})
         return 0
     if not hosts:
         print("No sites in this Yandex Webmaster account.")
@@ -50,6 +51,10 @@ def _y_hosts(args, root: Path) -> int:
         mirror = f"  main mirror {h['main_mirror']}" if h["main_mirror"] else ""
         _line(f"  {h['host_id']}  {h['url'] or ''}  verified (as listed by Yandex): "
               f"{h['verified']}{mirror}")
+    if dropped:
+        print(f"  NOTE: {dropped} entr{'y' if dropped == 1 else 'ies'} in Yandex's answer "
+              "were skipped (no valid host id, a non-boolean 'verified' or an unexpected "
+              "shape), so this list may be incomplete.")
     return 0
 
 
@@ -158,7 +163,8 @@ def _n_checklist(args, root: Path) -> int:
 
 
 def _n_check(args, root: Path) -> int:
-    res = naver.readiness(root, sitemap=args.sitemap, robots=args.robots, files=args.file)
+    res = naver.readiness(root, sitemap=args.sitemap, robots=args.robots, files=args.file,
+                          confine=args.confine)
     problems = [f for f in res["findings"] if f["severity"] in ("error", "warning")]
     if args.json:
         _emit(res)
@@ -169,10 +175,11 @@ def _n_check(args, root: Path) -> int:
         if sm:
             print(f"  sitemap {sm['path']}: {sm['kind']}, {sm['urls']} entr(y/ies)")
         for t in (rb or {}).get("tokens", []):
-            print(f"  robots.txt for {t['token']}: "
+            print(f"  robots.txt for {t['token']} {t['evidence']}: "
                   f"{'allows' if t['allowed'] else 'blocks'} '/' (via {t['rule']} rule)")
         print(f"  html files read: {html['files_scanned']}; "
-              f"lang ko: {html['lang_ko']}; hreflang ko: {html['hreflang_ko']}; "
+              f"lang ko: {html['lang_ko']}; hreflang ko (pages or sitemap): "
+              f"{res['facts']['hreflang_ko']}; "
               f"feed links: {len(html['feeds'])}")
         for f in res["findings"]:
             _line(f"  {f['severity'].upper():7} {f['id']} {f['evidence']}  {f['path'] or ''}")
@@ -246,4 +253,7 @@ def add_parsers(csub) -> None:
     k.add_argument("--robots", metavar="PATH")
     k.add_argument("--file", action="append", metavar="PATH",
                    help="HTML file to read (repeatable; default: every .html under --root)")
+    k.add_argument("--confine", action="store_true",
+                   help="Refuse --sitemap/--robots/--file paths outside --root or reached "
+                        "through a symlink (without it any local path is read)")
     k.add_argument("--json", action="store_true")

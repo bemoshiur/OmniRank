@@ -89,7 +89,7 @@ def test_yandex_user_id_flag_skips_the_lookup(env, token, capsys):
     env["rx"].get(f"{YANDEX_BASE}/user/{UID}/hosts").mock(
         return_value=httpx.Response(200, json={"hosts": []}))
     code, out, _ = run(capsys, "connect", "yandex", "hosts", "--user-id", str(UID), "--json")
-    assert code == 0 and json.loads(out) == {"hosts": []} and not user.called
+    assert code == 0 and json.loads(out) == {"hosts": [], "dropped": 0} and not user.called
 
 
 def test_yandex_bad_user_id_and_host_id_are_usage_errors(env, token, capsys):

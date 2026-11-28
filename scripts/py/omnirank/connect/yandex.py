@@ -19,6 +19,7 @@ import os
 import re
 from urllib.parse import urlsplit
 
+from . import urlcheck
 from .confirm import WriteAction
 from .constants import (
     YANDEX_AUTH_SCHEME,
@@ -40,11 +41,9 @@ MAX_SITEMAP_PAGES = 50
 MAX_HOSTS = 10_000
 MAX_FIELD = 2_000
 PLACEHOLDER_USER = "<user-id>"
-_CONTROL = re.compile(r"[\x00-\x20\x7f-\x9f]")
 _STRIP = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _HOST_ID = re.compile(r"(https?):([a-z0-9](?:[a-z0-9.-]{0,250}[a-z0-9])?):([0-9]{1,5})\Z",
                       re.ASCII)
-_ASCII_HOST = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,250}[a-z0-9])?\Z", re.ASCII)
 _CODE = re.compile(r"[A-Za-z0-9]{8,64}\Z", re.ASCII)
 _USER = re.compile(r"[0-9]{1,18}\Z", re.ASCII)
 PROBLEM_LEVELS = ("FATAL", "CRITICAL", "POSSIBLE_PROBLEM", "RECOMMENDATION")
@@ -105,30 +104,17 @@ def validate_host_id(host_id: object) -> str:
 
 def _idna_host(host: str) -> str:
     try:
-        ascii_host = host.encode("idna").decode("ascii").lower()
-    except UnicodeError:
-        raise YandexError(f"{host[:80]!r} is not a valid host name") from None
-    if not _ASCII_HOST.match(ascii_host):
-        raise YandexError(f"{host[:80]!r} is not a valid host name")
-    return ascii_host
+        return urlcheck.idna_host(host)
+    except urlcheck.UrlCheckError as exc:
+        raise YandexError(str(exc)) from None
 
 
 def validate_host_url(url: object) -> str:
     """``scheme://host[:port]`` for the add-site call: no user info, path, query or fragment."""
-    if not isinstance(url, str) or not url or len(url) > 300 or _CONTROL.search(url):
-        raise YandexError(f"{str(url)[:80]!r} is not a site URL like https://example.com")
     try:
-        parts = urlsplit(url)
-        port = parts.port
-    except ValueError:
-        raise YandexError(f"{url[:80]!r} is not a site URL like https://example.com") from None
-    if (parts.scheme not in ("http", "https") or not parts.hostname or "@" in parts.netloc
-            or parts.path not in ("", "/") or parts.query or parts.fragment
-            or (port is not None and not 1 <= port <= 65535)):
-        raise YandexError(f"{url[:80]!r} is not a site URL like https://example.com "
-                          "(http or https, a host, optional port, no path)")
-    host = _idna_host(parts.hostname)
-    return f"{parts.scheme}://{host}" + (f":{port}" if port is not None else "")
+        return urlcheck.site_origin(url)
+    except urlcheck.UrlCheckError as exc:
+        raise YandexError(str(exc)) from None
 
 
 def _split_host_id(host_id: str) -> tuple[str, str, int]:
@@ -138,7 +124,7 @@ def _split_host_id(host_id: str) -> tuple[str, str, int]:
 
 def validate_sitemap_url(host_id: str, url: object) -> str:
     scheme, host, port = _split_host_id(host_id)
-    if not isinstance(url, str) or not url or len(url) > 2048 or _CONTROL.search(url):
+    if not isinstance(url, str) or not url or len(url) > 2048 or urlcheck.CONTROL.search(url):
         raise YandexError(f"{str(url)[:80]!r} is not a sitemap URL on {host}")
     try:
         parts = urlsplit(url)
@@ -171,17 +157,26 @@ class YandexClient:
         return value
 
     def hosts(self, user_id: int) -> list[dict]:
+        return self.hosts_report(user_id)["hosts"]
+
+    def hosts_report(self, user_id: int) -> dict:
+        """``{"hosts": [...], "dropped": N}``: ``dropped`` counts entries skipped because
+        they had no valid host id, a non-boolean ``verified`` or were not objects, plus any
+        beyond MAX_HOSTS, so the owner can see the list is incomplete."""
         data = self.api.request("GET", _hosts_path(user_id))
         raw = data.get("hosts")
         if not isinstance(raw, list):
             raise YandexError("the hosts response has no 'hosts' list")
         out = []
+        dropped = max(0, len(raw) - MAX_HOSTS)
         for item in raw[:MAX_HOSTS]:
             if not isinstance(item, dict) or not isinstance(item.get("verified"), bool):
+                dropped += 1
                 continue
             try:
                 hid = validate_host_id(item.get("host_id"))
             except YandexError:
+                dropped += 1
                 continue
             mirror = item.get("main_mirror")
             mirror_id = None
@@ -192,7 +187,7 @@ class YandexClient:
                     mirror_id = None
             out.append({"host_id": hid, "url": _clean(item.get("ascii_host_url")),
                         "verified": item["verified"], "main_mirror": mirror_id})
-        return out
+        return {"hosts": out, "dropped": dropped}
 
     def summary(self, user_id: int, host_id: str) -> dict:
         data = self.api.request("GET", _hosts_path(user_id, host_id) + "/summary")
