@@ -1,6 +1,8 @@
 # Fix Preview
 
-`omnirank fix` answers the question no URL-keyed SEO tool can: which file is wrong? It
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+
+`omnirank prescribe` answers the question no URL-keyed SEO tool can: which file is wrong? It
 audits a site, resolves each finding's URL to a source file, and prints the unified diff
 it would apply. It writes nothing — there is no `--write` flag, and passing one exits
 before any network call runs. That has been true since v0.3.0 and remains true in
@@ -12,9 +14,9 @@ the write guarantees it depends on are implemented and tested — not on a relea
 Verified against `scripts/py/omnirank/cli.py`, `scripts/py/omnirank/fixes/`, and a real
 run captured on this machine, shown in full below.
 
-## What does `omnirank fix` actually do?
+## What does `omnirank prescribe` actually do?
 
-Three steps, all read-only: audit the site (the same `audit_site()` `omnirank audit`
+Three steps, all read-only: audit the site (the same `audit_site()` `omnirank sweep`
 uses), detect the project's framework and locate each finding's source file (see
 [[The-Locator]]), then generate a diff for every finding whose `fixTier` is `mechanical`
 — currently 4 of 67 ids — when the locator's confidence and the edit's blast radius both
@@ -22,8 +24,8 @@ allow it (see [[Fix-Tiers-and-Applicability]]). Everything else is grouped and r
 as a reason it was not fixed, never silently dropped.
 
 ```bash
-omnirank fix https://example.com --root .
-omnirank fix --config omnirank.config.json --json
+omnirank prescribe https://example.com --root .
+omnirank prescribe --config omnirank.config.json --json
 ```
 
 | Flag | Description |
@@ -71,7 +73,7 @@ nothing — the three `info`-only header findings (`nosniff`, `csp`, `referrer-p
 fired but cost nothing and never touch the score. See [[Security-Layer]].
 
 Three of the errors above — two `seo.canonical.missing` and one `seo.canonical.relative` —
-are `mechanical`-tier. Now preview what `omnirank fix` would do about them, against the
+are `mechanical`-tier. Now preview what `omnirank prescribe` would do about them, against the
 same fixture, with no config and no `--write`:
 
 ```
@@ -126,7 +128,7 @@ naming individually:
    rather than guessing where `<head>` was meant to end. This is the applicability model
    working as designed: a plausible insertion point is not the same as a correct one.
 
-## Does `omnirank fix` write anything, ever?
+## Does `omnirank prescribe` write anything, ever?
 
 No. Not with any flag, any config, or any combination of the two. Passing `--write`
 prints a refusal and exits `2` before `load_config()` or any network call runs:

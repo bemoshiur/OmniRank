@@ -1,7 +1,7 @@
 # CI Recipes
 
-This page shows three ways to run `omnirank audit` as a build gate — GitHub Actions,
-GitLab CI, and a generic shell script — plus how `omnirank fix` fits the same pipeline as
+This page shows three ways to run `omnirank sweep` as a build gate — GitHub Actions,
+GitLab CI, and a generic shell script — plus how `omnirank prescribe` fits the same pipeline as
 a second, distinct gate. Each recipe turns a specific class of problem into a non-zero
 exit that fails the job.
 
@@ -35,14 +35,14 @@ jobs:
 
       - name: Audit
         run: |
-          omnirank audit --config omnirank.config.json \
+          omnirank sweep --config omnirank.config.json \
             --out omnirank-report.json \
             --fail-on h1 canonical schema llms-txt llms-full facts-json ai-allowlist
 
       - name: Preview outstanding mechanical fixes (writes nothing)
         if: always()
         run: |
-          omnirank fix --config omnirank.config.json --root . || true
+          omnirank prescribe --config omnirank.config.json --root . || true
 
       - name: Upload report
         if: always()
@@ -70,7 +70,7 @@ omnirank-audit:
   stage: test
   script:
     - pip install "omnirank @ git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
-    - omnirank audit --config omnirank.config.json --out omnirank-report.json
+    - omnirank sweep --config omnirank.config.json --out omnirank-report.json
         --fail-on h1 canonical schema llms-txt llms-full facts-json ai-allowlist
   artifacts:
     when: always
@@ -94,7 +94,7 @@ python3 -m venv .venv-omnirank
 source .venv-omnirank/bin/activate
 pip install -q "omnirank @ git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
 
-omnirank audit --config omnirank.config.json --out omnirank-report.json \
+omnirank sweep --config omnirank.config.json --out omnirank-report.json \
   --fail-on h1 canonical schema llms-txt llms-full facts-json ai-allowlist
 
 status=$?
@@ -102,7 +102,7 @@ deactivate
 exit "$status"
 ```
 
-`set -euo pipefail` means the script itself exits non-zero the moment `omnirank audit`
+`set -euo pipefail` means the script itself exits non-zero the moment `omnirank sweep`
 does — you generally do not even need the explicit `status=$?` capture unless you want to
 run cleanup after a failure, as shown here.
 
@@ -142,15 +142,15 @@ Findings from gates you did **not** list in `--fail-on` are still computed and s
 in the JSON report and terminal summary — they just do not fail the build. Nothing is
 hidden; `--fail-on` only controls the exit code.
 
-## Gating on `omnirank fix` instead of, or alongside, `--fail-on`
+## Gating on `omnirank prescribe` instead of, or alongside, `--fail-on`
 
-`omnirank fix` answers a narrower, different question: *is there at least one
+`omnirank prescribe` answers a narrower, different question: *is there at least one
 mechanical, `safe` diff sitting unapplied?* It exits `1` whenever a diff exists and `0`
 otherwise, regardless of `--fail-on`:
 
 ```bash
 # Fail the build while a mechanical fix is outstanding. Writes nothing.
-python3 -m omnirank.cli fix --config omnirank.config.json --root .
+python3 -m omnirank.cli prescribe --config omnirank.config.json --root .
 ```
 
 This is a much narrower net than `--fail-on` — today it can only ever catch the four
@@ -161,7 +161,7 @@ This is a much narrower net than `--fail-on` — today it can only ever catch th
 ## See also
 
 - [[Audit-Skill]] — every gate, its severity, and what triggers it
-- [[Fix-Preview]] — `omnirank fix`'s flags, exit codes, and why it writes nothing
+- [[Fix-Preview]] — `omnirank prescribe`'s flags, exit codes, and why it writes nothing
 - [[Configuration-Reference#audit]] — setting a default `audit.failOn` in
   `omnirank.config.json` so `--fail-on` can be omitted in CI
 - [[Troubleshooting]] — reading a red `--fail-on` gate in CI logs

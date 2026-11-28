@@ -235,7 +235,7 @@ HTTP/2 404
 
 A `404` means the file genuinely is not there — regenerate and redeploy. A `403` on
 `.txt`/`.json` specifically, on a CDN-fronted Next.js deploy, is the OpenNext/CloudFront
-trap above. `omnirank audit`'s `geo` layer runs exactly this class of check as part of a
+trap above. `omnirank sweep`'s `geo` layer runs exactly this class of check as part of a
 normal audit — see [audit-guide.md](audit-guide.md#geo) — so a CI job with `--fail-on
 llms-txt llms-full facts-json` catches a regression here automatically; see
 [ci-integration.md](ci-integration.md).

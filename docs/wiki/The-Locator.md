@@ -38,7 +38,7 @@ is worse than an admitted absence.
 ## What do the confidence levels mean?
 
 Every detection carries one of four confidence levels plus the `evidence` — the actual
-file paths — that decided it, so `omnirank fix` can print *why* it believes what it
+file paths — that decided it, so `omnirank prescribe` can print *why* it believes what it
 believes:
 
 | Confidence | Meaning | Example |
@@ -138,7 +138,7 @@ is deliberate, stated directly in `locator.py`: "an honest `none` demotes their 
 to display-only, which is correct, whereas a half-implemented resolver produces a
 confident diff against the wrong file." Every finding on those stacks is still located as
 far as `NOT_LOCATED`'s `path: None`, which caps `applicability` at `display-only` for all
-of them — `omnirank fix` still runs, it simply produces no diffs there yet.
+of them — `omnirank prescribe` still runs, it simply produces no diffs there yet.
 
 ## Why does the locator never guess?
 
@@ -155,6 +155,6 @@ that position only by refusing to answer when it cannot answer correctly.
 ## See also
 
 - [[Fix-Tiers-and-Applicability]] — how locator confidence feeds into `applicability`
-- [[Fix-Preview]] — the `omnirank fix` command that calls the locator on every finding
+- [[Fix-Preview]] — the `omnirank prescribe` command that calls the locator on every finding
 - [[Configuration-Reference#stack]] — why `stack.framework` is schema-only and unread by the locator
 - [[Troubleshooting#omnirank-fix-says-a-finding-is-not-fixable-here]] — reading a locator decline in practice

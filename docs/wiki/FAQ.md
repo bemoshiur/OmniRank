@@ -2,7 +2,7 @@
 
 This page answers direct questions about OmniRank in short declarative sentences, each
 opening with a yes or no where one applies. Topics include what OmniRank guarantees, what
-data leaves your machine, whether `omnirank fix` writes to disk, and which skills
+data leaves your machine, whether `omnirank prescribe` writes to disk, and which skills
 actually ship in version 0.4.0.
 
 Verified against the source in `scripts/py/omnirank/`, `schemas/`, and `.github/CONTRIBUTING.md`.
@@ -29,7 +29,7 @@ or `fix` code paths.
 
 ### Will OmniRank edit my files?
 
-Not automatically, ever, from the `audit` skill. `omnirank fix` locates each finding,
+Not automatically, ever, from the `audit` skill. `omnirank prescribe` locates each finding,
 prints the unified diff it would apply, and stops — **there is no `--write` flag**, and
 passing one exits `2` with an explanation, before any network call. File modification
 ships once the locator described in [[The-Locator]] has been proven against real
@@ -81,7 +81,7 @@ with thresholds raised, and never went out under the old name.
 ### Does OmniRank work on non-Next.js sites?
 
 Yes, for `audit` and the Python path of `geo-artifacts` — both work against any live URL
-over plain HTTP, regardless of what generated the HTML. `omnirank fix`'s locator, however,
+over plain HTTP, regardless of what generated the HTML. `omnirank prescribe`'s locator, however,
 only resolves URLs to source files for four frameworks so far —
 `next-app-router`, `static`, `jekyll` and `hugo` — everything else gets locator
 confidence `none`, which demotes every finding on that stack to `display-only`. Auditing
@@ -197,14 +197,14 @@ package today.
 
 ### How many skills does OmniRank actually ship today, and how many are advertised?
 
-Exactly two Claude Code skills ship: `audit` and `geo-artifacts`. `omnirank fix` is a CLI
+Exactly two Claude Code skills ship: `audit` and `geo-artifacts`. `omnirank prescribe` is a CLI
 subcommand of the same package, not a third registered skill —
 `.claude-plugin/plugin.json` declares exactly two. Six more skills —
 `aeo-onpage`, `indexing`, `offsite-entity`, `measure`, `smm-content`, `smm-publish` — are
 named in the roadmap with target versions, but none exist in the installed package as of
 v0.4.0. See [[Roadmap]] for the full shipped-versus-planned breakdown.
 
-### Does `omnirank fix` fix everything `audit` finds?
+### Does `omnirank prescribe` fix everything `audit` finds?
 
 No — today it can only ever produce a diff for 4 of the 67 finding ids (the
 `mechanical`-tier ones), and even those only when the locator's confidence, the edit's

@@ -3,7 +3,7 @@
 OmniRank audits a website's SEO, AEO, GEO, performance and security signals against its
 real HTML, generates `llms.txt`, `llms-full.txt` and `facts.json` for citation, and
 locates the exact source file behind each finding. Version 0.4.0 ships two Claude Code
-skills, `audit` and `geo-artifacts`, plus the `omnirank fix` diff preview, which writes
+skills, `audit` and `geo-artifacts`, plus the `omnirank prescribe` diff preview, which writes
 nothing.
 
 Three audiences — search crawlers, answer engines, and generative AI systems — parse the
@@ -21,7 +21,7 @@ and Google rich-result validation. See [[Contradictions]] and [[Security-Layer]]
 |---|---|---|
 | `audit` | **Shipped** | Scores SEO, AEO, GEO, performance and security gates against a site's real HTML, including a site-level cross-URL pass and an indexability-contradictions pass, and reports `observed` / `expected` / `fix` for every gap. See [[Audit-Skill]]. |
 | `geo-artifacts` | **Shipped** | Generates `llms.txt`, `llms-full.txt` and `facts.json`, each with an explicit citation licence. See [[GEO-Artifacts-Skill]]. |
-| `omnirank fix` *(CLI preview)* | **Shipped** | Resolves a finding's URL to its source file and prints the diff it would apply for the four `mechanical` findings. **Writes nothing** — there is no `--write` flag. See [[Fix-Preview]]. |
+| `omnirank prescribe` *(CLI preview)* | **Shipped** | Resolves a finding's URL to its source file and prints the diff it would apply for the four `mechanical` findings. **Writes nothing** — there is no `--write` flag. See [[Fix-Preview]]. |
 
 That is the entire shipped surface of v0.4.0. `fix` is a CLI subcommand of the `audit`
 skill's package, not a third registered Claude Code skill — `.claude-plugin/plugin.json`
@@ -76,13 +76,13 @@ Three commands, no configuration file required:
 ```bash
 git clone https://github.com/bemoshiur/OmniRank.git && cd OmniRank
 python3 -m venv .venv && source .venv/bin/activate && make install
-python3 -m omnirank.cli audit https://example.com
+python3 -m omnirank.cli sweep https://example.com
 ```
 
 To see what OmniRank would fix, without writing anything:
 
 ```bash
-python3 -m omnirank.cli fix https://example.com --root .
+python3 -m omnirank.cli prescribe https://example.com --root .
 ```
 
 Full walkthrough with real pasted output, exit codes, and what to do if a step fails:
@@ -98,7 +98,7 @@ Full walkthrough with real pasted output, exit codes, and what to do if a step f
 | [[Security-Layer]] | The new `security` layer: what each gate detects, and its honest limits |
 | [[Contradictions]] | The new indexability-contradiction gates: a real true positive, and their limits |
 | [[GEO-Artifacts-Skill]] | `llms.txt` / `llms-full.txt` / `facts.json`; Python vs Node paths; the OpenNext 403 trap |
-| [[Fix-Preview]] | What `omnirank fix` does, its flags, and why it writes nothing |
+| [[Fix-Preview]] | What `omnirank prescribe` does, its flags, and why it writes nothing |
 | [[Fix-Tiers-and-Applicability]] | The `fixTier` × `applicability` model that decides what is safe to fix |
 | [[The-Locator]] | How OmniRank resolves a URL to the source file that owns it |
 | [[Finding-Reference]] | All 67 finding ids, generated from the registry — layer, gate, severity, fixTier |
@@ -120,7 +120,7 @@ Full walkthrough with real pasted output, exit codes, and what to do if a step f
 - **It does not generate AI slop.** Every generated page expects a human edit pass before
   publishing.
 - **It does not edit your site.** `audit` only diagnoses; `geo-artifacts` writes only the
-  three GEO artifacts it generates; `omnirank fix` prints a diff and writes nothing —
+  three GEO artifacts it generates; `omnirank prescribe` prints a diff and writes nothing —
   there is no `--write` flag. Writing ships once the locator is proven against real
   repositories and the write guarantees it depends on are implemented and tested, not on
   a release number.

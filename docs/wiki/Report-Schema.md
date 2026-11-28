@@ -1,6 +1,6 @@
 # Report Schema
 
-Every `omnirank audit` run writes a JSON file matching `schemas/report.schema.json`: a
+Every `omnirank sweep` run writes a JSON file matching `schemas/report.schema.json`: a
 timestamp, a per-layer score, run statistics, a findings array and a `notEvaluated`
 array. Each finding's id follows the pattern `layer.gate.condition` and, once released,
 is never renamed — only added to or deprecated in place.
@@ -43,7 +43,7 @@ Verified directly against `schemas/report.schema.json` and
 | `expected` | string | yes | What the gate requires |
 | `fix` | string | yes | A concrete, specific instruction for closing the gap |
 | `fixTier` | enum: `mechanical`, `templated`, `drafted`, `advisory`, `infrastructure` | yes, since v0.3.0 | The epistemic axis: what kind of information the correct edit requires. A static, derived property of `id` — see [[Fix-Tiers-and-Applicability]] |
-| `applicability` | enum: `safe`, `unsafe`, `display-only` | only when `omnirank fix` computed it | The safety axis, per finding-instance. **Absent from a plain `omnirank audit` file**, which does no locating |
+| `applicability` | enum: `safe`, `unsafe`, `display-only` | only when `omnirank prescribe` computed it | The safety axis, per finding-instance. **Absent from a plain `omnirank sweep` file**, which does no locating |
 | `autoFixable` | boolean | **Never emitted since 0.3.0** | Deprecated. Kept in the schema, and only in the schema, so files written before v0.3.0 still validate. Use `fixTier` |
 
 `observed` and `expected` describe the current state; `fix` is the action to take.

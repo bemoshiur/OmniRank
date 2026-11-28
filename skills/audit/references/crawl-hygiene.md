@@ -3,7 +3,7 @@
 **Standing rule: treat a 404 as something Search Console should never detect.** Every
 removed or unknown URL must resolve to a live, topically relevant page.
 
-**Scope note (as of v0.2.1):** a plain `omnirank audit <url>` run automatically evaluates
+**Scope note (as of v0.2.1):** a plain `omnirank sweep <url>` run automatically evaluates
 the `lastmod` inflation check and the sitemap-health policy below (`hygiene.check_sitemap()`
 is wired into `audit_site()`, checked against sitemap URLs not already confirmed reachable
 during the crawl). The removed-URL policy (404/5xx handling above) is still enforced only

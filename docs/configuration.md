@@ -1,6 +1,6 @@
 # Configuration reference
 
-`omnirank.config.json` is optional — `omnirank audit <url>` and `omnirank geo <url>` both
+`omnirank.config.json` is optional — `omnirank sweep <url>` and `omnirank geo <url>` both
 work with zero configuration. Since the in-memory config a bare URL builds has no `geo`
 section, a bare `omnirank geo <url>` also has no configured `geo.license` — as of v0.2.1
 that generates the artifacts anyway (granting no reuse rights) and prints a notice to
@@ -211,7 +211,7 @@ Type: object, free-form string map. **Status: Schema-only** — validated, not r
 | Field | Type | Required | Default (in code) | Description |
 |---|---|---|---|---|
 | `sampleSize` | integer, minimum `0` | no | `200` | Maximum URLs pulled from the sitemap for a crawl. `0` means no limit — every sitemap URL is checked. |
-| `failOn` | array of gate-name enum values | no | `[]` | Gate names that make `omnirank audit` exit `1` when they carry an error-severity finding. Overridden by the CLI's `--fail-on` flag when that flag is present at all (even with zero names). |
+| `failOn` | array of gate-name enum values | no | `[]` | Gate names that make `omnirank sweep` exit `1` when they carry an error-severity finding. Overridden by the CLI's `--fail-on` flag when that flag is present at all (even with zero names). |
 
 `failOn`'s allowed values (the full 28-name gate enum): `h1`, `canonical`,
 `title-length`, `description-length`, `hreflang`, `og`, `image-dims`, `answer-block`,
@@ -222,7 +222,7 @@ Type: object, free-form string map. **Status: Schema-only** — validated, not r
 `compression`, `render-blocking`.
 
 As of v0.2.1, `crawl-hygiene` is no longer one of these values. It used to validate
-successfully but matched **no finding a plain `omnirank audit` run could ever produce**:
+successfully but matched **no finding a plain `omnirank sweep` run could ever produce**:
 the check that would have emitted it (`hygiene.check_removed()`) is a real, tested Python
 function, but needs an explicit removed-URL list no config field supplies, so
 `audit_site()` had no way to call it automatically. A config-accepted gate name that can
@@ -382,7 +382,7 @@ is optional.
 
 ## Validating your config before running
 
-`omnirank audit --config ...` and `omnirank geo --config ...` both validate on load and
+`omnirank sweep --config ...` and `omnirank geo --config ...` both validate on load and
 refuse to proceed on failure (exit code `2`), so the fastest check is simply running one
 of them. To validate without auditing anything, use the schema directly:
 

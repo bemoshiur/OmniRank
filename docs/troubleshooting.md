@@ -110,7 +110,7 @@ omnirank: provide a URL or --config
 ```
 
 Exit code `2`. Neither a positional URL nor `--config` was given. Supply one:
-`omnirank audit https://example.com` or `omnirank audit --config omnirank.config.json`.
+`omnirank sweep https://example.com` or `omnirank sweep --config omnirank.config.json`.
 
 ## 403 on `llms-full.txt` or `facts.json` in production (but not locally)
 
@@ -123,7 +123,7 @@ If this only happens in production, and `llms.txt` returns 200 while `llms-full.
 and/or `facts.json` return 403, you are almost certainly looking at the OpenNext /
 CloudFront routing trap: `.txt`/`.json` paths are routed to the S3 origin by the CDN, so a
 *dynamic* route at that path is never reached and S3 answers 403 for a key it does not
-have. `omnirank audit` reports this specifically as `geo.llms-full.forbidden` /
+have. `omnirank sweep` reports this specifically as `geo.llms-full.forbidden` /
 `geo.facts.forbidden`, distinct from a generic missing-file finding, precisely so this
 cause is identifiable from the report alone. Full explanation and the fix (write physical
 files, wire generation into both `prebuild` and the deploy script) in

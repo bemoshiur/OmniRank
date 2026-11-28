@@ -3,7 +3,7 @@
 OmniRank installs into Claude Code as a plugin, either by downloading the tagged release
 ZIP or by cloning the repository into the plugins directory. Once installed, Claude Code
 discovers two skills, `audit` and `geo-artifacts`, triggered from natural-language
-phrases that echo their `SKILL.md` description field. `omnirank fix` is a CLI subcommand
+phrases that echo their `SKILL.md` description field. `omnirank prescribe` is a CLI subcommand
 of the same package, not a third registered skill.
 
 Verified against `.claude-plugin/plugin.json`, `scripts/build-skill-zip.sh`, and the two
@@ -110,14 +110,14 @@ description above, not because they are hardcoded trigger strings.
 - "Make our site citable by ChatGPT, Claude, Perplexity, or Gemini."
 - "Publish machine-readable ground truth for AI crawlers."
 
-### To use `omnirank fix`
+### To use `omnirank prescribe`
 
 There is no `SKILL.md` description to match against — `fix` is not a Claude Code skill,
 it is a CLI subcommand of the same package the `audit` skill already installs. Run it
 directly, from inside a Claude Code session's terminal access or your own shell:
 
 ```bash
-python3 -m omnirank.cli fix https://example.com --root .
+python3 -m omnirank.cli prescribe https://example.com --root .
 ```
 
 See [[Fix-Preview]] for the full flag reference and what its output looks like.
@@ -129,12 +129,12 @@ JSON-LD" or "emit schema for this entity type" will not trigger either shipped s
 that is `aeo-onpage`, which is on the roadmap and not built yet. Asking it to "submit this
 URL to Google" will not trigger anything either — that is the unshipped `indexing` skill.
 Asking it to "apply the fix" or "write the canonical tag for me" will also not do
-anything by itself: `omnirank fix` only prints a diff, and no shipped skill applies an
+anything by itself: `omnirank prescribe` only prints a diff, and no shipped skill applies an
 edit to your source tree. See [[Roadmap]] for the full list of what does not exist yet.
 
 ## See also
 
 - [[Quick-Start]] — installing the CLI itself (not the plugin) for local/CI use
 - [[Audit-Skill]] and [[GEO-Artifacts-Skill]] — what each skill actually does once triggered
-- [[Fix-Preview]] — what `omnirank fix` does and why it has no Claude Code skill of its own
+- [[Fix-Preview]] — what `omnirank prescribe` does and why it has no Claude Code skill of its own
 - [[Roadmap]] — which skills are planned versus shipped

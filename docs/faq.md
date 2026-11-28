@@ -79,7 +79,7 @@ existing site source files.
 
 ### Will OmniRank edit my files?
 
-Not yet. `omnirank fix` locates each finding, prints the unified diff it would
+Not yet. `omnirank prescribe` locates each finding, prints the unified diff it would
 apply, and stops — there is no `--write` flag, and passing one exits `2`. File
 modification ships once the locator is proven against real repositories and the
 write guarantees it depends on are implemented and tested. See
@@ -110,7 +110,7 @@ is **not** warning-only — it emits an error-severity finding once response tim
 As of v0.2.1, `crawl-hygiene` no longer exists as a `--fail-on` value at all — it used to
 be accepted by the config schema, but its check (`hygiene.check_removed()`) needs an
 explicit removed-URL list no config field supplies, so it could never produce a finding
-from a plain `omnirank audit` run. Rather than leave a config-accepted gate name that
+from a plain `omnirank sweep` run. Rather than leave a config-accepted gate name that
 could never fire, it was removed from the schema. `sitemap-health` is not inert: an
 unreachable target URL reports its `seo.page.unreachable` finding under `gate:
 "sitemap-health"` (see `_collect()` in `audit.py`), and as of v0.2.1
@@ -143,7 +143,7 @@ are actually present in the score line, before trusting a report.
 
 ### Can I run OmniRank without a config file?
 
-Yes, for both commands. `omnirank audit <url>` and `omnirank geo <url>` both work with
+Yes, for both commands. `omnirank sweep <url>` and `omnirank geo <url>` both work with
 just a URL — `default_config()` builds a minimal in-memory config (`entityType:
 "Organization"`, the URL as both name and site URL). Since that config has no `geo`
 section, a bare `omnirank geo <url>` has no configured `geo.license` either — as of

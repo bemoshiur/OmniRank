@@ -45,6 +45,8 @@ descriptive headings. If OmniRank asked your page to do these things, it does th
 
 ## Audit any site in one command
 
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+
 OmniRank is not published to PyPI, npm or a container registry — install it from source
 into a virtual environment. Homebrew and other PEP 668-managed Python installs refuse a
 bare `pip install`, so activate a venv first:
@@ -52,7 +54,7 @@ bare `pip install`, so activate a venv first:
 ```bash
 git clone https://github.com/bemoshiur/OmniRank.git && cd OmniRank
 python3 -m venv .venv && source .venv/bin/activate && make install
-python3 -m omnirank.cli audit https://example.com
+python3 -m omnirank.cli sweep https://example.com
 ```
 
 Real output, captured against `https://example.com`:
@@ -102,7 +104,7 @@ For a configured repo, copy the starter config and gate a build on specific gate
 
 ```bash
 cp templates/omnirank.config.example.json omnirank.config.json
-python3 -m omnirank.cli audit --config omnirank.config.json --fail-on h1 canonical schema
+python3 -m omnirank.cli sweep --config omnirank.config.json --fail-on h1 canonical schema
 python3 -m omnirank.cli geo   --config omnirank.config.json --out public
 ```
 
@@ -127,7 +129,7 @@ Google's required rich-result properties for eight structured-data types; and on
 accessibility overlap (missing `alt`, skipped heading levels, empty or generic link
 text, missing `lang`). It also normalises the score model so a layer's budget scales
 with its own gate count instead of a flat constant — **scores from 0.3.0 and 0.4.0 are
-not comparable.** `omnirank fix` still writes nothing to your project; file
+not comparable.** `omnirank prescribe` still writes nothing to your project; file
 modification ships once the locator is proven against real repositories and the write
 guarantees in `docs/research/2026-08-04-automation-architecture.md` §2.5 are
 implemented and tested. Everything under Roadmap below is not present in v0.4.0.
@@ -289,7 +291,7 @@ the real trigger phrases for each.
 
 ## Use OmniRank as a CI gate
 
-`omnirank audit --fail-on <gates>` exits `1` when a named gate has an error-severity
+`omnirank sweep --fail-on <gates>` exits `1` when a named gate has an error-severity
 finding and `0` otherwise — that is the entire integration surface:
 
 ```yaml
@@ -314,13 +316,13 @@ jobs:
 
       - name: Audit
         run: |
-          omnirank audit --config omnirank.config.json --out omnirank-report.json \
+          omnirank sweep --config omnirank.config.json --out omnirank-report.json \
             --fail-on h1 canonical schema llms-txt llms-full facts-json ai-allowlist
 ```
 
 ```bash
 # Fail the build while a mechanical fix is outstanding. Writes nothing.
-python3 -m omnirank.cli fix --config omnirank.config.json --root .
+python3 -m omnirank.cli prescribe --config omnirank.config.json --root .
 ```
 
 Picking `--fail-on h1 canonical schema` (structural baseline) is a better starting point
@@ -428,7 +430,7 @@ evidence-backed bet, not a guarantee.
 <details>
 <summary>Can I run an audit without writing a config file first?</summary>
 
-Yes, for both commands — `omnirank audit <url>` and `omnirank geo <url>` both work with
+Yes, for both commands — `omnirank sweep <url>` and `omnirank geo <url>` both work with
 just a URL, using an in-memory default config. Since the in-memory default config has no
 `geo` section, a bare `omnirank geo <url>` has no configured `geo.license` either — as of
 v0.2.1 that generates the artifacts anyway, stating plainly that no reuse licence is

@@ -3,7 +3,7 @@
 This page collects real error text from likely OmniRank failures, each reproduced against
 v0.4.0: the PEP 668 externally-managed-environment error, a missing environment variable
 for a secrets pointer, a 403 on `llms-full.txt` or `facts.json` in production, a site
-with no reachable sitemap, and `omnirank fix --write`, which does not exist. Every fix
+with no reachable sitemap, and `omnirank prescribe --write`, which does not exist. Every fix
 below was verified, not guessed.
 
 ## `error: externally-managed-environment`
@@ -128,8 +128,8 @@ omnirank: provide a URL or --config
 ```
 
 Exit code `2`. Neither a positional URL nor `--config` was given. Supply one:
-`omnirank audit https://example.com` or `omnirank audit --config omnirank.config.json`.
-The same rule applies to `omnirank fix` and `omnirank geo`.
+`omnirank sweep https://example.com` or `omnirank sweep --config omnirank.config.json`.
+The same rule applies to `omnirank prescribe` and `omnirank geo`.
 
 ## 403 on `llms-full.txt` or `facts.json` in production (but not locally)
 
@@ -142,7 +142,7 @@ If this only happens in production, and `llms.txt` returns 200 while `llms-full.
 and/or `facts.json` return 403, you are almost certainly looking at the OpenNext /
 CloudFront routing trap: `.txt`/`.json` paths are routed to the S3 origin by the CDN, so a
 *dynamic* route at that path is never reached and S3 answers 403 for a key it does not
-have. `omnirank audit` reports this specifically as `geo.llms-full.forbidden` /
+have. `omnirank sweep` reports this specifically as `geo.llms-full.forbidden` /
 `geo.facts.forbidden`, distinct from a generic missing-file finding. Full explanation and
 the fix: see [[GEO-Artifacts-Skill#what-is-the-opennextcloudfront-403-trap]].
 
@@ -163,7 +163,7 @@ $ python3 -m omnirank.cli audit --config omnirank.config.json --fail-on canonica
 Exit code `1`. Read the finding lines above `failOn gates:` — every group whose `gate`
 matches one of the listed names is a candidate cause; open the full JSON report (the path
 on the last line) to see every finding, not just the terminal's grouped summary. Apply the
-`fix` text for the flagged gate(s) and re-run — or run `omnirank fix` to see whether any
+`fix` text for the flagged gate(s) and re-run — or run `omnirank prescribe` to see whether any
 of them already has a ready-made diff (only 4 of 67 finding ids do; see
 [[Fix-Tiers-and-Applicability]]).
 
@@ -241,9 +241,9 @@ connection, or timeout failure). `aeo`, `perf` and `security` are all **absent**
 score map here, not a false `100` — see [[Audit-Skill#how-is-the-score-computed]]. Treat
 `seo.page.unreachable` as the signal that the whole run is unreliable.
 
-## `omnirank fix` says a finding is "not fixable here"
+## `omnirank prescribe` says a finding is "not fixable here"
 
-`omnirank fix` groups every declined finding under the reason it declined, instead of
+`omnirank prescribe` groups every declined finding under the reason it declined, instead of
 just the four it could generate a diff for. Common reasons, verbatim from
 `scripts/py/omnirank/fixes/`:
 

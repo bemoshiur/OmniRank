@@ -1,5 +1,7 @@
 # Getting started
 
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr. Recorded terminal output below was captured under the old names.
+
 Zero-to-first-audit, in order. Every command below was run against the actual repository
 at v0.1.1 and the output is pasted verbatim — if your output differs, something in your
 environment differs, and the [troubleshooting](troubleshooting.md) subsection at the
@@ -86,7 +88,7 @@ omnirank 0.1.1
 No configuration file is required to audit a live site — a bare URL is enough:
 
 ```bash
-python3 -m omnirank.cli audit https://example.com
+python3 -m omnirank.cli sweep https://example.com
 ```
 
 Real output, captured against `https://example.com` on this machine:
@@ -161,7 +163,7 @@ directory — the terminal output above ends with `report:
 .omnirank/reports/2026-08-03-audit.json`. Override the path with `--out`:
 
 ```bash
-python3 -m omnirank.cli audit https://example.com --out /tmp/report.json
+python3 -m omnirank.cli sweep https://example.com --out /tmp/report.json
 ```
 
 The JSON is the same data as the terminal summary, in full — every finding, not just the
@@ -200,12 +202,12 @@ install inside it. Never pass `--break-system-packages` — it defeats the prote
 
 ### `omnirank: provide a URL or --config`
 
-You ran `omnirank audit` with neither a URL nor `--config`. Exit code `2`. Add one:
+You ran `omnirank sweep` with neither a URL nor `--config`. Exit code `2`. Add one:
 
 ```bash
-python3 -m omnirank.cli audit https://example.com
+python3 -m omnirank.cli sweep https://example.com
 # or
-python3 -m omnirank.cli audit --config omnirank.config.json
+python3 -m omnirank.cli sweep --config omnirank.config.json
 ```
 
 ### `ModuleNotFoundError: No module named 'omnirank'`

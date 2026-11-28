@@ -292,5 +292,5 @@ agree:
 | `seo.schema.no-context` | mechanical | Adds `"@context": "https://schema.org"` to an unambiguous node |
 
 Everything else is `templated`, `drafted`, `advisory` or `infrastructure`, and is
-reported rather than patched. `omnirank fix` writes nothing — see
+reported rather than patched. `omnirank prescribe` writes nothing — see
 [fix-preview.md](../../../docs/fix-preview.md) for the condition writing ships under.

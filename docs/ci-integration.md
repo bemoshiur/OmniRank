@@ -1,6 +1,8 @@
 # CI integration
 
-`omnirank audit --fail-on <gates>` exits `1` when a named gate has an error-severity
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+
+`omnirank sweep --fail-on <gates>` exits `1` when a named gate has an error-severity
 finding, and `0` otherwise — that is the entire integration surface. This page shows a
 working GitHub Actions workflow, a GitLab CI job, and a generic shell script, plus how to
 choose which gates to gate the build on (and which ones a blanket "fail on everything"
@@ -38,7 +40,7 @@ jobs:
 
       - name: Audit
         run: |
-          omnirank audit --config omnirank.config.json \
+          omnirank sweep --config omnirank.config.json \
             --out omnirank-report.json \
             --fail-on h1 canonical schema llms-txt llms-full facts-json ai-allowlist
 
@@ -68,7 +70,7 @@ omnirank-audit:
   stage: test
   script:
     - pip install "omnirank @ git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
-    - omnirank audit --config omnirank.config.json --out omnirank-report.json
+    - omnirank sweep --config omnirank.config.json --out omnirank-report.json
         --fail-on h1 canonical schema llms-txt llms-full facts-json ai-allowlist
   artifacts:
     when: always
@@ -92,7 +94,7 @@ python3 -m venv .venv-omnirank
 source .venv-omnirank/bin/activate
 pip install -q "omnirank @ git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
 
-omnirank audit --config omnirank.config.json --out omnirank-report.json \
+omnirank sweep --config omnirank.config.json --out omnirank-report.json \
   --fail-on h1 canonical schema llms-txt llms-full facts-json ai-allowlist
 
 status=$?
@@ -100,7 +102,7 @@ deactivate
 exit "$status"
 ```
 
-`set -euo pipefail` means the script itself exits non-zero the moment `omnirank audit`
+`set -euo pipefail` means the script itself exits non-zero the moment `omnirank sweep`
 does — you generally do not even need the explicit `status=$?` capture unless you want to
 run cleanup after a failure, as shown here.
 
@@ -134,7 +136,7 @@ because that gate structurally cannot trigger a failure.
 The check that would have produced it, `hygiene.check_removed()`, is real and tested, but
 needs an explicit list of URLs your site used to serve — no config field supplies that
 list, so `audit_site()` had no way to call it automatically, and `crawl-hygiene` could
-never actually fire from a plain `omnirank audit` run. Rather than leave a
+never actually fire from a plain `omnirank sweep` run. Rather than leave a
 config-accepted gate name that can never fire, v0.2.1 removed it from
 `schemas/omnirank.config.schema.json`. See
 [audit-guide.md](audit-guide.md#crawl-hygiene-and-sitemap-health-as-of-v021).
@@ -144,7 +146,7 @@ config-accepted gate name that can never fire, v0.2.1 removed it from
 "sitemap-health"` (the `seo.page.unreachable` finding). As of v0.2.1,
 `hygiene.check_sitemap()` is also wired into `audit_site()` — for sitemap URLs
 `_collect()` couldn't already confirm reachable, it further distinguishes a redirecting
-entry (warning) from a genuinely dead one (error). Verify this yourself: `omnirank audit
+entry (warning) from a genuinely dead one (error). Verify this yourself: `omnirank sweep
 https://example.com/nope-xyz --fail-on sitemap-health` exits `1`.
 
 **That leaves 21 gates that can actually produce an error-severity finding and gate a

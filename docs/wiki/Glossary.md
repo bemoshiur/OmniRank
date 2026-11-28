@@ -208,7 +208,7 @@ this is also a "protected surface" that no fix mode will ever write to unattende
 ### Crawl hygiene
 
 Crawl hygiene is the practice of keeping every URL a crawler might encounter resolving to
-a live, correctly coded response. As of v0.2.1, `omnirank audit` automatically runs
+a live, correctly coded response. As of v0.2.1, `omnirank sweep` automatically runs
 `check_sitemap()` (a redirecting or dead sitemap entry); `check_removed()` still requires
 calling directly with your own list of retired URLs.
 
