@@ -442,6 +442,8 @@ def test_a_failure_while_committing_rolls_back_files_already_replaced(tmp_path, 
     assert leftovers == [], "temporary files must be cleaned up"
     (journal_file,) = (root / ".omnirank" / "journal").glob("*.json")
     assert json.loads(journal_file.read_text())["status"] == "rolled-back"
+    assert not (root / ".gitignore").exists(), (
+        ".gitignore is only edited after the files were written successfully")
 
 
 def test_two_fixes_on_one_file_compose_when_they_do_not_overlap(tmp_path):
@@ -659,7 +661,7 @@ def test_cli_dirty_file_is_listed_as_skipped(tmp_path, monkeypatch, capsys):
     (root / "index.html").write_text(PAGE + "<!-- draft -->\n")
     mock_audit(monkeypatch, [finding()])
     code, out, _ = run(["apply", SITE, "--root", str(root), "--write"], capsys)
-    assert code == 0, out
+    assert code == 1, "a fix refused as dirty is work left undone; CI must see it"
     assert "uncommitted" in out
     assert (root / "index.html").read_text() == PAGE + "<!-- draft -->\n"
 
@@ -754,3 +756,221 @@ def test_two_urls_wanting_different_edits_in_one_file_are_both_refused(tmp_path)
     assert decision.changes == []
     assert len(decision.skipped) == 2
     assert all("cannot be decided" in s.reason for s in decision.skipped)
+
+
+# --- adversarial review fixes -------------------------------------------------------
+
+
+def _nested_repo(root: Path, name: str) -> Path:
+    """An independent git repo inside `root`, not tracked by root's repo."""
+    return git_repo(root / name, {"index.html": PAGE})
+
+
+def _submodule(tmp_path: Path, root: Path, name: str) -> Path:
+    upstream = git_repo(tmp_path / f"upstream-{name}", {"index.html": PAGE})
+    git(root, "-c", "protocol.file.allow=always", "submodule", "add", "-q",
+        str(upstream), name)
+    git(root, "commit", "-q", "-m", "add submodule")
+    return root / name
+
+
+@pytest.mark.parametrize("kind", ["submodule", "nested"])
+def test_a_dirty_tracked_file_in_an_inner_repo_is_refused(tmp_path, kind):
+    root = git_repo(tmp_path / "p", {"keep.txt": "x\n"})
+    inner = _submodule(tmp_path, root, "site") if kind == "submodule" \
+        else _nested_repo(root, "site")
+    (inner / "index.html").write_text(PAGE.replace("Home", "Draft"))
+    decision = engine.decide(root, [candidate(root, "site/index.html")])
+    assert decision.changes == []
+    assert "uncommitted" in decision.skipped[0].reason
+
+
+@pytest.mark.parametrize("kind", ["submodule", "nested"])
+def test_an_untracked_file_in_an_inner_repo_is_refused(tmp_path, kind):
+    root = git_repo(tmp_path / "p", {"keep.txt": "x\n"})
+    inner = _submodule(tmp_path, root, "site") if kind == "submodule" \
+        else _nested_repo(root, "site")
+    (inner / "new.html").write_text(PAGE)
+    decision = engine.decide(root, [candidate(root, "site/new.html")])
+    assert decision.changes == []
+    assert "untracked" in decision.skipped[0].reason
+
+
+@pytest.mark.parametrize("kind", ["submodule", "nested"])
+def test_a_clean_file_in_an_inner_repo_is_written(tmp_path, kind):
+    root = git_repo(tmp_path / "p", {"keep.txt": "x\n"})
+    if kind == "submodule":
+        _submodule(tmp_path, root, "site")
+    else:
+        _nested_repo(root, "site")
+    decision = engine.decide(root, [candidate(root, "site/index.html")])
+    assert [c.path for c in decision.changes] == ["site/index.html"]
+
+
+def test_keyboard_interrupt_while_committing_rolls_back_and_cleans_up(tmp_path, monkeypatch):
+    root = git_repo(tmp_path / "p", {"a.html": PAGE, "b.html": PAGE})
+    originals = snapshot(root)
+    decision = engine.decide(root, [candidate(root, "a.html", finding(f"{SITE}/a")),
+                                    candidate(root, "b.html", finding(f"{SITE}/b"))])
+    real_replace = os.replace
+
+    def interrupt(src, dst):
+        if str(dst).endswith("b.html"):
+            raise KeyboardInterrupt
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(engine.os, "replace", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        engine.write(root, decision.changes, site=SITE)
+    monkeypatch.setattr(engine.os, "replace", real_replace)
+    after = snapshot(root)
+    for name in ("a.html", "b.html"):
+        assert after[name] == originals[name]
+    assert not [p for p in root.rglob(f"{engine.TEMP_PREFIX}*")]
+    (journal_file,) = (root / ".omnirank" / "journal").glob("*.json")
+    assert json.loads(journal_file.read_text())["status"] == "rolled-back"
+
+
+def test_keyboard_interrupt_while_staging_leaves_no_temp_files(tmp_path, monkeypatch):
+    root = git_repo(tmp_path / "p", {"a.html": PAGE, "b.html": PAGE})
+    decision = engine.decide(root, [candidate(root, "a.html", finding(f"{SITE}/a")),
+                                    candidate(root, "b.html", finding(f"{SITE}/b"))])
+    real_fsync = os.fsync
+    calls = {"n": 0}
+
+    def interrupt(fd):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise KeyboardInterrupt
+        return real_fsync(fd)
+
+    monkeypatch.setattr(engine.os, "fsync", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        engine.write(root, decision.changes, site=SITE)
+    assert not [p for p in root.rglob(f"{engine.TEMP_PREFIX}*")]
+
+
+def test_cli_keyboard_interrupt_exits_130_with_an_undo_hint(tmp_path, monkeypatch, capsys):
+    root = git_repo(tmp_path / "p", {"index.html": PAGE})
+    mock_audit(monkeypatch, [finding()])
+    real_replace = os.replace
+
+    def interrupt(src, dst):
+        if str(dst).endswith("index.html"):
+            raise KeyboardInterrupt
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(engine.os, "replace", interrupt)
+    code, _, err = run(["apply", SITE, "--root", str(root), "--write"], capsys)
+    assert code == 130
+    assert "interrupted" in err and "omnirank undo --last" in err
+    assert (root / "index.html").read_text() == PAGE
+
+
+def test_cli_journal_failure_after_the_write_exits_2_with_an_undo_hint(
+        tmp_path, monkeypatch, capsys):
+    root = git_repo(tmp_path / "p", {"index.html": PAGE})
+    mock_audit(monkeypatch, [finding()])
+
+    def broken(path, data):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(engine.journal, "save", broken)
+    code, _, err = run(["apply", SITE, "--root", str(root), "--write"], capsys)
+    assert code == 2
+    assert "disk full" in err and "omnirank undo --last" in err
+    assert "Traceback" not in err
+    monkeypatch.undo()
+    assert engine.undo(root, last=True).restored == ["index.html"], (
+        "the journal was left pending, which undo --last can still use")
+    assert (root / "index.html").read_text() == PAGE
+
+
+def test_cli_undo_on_an_unreadable_file_exits_2_without_a_traceback(
+        tmp_path, monkeypatch, capsys):
+    root = git_repo(tmp_path / "p", {"index.html": PAGE})
+    engine.write(root, engine.decide(root, [candidate(root, "index.html")]).changes,
+                 site=SITE)
+    os.chmod(root / "index.html", 0o000)
+    try:
+        code, _, err = run(["undo", "--last", "--root", str(root)], capsys)
+    finally:
+        os.chmod(root / "index.html", 0o644)
+    assert code == 2
+    assert "omnirank undo --last" in err
+    assert "Traceback" not in err
+
+
+def test_a_read_only_target_is_refused_unless_forced(tmp_path):
+    root = git_repo(tmp_path / "p", {"index.html": PAGE})
+    os.chmod(root / "index.html", 0o444)
+    decision = engine.decide(root, [candidate(root, "index.html")])
+    assert decision.changes == []
+    assert "read-only" in decision.skipped[0].reason
+    with pytest.raises(engine.ApplyAborted):
+        engine.write(root, engine.decide(root, [candidate(root, "index.html")],
+                                         force=True).changes, site=SITE)
+    forced = engine.decide(root, [candidate(root, "index.html")], force=True)
+    engine.write(root, forced.changes, site=SITE, force=True)
+    assert stat.S_IMODE((root / "index.html").stat().st_mode) == 0o444
+    assert "canonical" in (root / "index.html").read_text()
+
+
+def _case_insensitive(path: Path) -> bool:
+    probe = path / "CaseProbe"
+    probe.write_text("x")
+    try:
+        return (path / "caseprobe").exists()
+    finally:
+        probe.unlink()
+
+
+def test_a_wrong_case_path_is_refused_on_a_case_insensitive_filesystem(tmp_path):
+    root = git_repo(tmp_path / "p", {"Index.html": PAGE})
+    if not _case_insensitive(root):
+        pytest.skip("filesystem is case-sensitive; the wrong-case path does not exist")
+    reason = engine.check_target(root, "index.html")
+    assert reason is not None and "case" in reason
+
+
+def test_cli_notes_uncommitted_work_elsewhere(tmp_path, monkeypatch, capsys):
+    root = git_repo(tmp_path / "p", {"index.html": PAGE, "notes.txt": "a\n"})
+    (root / "notes.txt").write_text("b\n")
+    mock_audit(monkeypatch, [finding()])
+    code, out, _ = run(["apply", SITE, "--root", str(root), "--write"], capsys)
+    assert code == 0, out
+    assert "uncommitted changes elsewhere" in out
+    assert (root / "notes.txt").read_text() == "b\n"
+
+
+def test_cli_force_with_allow_inferred_is_refused(tmp_path, capsys):
+    code, _, err = run(["apply", SITE, "--root", str(tmp_path), "--write", "--force",
+                        "--allow-inferred"], capsys)
+    assert code == 2
+    assert "--force" in err and "--allow-inferred" in err
+
+
+def test_the_journal_lists_each_fix_id_and_url_once(tmp_path):
+    root = git_repo(tmp_path / "p", {"index.html": PAGE})
+    cands = [candidate(root, "index.html"), candidate(root, "index.html")]
+    (change,) = engine.decide(root, cands).changes
+    result = engine.write(root, [change], site=SITE)
+    data = json.loads(result.journal_path.read_text())
+    assert data["files"][0]["fixes"] == [{"id": "seo.canonical.missing", "url": f"{SITE}/"}]
+
+
+def test_gitignore_edited_during_the_run_is_not_overwritten(tmp_path, monkeypatch):
+    root = git_repo(tmp_path / "p", {"index.html": PAGE, ".gitignore": "a/\n"})
+    decision = engine.decide(root, [candidate(root, "index.html")])
+    real_stage = engine._stage
+
+    def stage_then_edit(item):
+        real_stage(item)
+        if item.rel == ".gitignore":
+            (root / ".gitignore").write_text("a/\nmine/\n")
+
+    monkeypatch.setattr(engine, "_stage", stage_then_edit)
+    result = engine.write(root, decision.changes, site=SITE)
+    assert (root / ".gitignore").read_text() == "a/\nmine/\n"
+    assert any(".gitignore changed while apply ran" in n for n in result.notes)
+    assert not [p for p in root.rglob(f"{engine.TEMP_PREFIX}*")]

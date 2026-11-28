@@ -195,13 +195,21 @@ def check_target(root: str | Path, rel: str) -> str | None:
         return f"refused: project root {root} does not exist"
     current = real_root
     for part in PurePosixPath(rel).parts:
+        parent = current
         current = current / part
         try:
             info = os.lstat(current)
+            names = os.listdir(parent)
         except FileNotFoundError:
             return f"refused: {rel} does not exist"
         except OSError as exc:
             return f"refused: {rel} cannot be inspected ({exc.strerror})"
+        if part not in names:
+            # A case-insensitive filesystem resolved `part` to an entry spelled
+            # differently: the file the locator named is not the one on disk.
+            return (f"refused: {rel} does not match the on-disk name's case "
+                    f"(no entry named exactly {part!r} in "
+                    f"{parent.relative_to(real_root) or '.'})")
         if stat.S_ISLNK(info.st_mode):
             return (f"refused: {rel} goes through a symlink "
                     f"({current.relative_to(real_root)}); apply never writes through "
@@ -216,6 +224,18 @@ def check_target(root: str | Path, rel: str) -> str | None:
                 "would silently split it from its other names")
     if not current.resolve().is_relative_to(real_root):
         return f"refused: {rel} resolves outside the project root"
+    return None
+
+
+def readonly_reason(root: str | Path, rel: str) -> str | None:
+    """A refusal for a target without its owner write bit (lifted by --force)."""
+    try:
+        mode = os.stat(Path(root) / rel).st_mode
+    except OSError as exc:
+        return f"refused: {rel} cannot be inspected ({exc.strerror})"
+    if not mode & stat.S_IWUSR:
+        return (f"refused: {rel} is read-only (mode {oct(stat.S_IMODE(mode))}); pass "
+                "--force to write it anyway (its mode is kept)")
     return None
 
 
@@ -259,10 +279,27 @@ class _Git:
         return None
 
     def dirty_reason(self, rel: str) -> str | None:
+        """Ask the repository that OWNS the file, not the one at --root.
+
+        `git -C root status -- sub/x.html` reports nothing for a file inside a
+        submodule or a nested repository, so the query runs from the file's
+        own directory: whichever repository git finds there is the one that
+        can (or cannot) restore it.
+        """
         if self.toplevel is None:
             return None        # preflight() already refused unless --force
-        result = self.run("status", "--porcelain=v1", "-z", "--ignored=matching",
-                          "--untracked-files=all", "--", rel)
+        target = self.root / rel
+        own = _Git(target.parent)
+        if own.toplevel is None:
+            return (f"refused: no git repository could be found for {rel}, so it "
+                    "cannot be proven free of uncommitted work (pass --force)")
+        if own.toplevel != self.toplevel:
+            operation = own.in_progress()
+            if operation is not None:
+                return (f"refused: a git {operation} is in progress in the repository "
+                        f"that owns {rel}")
+        result = own.run("status", "--porcelain=v1", "-z", "--ignored=matching",
+                         "--untracked-files=all", "--", target.name)
         if result is None or result.returncode != 0:
             return (f"refused: `git status` failed for {rel}, so it cannot be proven "
                     "free of uncommitted work (pass --force to override)")
@@ -277,6 +314,35 @@ class _Git:
                     "restore (commit it first, or pass --force)")
         return (f"refused: {rel} has uncommitted changes (commit or stash them "
                 "first, or pass --force)")
+
+    def dirty_elsewhere(self, exclude: Iterable[str]) -> bool:
+        """True when the repository has uncommitted changes outside `exclude`
+        (paths relative to self.root). Ignored files do not count."""
+        if self.toplevel is None:
+            return False
+        result = self.run("status", "--porcelain=v1", "-z", "--untracked-files=normal")
+        if result is None or result.returncode != 0:
+            return False
+        skip = set()
+        for rel in exclude:
+            try:
+                skip.add(str((self.root.resolve() / rel).relative_to(self.toplevel.resolve())))
+            except ValueError:
+                pass
+        skip |= {".gitignore", ".omnirank/"}
+        records = result.stdout.split(b"\0")
+        index = 0
+        while index < len(records):
+            record = records[index]
+            index += 1
+            if len(record) < 4:
+                continue
+            if record[:1] in (b"R", b"C"):
+                index += 1          # rename/copy: the next record is the source
+            path = record[3:].decode("utf-8", "replace")
+            if path not in skip and not path.startswith(".omnirank/"):
+                return True
+        return False
 
     def is_ignored(self, rel: str) -> bool | None:
         # check-ignore rejects --literal-pathspecs; only ever called with a
@@ -306,6 +372,11 @@ def preflight(root: str | Path, *, force: bool) -> str | None:
     return None
 
 
+def dirty_elsewhere(root: str | Path, targets: Iterable[str]) -> bool:
+    """True when the repository has uncommitted changes outside `targets`."""
+    return _Git(Path(root)).dirty_elsewhere(targets)
+
+
 # --- deciding -----------------------------------------------------------------------
 
 
@@ -315,6 +386,10 @@ class Skip:
     url: str
     path: str | None
     reason: str
+    # True when a real diff existed and the ENGINE refused or deferred it (dirty
+    # file, unsafe path, ambiguity, overlap): work left undone, which apply
+    # reports with exit 1. False for generator declines and up-to-date files.
+    blocked: bool = False
 
 
 @dataclass(frozen=True)
@@ -376,7 +451,7 @@ def _merge(rel: str, accepted: list, skipped: list[Skip]) -> dict | None:
         if len({item[0].outcome.diff for item in items}) > 1:
             urls = ", ".join(item[0].outcome.url for item in items)
             for item in items:
-                skipped.append(Skip(finding_id, item[0].outcome.url, rel, (
+                skipped.append(Skip(finding_id, item[0].outcome.url, rel, blocked=True, reason=(
                     f"refused: {len(items)} URLs ({urls}) are served by {rel} and "
                     f"each needs a different {finding_id} edit; which one is right "
                     "cannot be decided here")))
@@ -386,16 +461,19 @@ def _merge(rel: str, accepted: list, skipped: list[Skip]) -> dict | None:
             for item in items:
                 skipped.append(Skip(finding_id, item[0].outcome.url, rel,
                                     "the file changed between two fixes' plans; "
-                                    "re-run apply"))
+                                    "re-run apply", True))
             continue
         if any(_overlaps(new, old) for new in parsed.hunks for old in hunks):
             for item in items:
-                skipped.append(Skip(finding_id, item[0].outcome.url, rel, (
+                skipped.append(Skip(finding_id, item[0].outcome.url, rel, blocked=True, reason=(
                     f"overlaps another fix to {rel} in this run; re-run apply "
                     "afterwards to pick it up")))
             continue
         hunks.extend(parsed.hunks)
-        fixes.extend((finding_id, item[0].outcome.url) for item in items)
+        for item in items:
+            pair = (finding_id, item[0].outcome.url)
+            if pair not in fixes:
+                fixes.append(pair)
     if not hunks:
         return None
     return {"before": snapshot, "text": text, "hunks": hunks, "fixes": fixes}
@@ -414,14 +492,14 @@ def decide(root: str | Path, candidates: Sequence[Candidate], *, force: bool = F
         out = cand.outcome
         rel = cand.location.path
 
-        def skip(reason: str, *, _out=out, _rel=rel) -> None:
-            skipped.append(Skip(_out.finding_id, _out.url, _rel, reason))
+        def skip(reason: str, *, _out=out, _rel=rel, blocked: bool = True) -> None:
+            skipped.append(Skip(_out.finding_id, _out.url, _rel, reason, blocked))
 
         if not out.fixed:
-            skip(out.reason or "no diff")
+            skip(out.reason or "no diff", blocked=False)
             continue
         if out.diff == "":
-            skip(UP_TO_DATE)
+            skip(UP_TO_DATE, blocked=False)
             continue
         confidence = cand.location.confidence
         if not (confidence == "exact" or (confidence == "inferred" and allow_inferred)):
@@ -443,7 +521,7 @@ def decide(root: str | Path, candidates: Sequence[Candidate], *, force: bool = F
             continue
         if not force:
             if rel not in dirty_cache:
-                dirty_cache[rel] = git.dirty_reason(rel)
+                dirty_cache[rel] = readonly_reason(root, rel) or git.dirty_reason(rel)
             if dirty_cache[rel] is not None:
                 skip(dirty_cache[rel])
                 continue
@@ -475,7 +553,7 @@ def decide(root: str | Path, candidates: Sequence[Candidate], *, force: bool = F
         blocks_after, ok_after = _jsonld_health(after)
         if blocks_after != blocks_before or ok_after < ok_before:
             for finding_id, url in entry["fixes"]:
-                skipped.append(Skip(finding_id, url, rel, (
+                skipped.append(Skip(finding_id, url, rel, blocked=True, reason=(
                     "refused: the combined edit would break a JSON-LD block in "
                     f"{rel}; reverting every change to that file (an OmniRank bug "
                     "-- please report it)")))
@@ -533,17 +611,19 @@ def _fsync_dir(path: Path) -> None:
 
 
 def _prepare(root: Path, entries: Iterable[tuple[str, bytes, bytes, int | None]],
-             error: type[Exception]) -> list[_Staged]:
+             error: type[Exception], *, force: bool = True) -> list[_Staged]:
     """Re-check every target and stage every temp file. Replaces nothing.
 
     `entries` is (rel, expected current bytes, new bytes, mode or None to keep
     the file's current mode). Raises `error` -- with every temp file removed --
-    if any target fails any check.
+    if any target fails any check; any other exception (KeyboardInterrupt
+    included) also removes every temp file before propagating.
+    `force=False` additionally refuses read-only targets.
     """
     items: list[_Staged] = []
     try:
         for rel, expected, new, mode in entries:
-            reason = check_target(root, rel)
+            reason = check_target(root, rel) or (None if force else readonly_reason(root, rel))
             if reason is not None:
                 raise error(f"{reason}; nothing was written")
             target = root / rel
@@ -566,12 +646,27 @@ def _prepare(root: Path, entries: Iterable[tuple[str, bytes, bytes, int | None]]
     return items
 
 
-def _commit(items: list[_Staged]) -> Exception | None:
-    """Replace every target; on failure roll back the ones already replaced.
+def _rollback(replaced: list[_Staged]) -> list[str]:
+    """Put back every replaced file; returns the failures (empty on success)."""
+    failures: list[str] = []
+    for item in reversed(replaced):
+        restore = _Staged(item.rel, item.target, item.new, item.expected, item.mode)
+        try:
+            _stage(restore)
+            os.replace(restore.tmp, restore.target)
+            restore.tmp = None
+        except BaseException as exc:  # noqa: BLE001 -- keep restoring the others
+            _discard([restore])
+            failures.append(f"{item.rel}: {exc!r}")
+    return failures
 
-    Returns None on success. Otherwise every replaced file has been restored
-    and the error is returned -- with "ROLLBACK FAILED" in it if a restore
-    itself failed.
+
+def _commit(items: list[_Staged]) -> tuple[BaseException, list[str]] | None:
+    """Replace every target; on ANY failure roll back the ones already replaced.
+
+    Returns None on success, else (the exception, rollback failures). Every
+    temp file is removed either way. The caller re-raises non-OSError
+    exceptions (KeyboardInterrupt, ...) after recording them in the journal.
     """
     replaced: list[_Staged] = []
     try:
@@ -581,21 +676,10 @@ def _commit(items: list[_Staged]) -> Exception | None:
             os.replace(item.tmp, item.target)
             item.tmp = None
             replaced.append(item)
-    except OSError as exc:
-        failures: list[str] = []
-        for item in reversed(replaced):
-            restore = _Staged(item.rel, item.target, item.new, item.expected, item.mode)
-            try:
-                _stage(restore)
-                os.replace(restore.tmp, restore.target)
-                restore.tmp = None
-            except OSError as rollback_exc:
-                _discard([restore])
-                failures.append(f"{item.rel}: {rollback_exc}")
+    except BaseException as exc:  # noqa: BLE001 -- Ctrl-C must roll back too; re-raised
+        failures = _rollback(replaced)
         _discard(items)
-        if failures:
-            return OSError(f"{exc}; ROLLBACK FAILED for {'; '.join(failures)}")
-        return exc
+        return exc, failures
     for parent in {item.target.parent for item in items}:
         _fsync_dir(parent)
     return None
@@ -634,8 +718,9 @@ def ensure_gitignored(root: Path) -> str | None:
     if path.is_symlink() or (path.exists() and not path.is_file()):
         return ("warning: .gitignore is not a regular file; add `.omnirank/` to it "
                 "yourself so journals are never committed")
+    existed = path.exists()
     try:
-        before = path.read_bytes() if path.exists() else b""
+        before = path.read_bytes() if existed else b""
         text = before.decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return ("warning: .gitignore could not be read as UTF-8; add `.omnirank/` "
@@ -643,7 +728,7 @@ def ensure_gitignored(root: Path) -> str | None:
     eol = newline_style(text)
     sep = "" if not text or text.endswith(("\n", "\r")) else eol
     after = (text + sep + ".omnirank/" + eol).encode("utf-8")
-    if path.exists():
+    if existed:
         mode = stat.S_IMODE(path.stat().st_mode)
     else:
         mask = os.umask(0)
@@ -652,9 +737,17 @@ def ensure_gitignored(root: Path) -> str | None:
     item = _Staged(".gitignore", path, before, after, mode)
     try:
         _stage(item)
+        # Re-check right before the replace: never clobber an edit made since.
+        current = path.read_bytes() if path.exists() else None
+        if current != (before if existed else None):
+            _discard([item])
+            return ("warning: .gitignore changed while apply ran; add `.omnirank/` "
+                    "to it yourself")
         os.replace(item.tmp, path)
-    except OSError as exc:
+    except BaseException as exc:
         _discard([item])
+        if not isinstance(exc, OSError):
+            raise
         return f"warning: could not add `.omnirank/` to .gitignore ({exc})"
     if git.is_ignored(probe) is False:
         return ("warning: added `.omnirank/` to .gitignore but git still does not "
@@ -662,8 +755,17 @@ def ensure_gitignored(root: Path) -> str | None:
     return "added `.omnirank/` to .gitignore"
 
 
-def write(root: str | Path, changes: Sequence[FileChange], *, site: str) -> WriteResult:
-    """Write `changes` all-or-nothing, journaled. Raises ApplyAborted."""
+def write(root: str | Path, changes: Sequence[FileChange], *, site: str,
+          force: bool = False) -> WriteResult:
+    """Write `changes` all-or-nothing, journaled.
+
+    Raises ApplyAborted when nothing was left changed -- or, only when a
+    rollback itself failed, with the `omnirank undo` command to run. A
+    KeyboardInterrupt is rolled back, recorded and re-raised. An OSError from
+    the final journal save propagates: the files ARE written and the journal
+    is left `pending`, which `omnirank undo --last` still handles.
+    `.gitignore` is only touched after every file was written.
+    """
     if not changes:
         raise ValueError("nothing to write")
     root = Path(root).resolve()
@@ -672,12 +774,9 @@ def write(root: str | Path, changes: Sequence[FileChange], *, site: str) -> Writ
     except journal.JournalError as exc:
         raise ApplyAborted(f"{exc}; nothing was written") from exc
     items = _prepare(root, ((c.path, c.before, c.after, None) for c in changes),
-                     ApplyAborted)
+                     ApplyAborted, force=force)
     notes: list[str] = []
     try:
-        gitignore_note = ensure_gitignored(root)
-        if gitignore_note:
-            notes.append(gitignore_note)
         record = {
             "version": journal.VERSION,
             "tool": {"name": "omnirank", "version": __version__},
@@ -706,22 +805,30 @@ def write(root: str | Path, changes: Sequence[FileChange], *, site: str) -> Writ
         _discard(items)
         raise
 
-    error = _commit(items)
-    if error is not None:
-        record["status"] = "rolled-back" if "ROLLBACK FAILED" not in str(error) \
-            else "pending"
-        record["error"] = str(error)
+    failed = _commit(items)
+    if failed is not None:
+        exc, rollback_failures = failed
+        record["status"] = "pending" if rollback_failures else "rolled-back"
+        record["error"] = repr(exc) + (
+            f"; ROLLBACK FAILED for {'; '.join(rollback_failures)}"
+            if rollback_failures else "")
         journal.save(journal_path, record)
-        if record["status"] == "pending":
+        if not isinstance(exc, OSError):
+            raise exc
+        if rollback_failures:
             raise ApplyAborted(
-                f"the write failed part-way ({error}). Run `omnirank undo "
-                f"{journal_id}` to restore what was written.")
-        raise ApplyAborted(f"the write failed ({error}); every file already replaced "
+                f"the write failed part-way ({exc}) and could not be fully rolled back "
+                f"({'; '.join(rollback_failures)}). Run `omnirank undo {journal_id}` "
+                "to restore what was written.")
+        raise ApplyAborted(f"the write failed ({exc}); every file already replaced "
                            "was rolled back, so nothing changed")
 
     record["status"] = "applied"
     record["appliedAt"] = _now()
     journal.save(journal_path, record)
+    gitignore_note = ensure_gitignored(root)
+    if gitignore_note:
+        notes.append(gitignore_note)
     for item in items:
         if _read(root, item.rel) != item.new:
             notes.append(f"warning: {item.rel} changed again right after it was "
@@ -832,10 +939,18 @@ def undo(root: str | Path, journal_id: str | None = None, *, last: bool = False,
 
     if entries:
         items = _prepare(root, entries, UndoRefused)
-        error = _commit(items)
-        if error is not None:
-            raise UndoRefused(f"the restore failed ({error}); files already restored "
-                              "were rolled back")
+        failed = _commit(items)
+        if failed is not None:
+            exc, rollback_failures = failed
+            if not isinstance(exc, OSError):
+                raise exc
+            if rollback_failures:
+                raise UndoRefused(
+                    f"the restore failed part-way ({exc}) and could not be rolled "
+                    f"back ({'; '.join(rollback_failures)}); the journal is unchanged, "
+                    "so run the same undo again once the cause is fixed")
+            raise UndoRefused(f"the restore failed ({exc}); files already restored "
+                              "were rolled back, so nothing changed")
 
     data["status"] = "undone"
     data["undoneAt"] = _now()

@@ -52,7 +52,9 @@ All notable changes to this project are documented here. The format follows
   rebase in progress. Writes are hash-checked, atomic and all-or-nothing across files, keep
   permission bits, line endings and UTF-8 text, and are recorded in
   `.omnirank/journal/<id>.json` (added to `.gitignore` when missing). A second run writes
-  nothing. See [docs/apply.md](docs/apply.md).
+  nothing. Exit 1 also when any fix was refused or deferred (dirty or read-only file,
+  unsafe path), so CI sees work left undone; `--force` and `--allow-inferred` cannot be
+  combined. See [docs/apply.md](docs/apply.md).
 - `omnirank undo [--last | JOURNAL_ID] [--root .] [--force]` restores the files an apply
   wrote, refusing when a file was edited since (unless `--force`).
 

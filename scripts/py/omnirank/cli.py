@@ -257,9 +257,11 @@ def _fix_json(config: Config, detection: Detection,
 def _run_apply(args: argparse.Namespace, config: Config) -> int:
     """`omnirank apply`: dry run by default, journaled write behind --write.
 
-    Exit 0: nothing outstanding (written, or nothing to write). Exit 1: there
-    are changes that are NOT on disk (a dry run with a diff, or a write that
-    was refused or aborted). Exit 2: usage or config error.
+    Exit 0: nothing outstanding (everything writable was written, or there was
+    nothing to write). Exit 1: work left undone -- a dry run with a diff, a
+    write that was refused or aborted, or any fix the engine refused or
+    deferred (dirty file, unsafe path, ambiguity, overlap). Exit 2: usage or
+    config error, or a failure after files were written. Exit 130: interrupted.
     """
     from .apply import engine
 
@@ -277,6 +279,7 @@ def _run_apply(args: argparse.Namespace, config: Config) -> int:
         allow_inferred=args.allow_inferred)
     decision = engine.decide(root, candidates, force=args.force,
                              allow_inferred=args.allow_inferred)
+    blocked = any(skip.blocked for skip in decision.skipped)
     mode = "write" if args.write else "dry run: writes nothing; pass --write to apply"
     lines = [
         f"OmniRank {__version__} — apply ({mode})",
@@ -296,11 +299,16 @@ def _run_apply(args: argparse.Namespace, config: Config) -> int:
         for group in groups:
             lines.extend(_format_skipped_group(group))
     lines.append("")
+    targets = [change.path for change in decision.changes] + [
+        skip.path for skip in decision.skipped if skip.path]
+    if engine.dirty_elsewhere(root, targets):
+        lines.append("  note: the working tree has uncommitted changes elsewhere; "
+                     "apply leaves them alone")
 
     if not decision.changes:
         lines.append("  Nothing to write.")
         print("\n".join(lines))
-        return 0
+        return 1 if blocked else 0
     if not args.write:
         if refusal is not None:
             lines.append(f"  note: --write would be {refusal}")
@@ -309,11 +317,22 @@ def _run_apply(args: argparse.Namespace, config: Config) -> int:
         return 1
 
     print("\n".join(lines))
+    undo_hint = f"omnirank undo --last --root {args.root}"
     try:
-        result = engine.write(root, decision.changes, site=config.site_url)
+        result = engine.write(root, decision.changes, site=config.site_url,
+                              force=args.force)
     except engine.ApplyAborted as exc:
         print(f"omnirank: apply aborted: {exc}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("omnirank: interrupted; files already replaced were rolled back. If "
+              f"any file still looks changed, run `{undo_hint}`.", file=sys.stderr)
+        return 130
+    except OSError as exc:
+        print(f"omnirank: apply failed after writing files ({exc}); the journal was "
+              f"left pending. Check the files, and run `{undo_hint}` to restore "
+              "them.", file=sys.stderr)
+        return 2
     by_path = {change.path: change for change in decision.changes}
     for rel in result.files:
         ids = ", ".join(fid for fid, _ in by_path[rel].fixes)
@@ -324,7 +343,7 @@ def _run_apply(args: argparse.Namespace, config: Config) -> int:
     print(f"  undo: omnirank undo {result.journal_id} --root {args.root}")
     print("  Applied is not verified: rebuild/deploy, then re-run `omnirank sweep` "
           "to confirm the rendered page.")
-    return 0
+    return 1 if blocked else 0
 
 
 def _run_undo(args: argparse.Namespace) -> int:
@@ -343,6 +362,15 @@ def _run_undo(args: argparse.Namespace) -> int:
     except engine.UndoRefused as exc:
         print(f"omnirank: {exc}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("omnirank: interrupted; files already restored were rolled back. Run "
+              f"`omnirank undo --last --root {args.root}` again.", file=sys.stderr)
+        return 130
+    except OSError as exc:
+        print(f"omnirank: undo failed ({exc}); nothing was restored. Fix the cause "
+              f"and run `omnirank undo --last --root {args.root}` again.",
+              file=sys.stderr)
+        return 2
     print(f"OmniRank {__version__} — undo {result.journal_id}")
     for rel in result.restored:
         print(f"  restored {rel}")
@@ -499,6 +527,10 @@ def main(argv: list[str] | None = None) -> int:
     # and cannot be mistaken for a failure part-way through a run.
     if args.command == "prescribe" and args.write:
         print(f"omnirank: {WRITE_UNAVAILABLE}", file=sys.stderr)
+        return 2
+    if args.command == "apply" and args.force and args.allow_inferred:
+        print("omnirank: --force and --allow-inferred cannot be combined: two risk "
+              "dials must not multiply (see docs/apply.md)", file=sys.stderr)
         return 2
     if args.command == "apply" and args.only:
         unknown = sorted(set(args.only) - set(GENERATORS))
