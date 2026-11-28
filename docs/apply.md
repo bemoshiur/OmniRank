@@ -143,6 +143,27 @@ exactly one of them. The Astro adapter writes only `.astro` files, so a Markdown
 `srcDir` (pages outside `src/pages/`) are not located. A
 Next.js dynamic route is located with `inferred` confidence and never written by an adapter.
 
+**Known limits of the adapters.** The Next.js lexer is not a full JavaScript parser, so
+it refuses some valid files rather than risk misreading them:
+
+- A `/` whose meaning depends on grammar the lexer does not track (after `)`, `}`, `!`,
+  `++` or `--`) is refused when another `/` follows on the same line, because it could be
+  a regular expression or a division. So `x! / y / 2`, `i++ / y / 2` and
+  `if (s) /re/.test(s)` are refused. `obj.default / y` is read as a division.
+- A page with no recognised `export const metadata` that mentions the word `metadata`
+  anywhere else (a comment, a string, another declaration such as
+  `export const a = 1, metadata = {...}`) is refused rather than given a second export.
+  When the raw text and the code scan disagree about which `export const metadata` is
+  real (for example one inside a template literal), the edit is refused.
+- A string line continuation written as `\` followed by CRLF is not modelled and makes
+  the file unreadable, so it is refused (`\` followed by LF is handled).
+- A JSON-LD script whose `type` comes from elsewhere (`<script {...ldProps} />` with the
+  type set in another module) is not recognised as JSON-LD. It is caught only when the
+  text `application/ld+json` appears in the file; otherwise a duplicate block could be
+  added.
+- The directive prologue is read textually: `'use client'` is found after other
+  directives such as `'use strict'`, and comments are skipped.
+
 **What `omnirank apply` routes through an adapter today:** `seo.canonical.missing` (add a
 canonical where none is declared: `alternates.canonical` on Next.js, a `<link
 rel=canonical>` in an Astro page's head or a canonical prop its layout renders) and

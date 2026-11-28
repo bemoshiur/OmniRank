@@ -140,18 +140,44 @@ class _Lexer:
         self.fail("an unterminated regular expression", i)
 
     @staticmethod
-    def expr_position(prev: Token | None) -> bool:
+    def expr_position(prev: Token | None, before: Token | None) -> bool | None:
+        """True when an expression may start here (so `/` is a regex and `<`
+        is JSX), False when it may not, None when only full parsing could tell:
+        after `)` (`if (x) /re/`), `}` (a block, or an object literal), `!`
+        (TypeScript non-null `x! / 2`) and `++`/`--` (postfix)."""
         if prev is None:
             return True
         if prev.kind == "punct":
+            if prev.text in ")}!":
+                return None
+            if prev.text in "+-" and before is not None and before.text == prev.text \
+                    and before.end == prev.start:
+                return None
             return prev.text in _EXPR_PUNCT
-        return prev.kind == "ident" and prev.text in _EXPR_WORDS
+        if prev.kind == "ident":
+            if before is not None and before.text == ".":
+                return False          # a property such as `.default` or `.in`
+            return prev.text in _EXPR_WORDS
+        return False
+
+    def slash_is_regex(self, i: int, prev: Token | None, before: Token | None) -> bool:
+        """Decide `/` at `i`. When the grammar context is ambiguous, a regex
+        would have to close on the same line; if the rest of the line has
+        another `/`, either reading is possible and the file is refused."""
+        position = self.expr_position(prev, before)
+        if position is not None:
+            return position
+        end = self.t.find("\n", i + 1)
+        rest = self.t[i + 1:self.n if end == -1 else end]
+        if "/" in rest:
+            self.fail("a `/` that may be a regular expression or a division", i)
+        return False
 
     # -- JavaScript ------------------------------------------------------------
 
     def js(self, i: int, closer: str | None) -> int:
         """Lex code from `i` until `closer` at this level (index returned) or EOF."""
-        t, stack, prev = self.t, [], None
+        t, stack, prev, before = self.t, [], None, None
         while i < self.n:
             ch = t[i]
             if ch in " \t\r\n﻿ ":
@@ -174,25 +200,25 @@ class _Lexer:
                 end = self.quoted(i)
             elif ch == "`":
                 end = self.template(i)
-            elif ch == "/" and self.expr_position(prev):
+            elif ch == "/" and self.slash_is_regex(i, prev, before):
                 end = self.regex(i)
-            elif ch == "<" and self.expr_position(prev) and \
+            elif ch == "<" and self.expr_position(prev, before) and \
                     re.match(r"<\s*(?:[A-Za-z_$]|>)", t[i:i + 3]):
                 end = self.jsx(i)
-                prev = Token("str", "<jsx>", i, end, self.depth)
+                before, prev = prev, Token("str", "<jsx>", i, end, self.depth)
                 i = end
                 continue
             else:
                 end = None
             if end is not None:
                 self.skip(i, end)
-                prev = Token("str", t[i:end], i, end, self.depth)
+                before, prev = prev, Token("str", t[i:end], i, end, self.depth)
                 self.out.tokens.append(prev)
                 i = end
                 continue
             if ch in _PAIRS:
                 stack.append(_PAIRS[ch])
-                prev = Token("punct", ch, i, i + 1, self.depth)
+                before, prev = prev, Token("punct", ch, i, i + 1, self.depth)
                 self.out.tokens.append(prev)
                 if ch == "{":
                     self.depth += 1
@@ -207,11 +233,12 @@ class _Lexer:
                     self.fail(f"a mismatched {ch!r}", i)
                 if ch == "}":
                     self.depth -= 1
-                prev = Token("punct", ch, i, i + 1, self.depth)
+                before, prev = prev, Token("punct", ch, i, i + 1, self.depth)
                 self.out.tokens.append(prev)
                 i += 1
                 continue
             ident = _IDENT.match(t, i)
+            before = prev
             if ident:
                 prev = Token("ident", ident.group(0), i, ident.end(), self.depth)
             else:
