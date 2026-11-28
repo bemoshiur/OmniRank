@@ -71,9 +71,11 @@ working tree has uncommitted changes elsewhere.
    target, flushed to disk, and given the original file's permission bits.
 3. The journal is written (status `pending`).
 4. The targets are replaced with `os.replace`, each re-hashed just before. If any
-   replace fails, or the run is interrupted (Ctrl-C), the files already replaced are put
-   back, every temporary file is removed and the journal is marked `rolled-back`; an
-   interrupted run exits 130.
+   replace fails, or the run is interrupted (Ctrl-C), every target whose replace was
+   started is re-hashed: one that holds apply's new bytes is restored, one that still
+   holds its old bytes is left alone, and every temporary file is removed. The journal is
+   marked `rolled-back` only when every target was verified back at its old bytes;
+   otherwise it stays `pending`. An interrupted run exits 130.
 5. The journal is marked `applied`.
 6. Only now, `.omnirank/` is added to `.gitignore` if the project is a git repository and
    git does not already ignore it. That one line is appended (re-checked just before, so a
@@ -89,6 +91,10 @@ Two failure cases do leave files written, and both say so and name the command t
   `omnirank undo <id>`, and exit is 1;
 - the journal cannot be saved in step 5 (for example, disk full): the files are written,
   the journal stays `pending`, the message names `omnirank undo --last`, and exit is 2.
+
+If the journal cannot be saved after a successful rollback, the message reports the
+original error and that the journal still says `pending`; no file is changed, and a later
+`undo --last` finds every file already at its old bytes.
 
 `undo` handles a `pending` journal file by file.
 
@@ -138,8 +144,16 @@ refuses if a later apply changed the same file; undo the later one first.
 | `apply` | everything writable was written, or there was nothing to write, and no fix was refused | work left undone: a dry run has a diff, a fix was refused or deferred (dirty or read-only file, unsafe path, ambiguity, overlap), or the write was aborted. Nothing was written by an aborted write unless its rollback failed, which the message says | usage or config error (an unknown `--only` id, `--force` with `--allow-inferred`), or the journal could not be saved after the files were written |
 | `undo` | restored | refused (edited since, already undone, nothing to undo) | usage error, or a file could not be read or written |
 
-Exit 130 means the run was interrupted. Fixes the generators decline (display-only,
-already fixed) do not turn exit 0 into 1; fixes apply itself refused do.
+Exit 130 means the run was interrupted. The message says what is on disk: nothing was
+written yet; every replaced file was rolled back and verified; the rollback did not
+complete (with the `omnirank undo <id>` command to run); or every file was written and
+only the bookkeeping after it was cut short (with the undo command). It never claims a
+rollback that did not happen. The same applies to an interrupted `undo`. If `undo`
+restores the files but cannot mark the journal undone, it says the files were restored and
+exits 2; running it again updates the journal.
+
+Fixes the generators decline (display-only, already fixed) do not turn exit 0 into 1;
+fixes apply itself refused do.
 
 ## `prescribe --write`
 

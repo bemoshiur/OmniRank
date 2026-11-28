@@ -324,9 +324,9 @@ def _run_apply(args: argparse.Namespace, config: Config) -> int:
     except engine.ApplyAborted as exc:
         print(f"omnirank: apply aborted: {exc}", file=sys.stderr)
         return 1
-    except KeyboardInterrupt:
-        print("omnirank: interrupted; files already replaced were rolled back. If "
-              f"any file still looks changed, run `{undo_hint}`.", file=sys.stderr)
+    except KeyboardInterrupt as exc:
+        print(f"omnirank: {_interrupted_message(exc, 'apply', args.root)}",
+              file=sys.stderr)
         return 130
     except OSError as exc:
         print(f"omnirank: apply failed after writing files ({exc}); the journal was "
@@ -346,6 +346,33 @@ def _run_apply(args: argparse.Namespace, config: Config) -> int:
     return 1 if blocked else 0
 
 
+def _interrupted_message(exc: BaseException, action: str, root: str) -> str:
+    """What Ctrl-C actually left on disk -- never claims a rollback that did
+    not happen. `exc` is an `apply.engine.Interrupted` when the engine knew the
+    state; a bare KeyboardInterrupt means no file was touched yet."""
+    state = getattr(exc, "state", "nothing")
+    journal_id = getattr(exc, "journal_id", None)
+    detail = getattr(exc, "detail", "")
+    again = f"omnirank undo {journal_id} --root {root}" if journal_id \
+        else f"omnirank undo --last --root {root}"
+    if state == "rolled-back":
+        note = f" ({detail.strip()})" if detail else ""
+        return ("interrupted; every file already replaced was rolled back and "
+                f"verified, so nothing changed.{note}")
+    if state == "partial":
+        return (f"interrupted, and the rollback did not complete ({detail}). Some "
+                f"files may still be changed; run `{again}`.")
+    if state == "written":
+        if action == "undo":
+            return (f"interrupted after every file was restored; the journal may not "
+                    f"say so yet. Run `{again}` to update it.")
+        return (f"interrupted after every file was written (journal {journal_id}); "
+                f"undo with `{again}`.")
+    if action == "undo":
+        return "interrupted before any file was restored; nothing changed."
+    return "interrupted before any file was replaced; nothing was written."
+
+
 def _run_undo(args: argparse.Namespace) -> int:
     from .apply import engine
 
@@ -362,10 +389,17 @@ def _run_undo(args: argparse.Namespace) -> int:
     except engine.UndoRefused as exc:
         print(f"omnirank: {exc}", file=sys.stderr)
         return 1
-    except KeyboardInterrupt:
-        print("omnirank: interrupted; files already restored were rolled back. Run "
-              f"`omnirank undo --last --root {args.root}` again.", file=sys.stderr)
+    except KeyboardInterrupt as exc:
+        print(f"omnirank: {_interrupted_message(exc, 'undo', args.root)}",
+              file=sys.stderr)
         return 130
+    except engine.UndoIncomplete as exc:
+        restored = "; ".join(f"restored {rel}" for rel in exc.restored) or "no file changed"
+        print(f"omnirank: undo {restored}, but the journal could not be marked undone "
+              f"({exc.error}). Running `omnirank undo --last --root {args.root}` again "
+              "finds the files already restored and updates the journal.",
+              file=sys.stderr)
+        return 2
     except OSError as exc:
         print(f"omnirank: undo failed ({exc}); nothing was restored. Fix the cause "
               f"and run `omnirank undo --last --root {args.root}` again.",

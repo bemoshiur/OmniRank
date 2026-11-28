@@ -92,6 +92,34 @@ class UndoRefused(Exception):
     """The undo was refused; nothing was restored."""
 
 
+class UndoIncomplete(Exception):
+    """Files WERE restored, but the journal could not be marked undone."""
+
+    def __init__(self, restored: list[str], error: OSError):
+        self.restored = restored
+        self.error = error
+        super().__init__(f"restored {', '.join(restored) or 'nothing'}, but the journal "
+                         f"could not be updated ({error})")
+
+
+class Interrupted(KeyboardInterrupt):
+    """Ctrl-C, re-raised with what is actually on disk.
+
+    `state` is one of:
+    - "nothing": interrupted before any file was replaced;
+    - "rolled-back": every replaced file was verified back at its old bytes;
+    - "partial": the rollback did not complete; `detail` says which files;
+    - "written": every file was written (apply) or restored (undo) before
+      the interrupt; only the bookkeeping after it was cut short.
+    """
+
+    def __init__(self, state: str, journal_id: str | None = None, detail: str = ""):
+        self.state = state
+        self.journal_id = journal_id
+        self.detail = detail
+        super().__init__(state)
+
+
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -330,6 +358,9 @@ class _Git:
             except ValueError:
                 pass
         skip |= {".gitignore", ".omnirank/"}
+        # A dirty submodule shows up as the submodule's own path; when that is
+        # the directory a target lives in, it is not "elsewhere".
+        prefixes = tuple(path.rstrip("/") + "/" for path in skip)
         records = result.stdout.split(b"\0")
         index = 0
         while index < len(records):
@@ -340,8 +371,11 @@ class _Git:
             if record[:1] in (b"R", b"C"):
                 index += 1          # rename/copy: the next record is the source
             path = record[3:].decode("utf-8", "replace")
-            if path not in skip and not path.startswith(".omnirank/"):
-                return True
+            if path in skip or path.startswith(".omnirank/"):
+                continue
+            if any(prefix.startswith(path.rstrip("/") + "/") for prefix in prefixes):
+                continue
+            return True
         return False
 
     def is_ignored(self, rel: str) -> bool | None:
@@ -646,38 +680,68 @@ def _prepare(root: Path, entries: Iterable[tuple[str, bytes, bytes, int | None]]
     return items
 
 
-def _rollback(replaced: list[_Staged]) -> list[str]:
-    """Put back every replaced file; returns the failures (empty on success)."""
+def _rollback(attempted: list[_Staged]) -> list[str]:
+    """Put every attempted target back to its `expected` bytes, VERIFIED.
+
+    `attempted` holds every item whose `os.replace` was started -- including
+    one interrupted right after the replace returned, before anything could
+    record it. Each target is re-hashed rather than trusted:
+    - still `expected`: never replaced (or already restored); left alone;
+    - equals `new`: ours; restored from the pre-image;
+    - anything else: someone else's bytes; left alone and reported.
+    Returns the failures; empty means every target was verified back at
+    `expected`.
+    """
     failures: list[str] = []
-    for item in reversed(replaced):
+    for item in reversed(attempted):
         restore = _Staged(item.rel, item.target, item.new, item.expected, item.mode)
         try:
+            current = item.target.read_bytes()
+            if current == item.expected:
+                continue
+            if current != item.new:
+                failures.append(f"{item.rel}: changed by someone else during the write; "
+                                "left as it is")
+                continue
             _stage(restore)
             os.replace(restore.tmp, restore.target)
             restore.tmp = None
+            if item.target.read_bytes() != item.expected:
+                failures.append(f"{item.rel}: restore could not be verified")
         except BaseException as exc:  # noqa: BLE001 -- keep restoring the others
             _discard([restore])
             failures.append(f"{item.rel}: {exc!r}")
+    if not failures:
+        return []
+    # The verdict is the disk, not the exceptions: a restore interrupted right
+    # after its replace returned DID restore the file.
+    try:
+        if all(item.target.read_bytes() == item.expected for item in attempted):
+            return []
+    except OSError:
+        pass
     return failures
 
 
 def _commit(items: list[_Staged]) -> tuple[BaseException, list[str]] | None:
-    """Replace every target; on ANY failure roll back the ones already replaced.
+    """Replace every target; on ANY failure roll back what may have been replaced.
 
     Returns None on success, else (the exception, rollback failures). Every
     temp file is removed either way. The caller re-raises non-OSError
     exceptions (KeyboardInterrupt, ...) after recording them in the journal.
     """
-    replaced: list[_Staged] = []
+    attempted: list[_Staged] = []
     try:
         for item in items:
             if item.target.read_bytes() != item.expected:
                 raise OSError(f"{item.rel} changed while the write was in progress")
+            # Registered BEFORE the replace: an interrupt that lands right after
+            # os.replace returns must still be rolled back.
+            attempted.append(item)
             os.replace(item.tmp, item.target)
             item.tmp = None
-            replaced.append(item)
     except BaseException as exc:  # noqa: BLE001 -- Ctrl-C must roll back too; re-raised
-        failures = _rollback(replaced)
+        failures = _rollback(attempted)
         _discard(items)
         return exc, failures
     for parent in {item.target.parent for item in items}:
@@ -805,28 +869,42 @@ def write(root: str | Path, changes: Sequence[FileChange], *, site: str,
         _discard(items)
         raise
 
-    failed = _commit(items)
+    try:
+        failed = _commit(items)
+    except KeyboardInterrupt as exc:      # only possible after _commit returned
+        raise Interrupted("written", journal_id) from exc
     if failed is not None:
         exc, rollback_failures = failed
+        detail = "; ".join(rollback_failures)
+        # rolled-back ONLY when every target was verified back at its old bytes.
         record["status"] = "pending" if rollback_failures else "rolled-back"
-        record["error"] = repr(exc) + (
-            f"; ROLLBACK FAILED for {'; '.join(rollback_failures)}"
-            if rollback_failures else "")
-        journal.save(journal_path, record)
+        record["error"] = repr(exc) + (f"; ROLLBACK FAILED for {detail}"
+                                       if rollback_failures else "")
+        journal_note = ""
+        try:
+            journal.save(journal_path, record)
+        except OSError as save_exc:
+            journal_note = (f" The journal could not be updated ({save_exc}); on disk "
+                            "it still says pending.")
         if not isinstance(exc, OSError):
-            raise exc
+            raise Interrupted("partial" if rollback_failures else "rolled-back",
+                              journal_id, detail + journal_note) from exc
         if rollback_failures:
             raise ApplyAborted(
                 f"the write failed part-way ({exc}) and could not be fully rolled back "
-                f"({'; '.join(rollback_failures)}). Run `omnirank undo {journal_id}` "
-                "to restore what was written.")
+                f"({detail}). Run `omnirank undo {journal_id}` to restore what was "
+                "written." + journal_note)
         raise ApplyAborted(f"the write failed ({exc}); every file already replaced "
-                           "was rolled back, so nothing changed")
+                           "was rolled back and verified, so nothing changed."
+                           + journal_note)
 
-    record["status"] = "applied"
-    record["appliedAt"] = _now()
-    journal.save(journal_path, record)
-    gitignore_note = ensure_gitignored(root)
+    try:
+        record["status"] = "applied"
+        record["appliedAt"] = _now()
+        journal.save(journal_path, record)
+        gitignore_note = ensure_gitignored(root)
+    except KeyboardInterrupt as exc:
+        raise Interrupted("written", journal_id) from exc
     if gitignore_note:
         notes.append(gitignore_note)
     for item in items:
@@ -943,7 +1021,8 @@ def undo(root: str | Path, journal_id: str | None = None, *, last: bool = False,
         if failed is not None:
             exc, rollback_failures = failed
             if not isinstance(exc, OSError):
-                raise exc
+                raise Interrupted("partial" if rollback_failures else "rolled-back",
+                                  journal_id, "; ".join(rollback_failures)) from exc
             if rollback_failures:
                 raise UndoRefused(
                     f"the restore failed part-way ({exc}) and could not be rolled "
@@ -954,5 +1033,10 @@ def undo(root: str | Path, journal_id: str | None = None, *, last: bool = False,
 
     data["status"] = "undone"
     data["undoneAt"] = _now()
-    journal.save(journal.path_for(root, journal_id), data)
+    try:
+        journal.save(journal.path_for(root, journal_id), data)
+    except OSError as exc:
+        raise UndoIncomplete(restored, exc) from exc
+    except KeyboardInterrupt as exc:
+        raise Interrupted("written", journal_id) from exc
     return UndoResult(journal_id=journal_id, restored=restored, already=already)
