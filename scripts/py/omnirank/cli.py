@@ -313,6 +313,26 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_prescribe_args(sub.add_parser(
         "prescribe", help="Show the diffs OmniRank could apply. Writes nothing."))
     _add_prescribe_args(sub.add_parser("fix", help='Deprecated alias of "prescribe"'))
+
+    schema = sub.add_parser(
+        "schema", help="Generate and validate Schema.org JSON-LD. Writes nothing.")
+    schema_sub = schema.add_subparsers(dest="schema_command", required=True)
+    gen = schema_sub.add_parser(
+        "generate", help="Build JSON-LD for a page from real sources; gaps are listed, never filled")
+    gen.add_argument("type", help="Organization, Corporation, NGO, WebSite, WebPage, AboutPage, "
+                                  "ContactPage, CollectionPage, ProfilePage, Article, "
+                                  "BlogPosting, NewsArticle, Person or BreadcrumbList")
+    src = gen.add_mutually_exclusive_group()
+    src.add_argument("--page", metavar="URL", help="Fetch this page and read its HTML")
+    src.add_argument("--file", metavar="PATH",
+                     help="Read a local HTML file, or a markdown file's frontmatter")
+    gen.add_argument("--config", help="Path to omnirank.config.json (site facts)")
+    gen.add_argument("--json", action="store_true",
+                     help="Emit {jsonld, omitted, sources, script} as JSON")
+    val = schema_sub.add_parser(
+        "validate", help="Check JSON-LD in a file (.json/.html) or URL")
+    val.add_argument("target", metavar="PATH|URL")
+    val.add_argument("--json", action="store_true", help="Emit the report as JSON")
     return parser
 
 
@@ -326,6 +346,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f'omnirank: "{args.command}" is now "{new}"; '
               "the old name still works for one more release.", file=sys.stderr)
         args.command = new
+
+    if args.command == "schema":
+        from .schema.runner import run_generate, run_validate
+
+        return (run_generate if args.schema_command == "generate" else run_validate)(args)
 
     if args.command not in {"sweep", "geo", "prescribe"}:
         return 2

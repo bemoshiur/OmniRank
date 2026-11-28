@@ -313,6 +313,20 @@ mirrored to `skills/`, `.claude/skills/`, `.codex/skills/`, `.gemini/skills/` an
 `.github/skills/` by `python scripts/sync-skills.py`; CI runs it with `--check`, so edit
 only `.agents/skills/`.
 
+## Generate and validate Schema.org JSON-LD
+
+```bash
+omnirank schema generate Article --file post.html --config omnirank.config.json
+omnirank schema validate https://example.com/blog/post
+```
+
+`generate` builds one linked `@graph` and emits a property only when its value is on the
+page, in the config or in markdown frontmatter. Everything it could not source is listed
+as a gap, never invented. `validate` reports invalid markup separately from valid markup
+that lacks properties Google documents for rich results. Neither command writes files, and
+schema markup is not claimed to increase AI citations. See
+[docs/schema-generator.md](docs/schema-generator.md).
+
 ## Use OmniRank as a CI gate
 
 `omnirank sweep --fail-on <gates>` exits `1` when a named gate has an error-severity

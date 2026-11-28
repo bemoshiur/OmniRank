@@ -32,7 +32,7 @@ citation.
 | 3 | `AGENTS.md`, mirrored skills, sync script | done | `AGENTS.md`, `.agents/skills/` and `scripts/sync-skills.py` with a drift check |
 | 4 | Community files, labels, starter issues | in progress | Governance, this roadmap, `.github/labels.yml` and starter-issue drafts are committed; the labels and issues are not yet created on GitHub |
 | 5 | GitHub Action, SARIF and JUnit output | in progress | `sweep --sarif/--junit` and a composite `action.yml` are committed with tests; not published to the GitHub Marketplace; SARIF display in the Security tab not verified on a real repository |
-| 6 | Schema generator suite and validators | planned | |
+| 6 | Schema generator suite and validators | in progress | `omnirank schema generate/validate` cover Organization, WebSite, WebPage family, Article family, Person and BreadcrumbList with tests; other types (Product, SoftwareApplication, LocalBusiness, Event, media, FAQ/HowTo as content structure, ...) and framework injection are not built |
 | 7 | `apply --write` with undo, framework adapters | planned | `prescribe --write` is unavailable today |
 | 8 | AEO on-page rewriter | planned | |
 | 9 | Blog and AI-product packs | planned | |

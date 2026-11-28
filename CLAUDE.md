@@ -15,6 +15,9 @@ generated from `.agents/skills/`. Do not hand-edit them: edit `AGENTS.md` or
    Show the user the summary; do not paraphrase scores you did not see.
 4. Preview fixes: `omnirank prescribe <url> --root .` prints diffs and writes nothing.
 5. `omnirank geo` generates `llms.txt`, `llms-full.txt` and `facts.json`.
+6. `omnirank schema generate <type> [--page URL|--file PATH] [--config PATH] [--json]` prints
+   Schema.org JSON-LD built only from real page, config or frontmatter values, plus the
+   gaps it left empty; `omnirank schema validate <path|url>` checks JSON-LD. Neither writes files.
 
 `audit` and `fix` are deprecated aliases of `sweep` and `prescribe`.
 

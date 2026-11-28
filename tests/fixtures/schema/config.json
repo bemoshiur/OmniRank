@@ -1,0 +1,5 @@
+{
+  "site": {"name": "Acme Garden Supply", "legalName": "Acme Garden Supply Ltd", "url": "https://acme.example", "entityType": "Organization"},
+  "nap": {"street": "12 Orchard Road", "city": "Dhaka", "country": "BD", "phone": "+880-2-5550100", "email": "hello@acme.example"},
+  "sameAs": {"linkedin": "https://www.linkedin.com/company/acme-garden", "x": null, "github": "https://github.com/acme-garden"}
+}
