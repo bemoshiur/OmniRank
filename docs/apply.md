@@ -266,7 +266,7 @@ refuses if a later apply changed the same file; undo the later one first.
 
 | Command | 0 | 1 | 2 |
 |---|---|---|---|
-| `apply` | everything writable was written, or there was nothing to write, and no fix was refused | work left undone: a dry run has a diff, a fix was refused or deferred (dirty or read-only file, unsafe path, ambiguity, overlap), or the write was aborted. Nothing was written by an aborted write unless its rollback failed, which the message says | usage or config error (an unknown `--only` id, `--force` with `--allow-inferred`), or the journal could not be saved after the files were written |
+| `apply` | everything writable was written, or there was nothing to write, and no fix was refused | work left undone: a dry run has a diff, a fix was refused or deferred (dirty or read-only file, unsafe path, ambiguity, overlap), or the write was aborted. Nothing was written by an aborted write unless its rollback failed, which the message says | usage or config error (an unknown `--only` id, `--force` with `--allow-inferred`), the journal could not be saved after the files were written, or a page could not be fetched so the audit is incomplete and there is nothing else to write (not a clean result: the note names the pages) |
 | `undo` | restored | refused (edited since, already undone, nothing to undo) | usage error, or a file could not be read or written |
 
 Exit 130 means the run was interrupted. The message says what is on disk: nothing was

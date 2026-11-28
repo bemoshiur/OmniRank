@@ -12,6 +12,10 @@ unified diff for the edits it can make safely. **It writes nothing.** Applying t
 through `omnirank apply` (the `drafted` fix tier) is not built: take the diff by hand
 (`git apply`) or ignore it.
 
+Testing aid: `OMNIRANK_AS_OF=YYYY-MM-DD` pins the date used by the stale-content rule (and
+by `pack blog`'s future-date check) so fixtures do not rot; unset, the system date is used and
+a malformed value exits 2. The test suite pins it to 2026-11-29.
+
 Exit codes: `0` no findings (an open `OMNIRANK-TODO` block counts as a finding, see below), `1` findings reported, `2` usage error, unreadable input or a
 page that could not be fetched.
 

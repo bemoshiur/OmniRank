@@ -8,12 +8,20 @@ stdout, and you decide where it lives.
 
 - Valid JSON-LD against the schema.org vocabulary is `[standard]`.
 - Eligibility for a Google rich result is `[guideline]`: it follows Google's documentation,
-  which changes. FAQ rich results ended on 7 May 2026 and HowTo rich results are gone, so
-  FAQPage and HowTo are offered as content structure only, and every FAQPage/HowTo result
-  carries a fixed note saying so.
+  which changes. FAQ rich results ended on 7 May 2026 (Google's
+  [FAQ documentation changelog](https://developers.google.com/search/docs/appearance/structured-data/faqpage),
+  checked on 2026-11-29: "no longer appear in Google Search results starting May 7, 2026") and
+  HowTo rich results are gone (Google's
+  [2023 announcement](https://developers.google.com/search/blog/2023/08/howto-faq-changes),
+  checked on 2026-11-29), so FAQPage and HowTo are offered as content structure only, and
+  every FAQPage/HowTo result carries a fixed note saying so.
 - Speakable is `[experimental]`: Google documents it as a beta limited to English content on
   Google Home devices for U.S. users.
-- Structured data correlates with AI citation in observational studies `[correlational]`.
+- Structured data correlates with AI citation in observational data `[correlational]`: an
+  Ahrefs study found AI-cited pages were almost three times more likely to carry JSON-LD,
+  while a matched before/after test of 1,885 pages found no demonstrable citation lift from
+  adding schema ([Ahrefs, 11 May 2026](https://ahrefs.com/blog/schema-ai-citations/), checked
+  on 2026-11-29; a vendor study, not peer reviewed, on pages that were already cited).
   OmniRank does not say schema increases AI citations, and it promises no ranking, rich
   result or citation. The goal is accurate machine-readable facts, nothing more.
 
@@ -70,7 +78,7 @@ and eligibility status; an unknown type exits 2.
   to where the value came from, `notes` holds fixed notes (FAQPage/HowTo, Speakable) and
   visibility warnings, `evidence` is the type's tag, and `script` is a ready `<script type="application/ld+json">` block (`<` is
   written as the JSON escape `\u003c`, so no value can close the tag; text mode applies the same escape).
-- Exit codes: `0` done, `1` required gaps remain (or the page could not be fetched), `2`
+- Exit codes: `0` done, `1` required gaps remain, `2` a page that could not be fetched or
   usage error (unknown type, missing file, config or data file, conflicting flags, `--data`
   with a core type).
 
@@ -153,11 +161,19 @@ touches the API.
 ### Eligibility tables
 
 `omnirank schema validate` embeds required/recommended properties for the types Google
-documents, transcribed by hand from the Search Central pages on `checked_on` 2026-11-29. They
-are not re-verified at runtime and Google changes them. Sources:
+documents, transcribed by hand from the Search Central pages on `checked_on` 2026-11-29. The
+pages were read through a summarising fetch tool (the development reports for these tables
+record the fetch on that date), not diffed against the raw HTML. They are not re-verified at
+runtime and Google changes them. The Organization list is a subset of Google's recommended
+properties. Sources:
 
 | Type | Google page |
 |---|---|
+| Article | https://developers.google.com/search/docs/appearance/structured-data/article |
+| Organization | https://developers.google.com/search/docs/appearance/structured-data/organization |
+| WebSite (site names) | https://developers.google.com/search/docs/appearance/site-names |
+| ProfilePage | https://developers.google.com/search/docs/appearance/structured-data/profile-page |
+| BreadcrumbList | https://developers.google.com/search/docs/appearance/structured-data/breadcrumb |
 | Product (Offer, AggregateRating, Review nested) | https://developers.google.com/search/docs/appearance/structured-data/product-snippet |
 | Review, AggregateRating | https://developers.google.com/search/docs/appearance/structured-data/review-snippet |
 | SoftwareApplication (and subtypes) | https://developers.google.com/search/docs/appearance/structured-data/software-app |
@@ -190,8 +206,8 @@ omnirank schema validate <path|url> [--json]
 ```
 
 Reads a `.json`/`.jsonld` file, an HTML file or a URL, and checks every
-`application/ld+json` script. Exit codes: `0` valid, `1` invalid (or no JSON-LD found, or the
-URL could not be fetched), `2` usage error.
+`application/ld+json` script. Exit codes: `0` valid, `1` invalid (or no JSON-LD found), `2`
+usage error or a URL that could not be fetched (the message names the reason; same as `aeo`).
 
 Two separate lists are reported:
 
