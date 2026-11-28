@@ -147,3 +147,8 @@ def test_quoted_keys_parse_and_malformed_quoted_keys_do_not_crash():
 def test_directly_nested_flow_collections_are_reported_not_flattened():
     fm = split("---\nmatrix: [[1, 2], [3]]\n---\n")
     assert "fm-unsupported" in _codes(fm)
+
+
+def test_duplicate_key_keeps_the_first_value_and_reports_the_second():
+    data, issues = parse(["title: first", "title: second"])
+    assert data == {"title": "first"} and [i.code for i in issues] == ["fm-duplicate-key"]

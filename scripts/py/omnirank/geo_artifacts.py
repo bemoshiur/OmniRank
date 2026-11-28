@@ -112,7 +112,7 @@ def _licence_block(config: Config) -> str:
     )
 
 
-def build_llms_txt(config: Config, pages: list[Page]) -> str:
+def build_llms_txt(config: Config, pages: list[Page], *, include_licence: bool = True) -> str:
     site = config.raw["site"]
     lines = [f"# {site['name']}", ""]
     if site.get("legalName"):
@@ -123,7 +123,8 @@ def build_llms_txt(config: Config, pages: list[Page]) -> str:
         summary = page.description or page.answer
         lines.append(f"- [{page.title or page.url}]({page.url})"
                      + (f": {summary}" if summary else ""))
-    lines += ["", _licence_block(config)]
+    if include_licence:
+        lines += ["", _licence_block(config)]
     return "\n".join(lines)
 
 

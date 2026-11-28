@@ -22,7 +22,7 @@ files in the project only, and records the file behind every value:
 |---|---|---|
 | `name` | `package.json` `name`, else `pyproject.toml` `project.name`, else the README H1 (only a plain-text H1) | none exists |
 | `description`, `softwareVersion`, `url` | `package.json` (`description`, `version`, `homepage`), else `pyproject.toml` (`description`, `version`, `urls.Homepage`) | missing, a non-string, a dynamic version, or a homepage that is not http(s) |
-| `operatingSystem` | `pyproject.toml` `Operating System ::` classifiers, verbatim | no such classifier |
+| `operatingSystem` | `pyproject.toml` `Operating System ::` classifiers, verbatim (`OS Independent` is skipped: it is not an operating system) | no such classifier |
 | `featureList` | the README `## Features` bullets, verbatim | an item contains markup (it is skipped, not cleaned) |
 | `offers` | `pricing.json` plans (`{"plans": [{"name", "price", "currency"}]}`) | a plan has no numeric price or no ISO currency; strings such as `"29"` or `"$29"` are never guessed |
 
@@ -63,8 +63,8 @@ not present it as a lever. An existing file is checked only for the `# Title` fi
 `--llms-preview` builds a preview with `geo_artifacts.build_llms_txt` and prints it; nothing is
 written. It needs a name and a homepage in the manifest, its link targets are repository paths
 (the pack cannot know your routes: replace them with your published URLs) and its "How to cite
-us" block is the generator's default (no reuse licence granted): replace it with your real
-documentation licence.
+us" licence block is omitted: the preview quotes the manifest `license` field or a LICENSE file when
+one exists and otherwise states no licence (with an advice finding); it never invents one.
 
 ## Agent discovery
 
@@ -73,8 +73,13 @@ documentation licence.
   `.well-known/`, `api/`, `spec/`): parsed with the safe subset reader, needs the version key,
   `info.title` and `info.version`. Outside a public directory it is advice that the pack cannot
   check offline that the file is served at a stable URL.
-- `/.well-known/api-catalog` `[standard]` (RFC 9727): validated as a `linkset` (non-empty,
-  each entry an absolute `anchor` and links with `href`); link targets are not fetched. Absent
+- `/.well-known/api-catalog` `[standard]` (RFC 9727, checked against the RFC text): validated as a
+  `linkset` (non-empty, each entry an absolute `anchor` plus link relations such as
+  `service-desc`, `service-doc`, `service-meta`, `status`, `item` or `api-catalog`, each a list of
+  links with `href`). `api-catalog.json` is not the standard path: it is flagged, not validated.
+  The media type (`application/linkset+json` with the RFC 9727 profile) is set by your server and
+  cannot be checked offline. Link targets are not fetched. Symlinks that resolve outside the
+  project (a `.well-known` or docs directory, or a file) are never read. Absent
   while an OpenAPI description exists: advice (it is optional). Other `.well-known` entries are
   listed, not validated.
 - MCP `[experimental]`: a `server.json` or `mcp.json` is noted (contents are not validated
@@ -108,5 +113,10 @@ source before relying on it. The full dated taxonomy is a later roadmap item.
 
 `--robots-snippet training=block search=allow` prints a robots.txt snippet to **stdout only** for
 the categories you chose (`training`, `search`, `user`; `allow` or `block`); categories you did
-not choose get no rule. The pack never writes `robots.txt`; copy the snippet yourself after
+not choose get no rule. A crawler with its own group ignores the `*` group (RFC 9309), so an
+allow group repeats the `Allow`/`Disallow` lines of your robots.txt `*` group; otherwise
+"allow" would lift your own restrictions (for example `Disallow: /private/`) for that crawler. The pack never writes `robots.txt`; copy the snippet yourself after
 checking the tokens.
+
+An OpenAPI file is read from its first 20,000 lines only; if the version and `info` are not in
+that head, a note says it is too large to validate fully and it is not reported invalid.

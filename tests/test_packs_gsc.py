@@ -265,3 +265,70 @@ def test_a_thousand_row_export_is_flagged_as_possibly_truncated(tmp_path):
     p = write(tmp_path, "t.csv", "Query,Page,Clicks,Impressions\n" + rows)
     rep = run_blog(tmp_path, gsc_csv=p, today=TODAY, use_git=False)
     assert any("1,000" in n for n in rep.notes)
+
+
+# --- review round ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("before,now,flagged", [
+    (90, 63, True),      # exactly -30%: inclusive
+    (90, 64, False),
+    (100, 70, True), (100, 71, False),
+    (40, 30, False),     # -25%
+    (20, 14, False),     # -30% but only 6 clicks: under the 10-click floor
+    (30, 20, True),      # -33%, 10 clicks
+])
+def test_decay_threshold_boundary_is_inclusive_and_exact(tmp_path, before, now, flagged):
+    prev = write(tmp_path, "p.csv", f"Page,Clicks\nhttps://e.com/a,{before}\n")
+    cur = write(tmp_path, "c.csv", f"Page,Clicks\nhttps://e.com/a,{now}\n")
+    res = decay(load_export(cur), load_export(prev))
+    assert bool(res["decayed"]) is flagged
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("1,234", 1234), ("1.234", 1234), ("1.234.567", 1234567), ("12.0", 12), ("12,00", 12),
+    ("1,234.00", 1234), ("0", 0), ("1.000", 1000), ("7", 7),
+])
+def test_clicks_parse_thousands_and_zero_decimals(tmp_path, text, expected):
+    p = write(tmp_path, "n.csv", f'Page,Clicks\nhttps://e.com/a,"{text}"\n')
+    assert load_export(p).rows[0].clicks == expected
+
+
+@pytest.mark.parametrize("text", ["3.5", "3,5", "12.25", "1.2345", "1,23", "abc", "-4", "1e3"])
+def test_non_integer_click_values_are_rejected_with_an_explanation(tmp_path, text):
+    p = write(tmp_path, "n.csv", f'Page,Clicks\nhttps://e.com/a,"{text}"\nhttps://e.com/b,5\n')
+    t = load_export(p)
+    assert [r.clicks for r in t.rows] == [5] and t.bad_rows == 1
+    assert text in t.bad_sample
+
+
+def test_bad_rows_are_surfaced_in_notes_with_an_example(tmp_path):
+    p = write(tmp_path, "n.csv", 'Page,Clicks\nhttps://e.com/a,"3.5"\n')
+    rep = run_blog(tmp_path, gsc_csv=p, today=TODAY, use_git=False)
+    assert any("1 row(s) skipped" in n and "3.5" in n for n in rep.notes)
+
+
+def test_date_column_decay_wording_does_not_claim_two_exports(tmp_path):
+    latest = date(2026, 11, 1)
+    rows = "\n".join(f"{(latest - timedelta(days=i)).isoformat()},https://e.com/a,{1 if i < 90 else 3}"
+                     for i in range(180))
+    p = write(tmp_path, "d.csv", "Date,Page,Clicks\n" + rows + "\n")
+    rep = run_blog(tmp_path, gsc_csv=p, today=TODAY, use_git=False)
+    f = next(x for x in rep.findings if x.id == "blog.gsc.decay")
+    assert "two windows" in f.message and "two exports" not in f.message
+
+
+def test_share_is_labelled_by_its_basis(tmp_path):
+    p = write(tmp_path, "s.csv", "Query,Page,Clicks\nq,https://e.com/a,5\nq,https://e.com/b,5\n")
+    c = cannibalization(load_export(p))[0]
+    assert c["share_basis"] == "clicks"
+    full = cannibalization(load_export(FIX / "gsc" / "current.csv"))[0]
+    assert full["share_basis"] == "impressions"
+
+
+def test_export_guidance_is_accurate_about_dimension_tables():
+    with pytest.raises(GscError) as exc:
+        load_export(FIX / "gsc" / "missing-columns.csv")
+    msg = str(exc.value)
+    assert "one dimension" in msg and "Looker Studio" in msg and "API" in msg
+    assert "Performance with Query and Page dimensions" not in msg

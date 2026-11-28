@@ -576,3 +576,108 @@ def test_json_ld_in_a_fenced_example_is_not_read(tmp_path):
               '"dateModified":"2020-01-01"}</script>\n```\n')
     root = write_posts(tmp_path, {"p.md": post(updated="2026-02-02").replace("Body.", fenced)})
     assert not hits(run_blog(root, today=TODAY, use_git=False), "blog.dates.schema-mismatch")
+
+
+# --- review round: refresh semantics, confinement ---------------------------------------------
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
+class TestRefreshSemantics:
+    def repo(self, tmp_path, first_fm, second_fm, rename=False):
+        _git(tmp_path, "init", "-q")
+        p = tmp_path / "posts" / "a.md"
+        p.parent.mkdir()
+        body = "\nThe body stays exactly the same across both commits here.\n"
+        p.write_text("---\ntitle: T\ndescription: D\nauthor: A\n" + first_fm + "---\n" + body)
+        _git(tmp_path, "add", "-A")
+        _git(tmp_path, "commit", "-q", "-m", "one")
+        if rename:
+            new = tmp_path / "posts" / "b.md"
+            _git(tmp_path, "mv", "posts/a.md", "posts/b.md")
+            _git(tmp_path, "commit", "-q", "-m", "rename")
+            p = new
+        p.write_text("---\ntitle: T\ndescription: D\nauthor: A\n" + second_fm + "---\n" + body)
+        _git(tmp_path, "commit", "-aq", "-m", "two")
+        return p
+
+    def refresh(self, tmp_path):
+        return [f for f in run_blog(tmp_path, today=TODAY).findings
+                if f.id.startswith("blog.refresh.")]
+
+    def test_same_day_reformat_is_not_a_bump(self, tmp_path):
+        self.repo(tmp_path, "date: 2024-01-01\nupdated: 2024-02-01\n",
+                  'date: 2024-01-01\nupdated: "2024-02-01T00:00:00Z"\n')
+        assert not self.refresh(tmp_path)
+
+    def test_adding_updated_equal_to_date_is_not_a_bump(self, tmp_path):
+        self.repo(tmp_path, "date: 2024-01-01\n", "date: 2024-01-01\nupdated: 2024-01-01\n")
+        assert not self.refresh(tmp_path)
+
+    def test_moving_updated_backwards_is_not_a_bump(self, tmp_path):
+        self.repo(tmp_path, "date: 2024-01-01\nupdated: 2024-06-01\n",
+                  "date: 2024-01-01\nupdated: 2024-03-01\n")
+        assert not self.refresh(tmp_path)
+
+    def test_a_later_date_with_unchanged_body_still_warns(self, tmp_path):
+        self.repo(tmp_path, "date: 2024-01-01\nupdated: 2024-02-01\n",
+                  "date: 2024-01-01\nupdated: 2024-09-01\n")
+        assert [f.id for f in self.refresh(tmp_path)] == ["blog.refresh.no-content-change"]
+
+    def test_rename_is_followed(self, tmp_path):
+        self.repo(tmp_path, "date: 2024-01-01\nupdated: 2024-02-01\n",
+                  "date: 2024-01-01\nupdated: 2024-09-01\n", rename=True)
+        got = self.refresh(tmp_path)
+        assert [f.id for f in got] == ["blog.refresh.no-content-change"]
+
+    def test_single_commit_history_is_a_note_not_silence(self, tmp_path):
+        _git(tmp_path, "init", "-q")
+        (tmp_path / "a.md").write_text(post(updated="2026-02-01"))
+        _git(tmp_path, "add", "-A")
+        _git(tmp_path, "commit", "-q", "-m", "one")
+        rep = run_blog(tmp_path, today=TODAY)
+        assert any("history too short" in n and "1 post" in n for n in rep.notes)
+
+    def test_shallow_clone_is_a_note(self, tmp_path):
+        src = tmp_path / "src"
+        src.mkdir()
+        self.repo(src, "date: 2024-01-01\nupdated: 2024-02-01\n",
+                  "date: 2024-01-01\nupdated: 2024-09-01\n")
+        dst = tmp_path / "clone"
+        subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{src}", str(dst)],
+                       check=True, capture_output=True)
+        rep = run_blog(dst, today=TODAY)
+        assert any("shallow" in n for n in rep.notes)
+
+
+def test_image_paths_cannot_escape_the_root_even_via_dotdot_or_symlink(tmp_path):
+    outside = tmp_path / "outside.png"
+    outside.write_bytes(b"x")
+    root = tmp_path / "root"
+    root.mkdir()
+    try:
+        (root / "link.png").symlink_to(outside)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    body = "![alt text](../outside.png) ![other alt](/link.png)"
+    (root / "p.md").write_text(post().replace("Body.", body))
+    rep = run_blog(root, today=TODAY, use_git=False)
+    assert len(hits(rep, "blog.image.missing-file")) == 2
+
+
+def test_tilde_bom_utf16_and_non_utf8_xml_are_handled_before_the_doctype_check(tmp_path):
+    bomb = '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "A">]><rss><channel><title>&a;</title></channel></rss>'
+    (tmp_path / "rss.xml").write_bytes(bomb.encode("utf-16"))
+    (tmp_path / "feed.xml").write_bytes(
+        '<?xml version="1.0" encoding="ISO-8859-1"?><!DOCTYPE x [<!ENTITY a "A">]><rss/>'
+        .encode("latin-1") + b"\xe9")
+    rep = run_blog(tmp_path, today=TODAY, use_git=False)
+    assert hits(rep, "blog.feed.unsafe-xml", "rss.xml")
+    assert hits(rep, "blog.feed.unreadable", "feed.xml")
+
+
+def test_clean_utf16_feed_still_parses(tmp_path):
+    ok = ('<?xml version="1.0" encoding="UTF-16"?><rss version="2.0"><channel><title>T</title>'
+          '<link>https://e.com/</link><description>d</description></channel></rss>')
+    (tmp_path / "rss.xml").write_bytes(ok.encode("utf-16"))
+    rep = run_blog(tmp_path, today=TODAY, use_git=False)
+    assert not [f for f in rep.findings if f.id.startswith("blog.feed.") and f.id != "blog.feed.none"]

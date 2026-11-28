@@ -352,7 +352,7 @@ def cross_checks(run, html_files, xml_files, gsc_csv, gsc_prev_csv, use_git) -> 
         for b, tags in ranked[:MAX_SUGGESTIONS_PER_POST]:
             anchor = None
             if b.title and 4 <= len(b.title) <= 200:
-                m = re.search(re.escape(b.title), link_free, re.IGNORECASE)
+                m = re.search(re.escape(b.title), link_free[:200_000], re.IGNORECASE)
                 if m:
                     anchor = m.group(0)
             suggestions.append({"from": a.slug, "to": b.slug, "from_path": a.path,
