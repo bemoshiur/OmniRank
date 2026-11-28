@@ -407,6 +407,28 @@ outside the project (the token cache is mode 0600 and refused inside the reposit
 Tested against mocked responses only, never a real account. See
 [docs/connect/README.md](docs/connect/README.md).
 
+### GA4, Bing Webmaster Tools and IndexNow
+
+```bash
+omnirank connect ga4 tags --root . --expect-id G-XXXXXXXXXX    # offline tag check
+omnirank connect ga4 report --property 123456789 --start 2026-10-01 --end 2026-10-31 \
+  --preset ai-referrals                                         # read-only; a lower bound
+OMNIRANK_BING_API_KEY=... omnirank connect bing crawl-stats --site https://example.com/
+omnirank connect indexnow submit --host example.com --key KEY \
+  --changed-since origin/main --sitemap public/sitemap.xml      # dry run: sends nothing
+```
+
+Unreleased. GA4 is read-only: an offline check of your HTML for duplicate tags, wrong or
+missing measurement IDs, page_view switched off and Consent Mode defaults missing or late
+(findings only, it never measures traffic), Data API reports (channels, organic landing
+pages, countries, devices) and Admin API reads; AI-assistant referrals are reported as a
+lower bound because referrers are often stripped. Measurement Protocol is not built. Bing
+reads crawl, query and page stats, crawl issues and inbound links, and submits sitemaps and
+URLs within the live quota (dry run first). IndexNow makes a key, writes the key file inside
+the project, and submits only URLs whose files changed in git, mapped through the locator;
+it refuses mass resubmission. Google does not use IndexNow, so keep submitting sitemaps to
+Search Console. Tested against mocked responses only.
+
 ## Use OmniRank as a CI gate
 
 `omnirank sweep --fail-on <gates>` exits `1` when a named gate has an error-severity
@@ -610,6 +632,9 @@ applicable, and every command shown was actually run (recorded terminal output w
 | [connect/README.md](docs/connect/README.md) | `omnirank connect` and `omnirank doctor`: write confirmation, the action log, redaction, where credentials may live |
 | [connect/gsc.md](docs/connect/gsc.md) | `omnirank connect gsc`: Search Analytics, URL Inspection quota, derived reports, verification helper, Indexing API rule |
 | [connect/google-cloud.md](docs/connect/google-cloud.md) | Google Cloud setup: APIs to enable, OAuth client or service account, scopes |
+| [connect/ga4.md](docs/connect/ga4.md) | `omnirank connect ga4`: offline tag check, read-only reports, AI referrals as a lower bound |
+| [connect/bing.md](docs/connect/bing.md) | `omnirank connect bing`: Bing Webmaster stats and quota-aware submission |
+| [connect/indexnow.md](docs/connect/indexnow.md) | `omnirank connect indexnow`: key file and changed-URL submission |
 | [geo-artifacts-guide.md](docs/geo-artifacts-guide.md) | Generating the three GEO artifacts and the OpenNext/CloudFront 403 trap |
 | [ci-integration.md](docs/ci-integration.md) | GitHub Actions, GitLab CI, shell examples, and choosing `--fail-on` gates |
 | [claude-code-setup.md](docs/claude-code-setup.md) | Installing as a Claude Code plugin and the real trigger phrases per skill |

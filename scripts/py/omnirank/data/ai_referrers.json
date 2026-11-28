@@ -1,0 +1,42 @@
+{
+  "description": "AI assistants whose clicks can reach a site with a recognisable GA4 session source. Matching is EXACT on GA4's sessionSource value. Any count built from this list is a LOWER BOUND: many AI apps and in-app browsers strip the referrer, so their visits land in Direct or another channel.",
+  "checked_on": "2026-11-29",
+  "referrer_caveat": "Whether each assistant passes a referrer is NOT documented by the vendors except where 'evidence' says so; the hosts below are the assistants' own official domains.",
+  "entries": [
+    {
+      "name": "ChatGPT",
+      "session_sources": ["chatgpt.com", "chat.openai.com"],
+      "evidence": "OpenAI states ChatGPT search adds utm_source=chatgpt.com to referral URLs.",
+      "source": "https://help.openai.com/en/articles/12627856-publishers-and-developers-faq",
+      "checked_on": "2026-11-29"
+    },
+    {
+      "name": "Perplexity",
+      "session_sources": ["perplexity.ai", "www.perplexity.ai"],
+      "evidence": "Official product domain; referrer behaviour UNVERIFIED.",
+      "source": "https://www.perplexity.ai/",
+      "checked_on": "2026-11-29"
+    },
+    {
+      "name": "Google Gemini",
+      "session_sources": ["gemini.google.com"],
+      "evidence": "Official product domain; referrer behaviour UNVERIFIED.",
+      "source": "https://gemini.google.com/",
+      "checked_on": "2026-11-29"
+    },
+    {
+      "name": "Microsoft Copilot",
+      "session_sources": ["copilot.microsoft.com"],
+      "evidence": "Official product domain; referrer behaviour UNVERIFIED.",
+      "source": "https://copilot.microsoft.com/",
+      "checked_on": "2026-11-29"
+    },
+    {
+      "name": "Claude",
+      "session_sources": ["claude.ai"],
+      "evidence": "Official product domain; referrer behaviour UNVERIFIED.",
+      "source": "https://claude.ai/",
+      "checked_on": "2026-11-29"
+    }
+  ]
+}

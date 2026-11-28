@@ -47,7 +47,7 @@ omnirank = "omnirank.cli:main"
 include = ["omnirank*"]
 
 [tool.setuptools.package-data]
-omnirank = ["schemas/*.json"]
+omnirank = ["schemas/*.json", "data/*.json"]
 
 [tool.ruff]
 line-length = 100

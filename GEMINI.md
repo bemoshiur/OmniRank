@@ -46,6 +46,15 @@ generated from `.agents/skills/`. Do not hand-edit them: edit `AGENTS.md` or
    dry runs unless `--send`, and need the user's `y/N`. Pass `--send --yes` only when the user
    asked for that exact write. Never run `connect gsc login` for the user or handle its
    tokens; never use the Indexing API for normal pages (`connect gsc indexing-api` refuses).
+   `omnirank connect ga4 tags --root .` checks GA4/GTM tags offline (findings only);
+   `connect ga4 report|streams|key-events` are read-only (AI referrals are a lower bound).
+   `connect bing sites|crawl-stats|query-stats|page-stats|crawl-issues|backlinks|quota`
+   read Bing with `OMNIRANK_BING_API_KEY` (never print or ask for its value);
+   `connect bing submit-sitemap|submit-urls`, `connect indexnow submit` and
+   `connect indexnow key-file` are writes with the same dry-run and `y/N` rules. Submit to
+   IndexNow only URLs that really changed (`--changed-since REF --sitemap PATH`); never
+   pass `--all-confirmed` unless the user confirmed every URL changed. Google does not use
+   IndexNow.
 
 `audit` and `fix` are deprecated aliases of `sweep` and `prescribe`.
 

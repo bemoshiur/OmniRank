@@ -7,7 +7,8 @@ Every check reports one status:
 * ``problem`` -- something needs fixing (exit 1).
 
 Network calls happen only when a connector has credentials and ``--offline`` is not set,
-and only the cheapest read endpoint is called (Search Console: ``sites.list``).
+and only the cheapest read endpoint is called (Search Console: ``sites.list``; Bing:
+``GetUserSites``). GA4 is not called (it needs a property ID); IndexNow has no credential.
 """
 from __future__ import annotations
 
@@ -18,9 +19,9 @@ from importlib import metadata
 from pathlib import Path
 
 from ..config import ConfigError, load_config
-from . import google_auth
+from . import bing, google_auth
 from .confirm import ConfirmError, WriteAction
-from .constants import SCOPE_GSC_READONLY
+from .constants import GOOGLE_API_HOSTS, SCOPE_GA4_READONLY, SCOPE_GSC_READONLY
 from .gsc import GscClient, GscError
 from .http import ApiClient, ApiError
 from .secrets import redact
@@ -156,7 +157,8 @@ def gsc_check(root: Path, *, offline: bool, have_credentials: bool,
         return _check(name, "not checked", "--offline")
     try:
         source = google_auth.resolve_token_source([SCOPE_GSC_READONLY], project_root=root)
-        api = (api_factory or (lambda tok: ApiClient(tok, max_retries=2)))(source.token)
+        api = (api_factory or (lambda tok: ApiClient(
+            tok, max_retries=2, allowed_hosts=GOOGLE_API_HOSTS)))(source.token)
         sites = GscClient(api).list_sites()
     except google_auth.NoCredentials:
         return _check(name, "not checked", "no credentials")
@@ -172,16 +174,77 @@ def gsc_check(root: Path, *, offline: bool, have_credentials: bool,
                   "propert(y/ies) visible to this credential (sites.list)")
 
 
+ENV_INDEXNOW_KEY = "OMNIRANK_INDEXNOW_KEY"
+
+
+def other_credential_checks() -> list[dict]:
+    """Presence only: the values are never read into the report."""
+    out = []
+    for var, what in ((bing.ENV_BING_KEY, "Bing Webmaster API key"),
+                      (ENV_INDEXNOW_KEY, "IndexNow key (public by design)")):
+        present = bool(os.environ.get(var, "").strip())
+        out.append(_check(f"credential env:{var}", "present" if present else "absent",
+                          f"{what}; value not shown"))
+    return out
+
+
+def ga4_check(root: Path, *, have_credentials: bool) -> dict:
+    name = "connector ga4 (Analytics Data/Admin API)"
+    if not have_credentials:
+        return _check(name, "not checked", "no credentials")
+    cache = google_auth.TokenCache(project_root=root)
+    try:
+        data = cache.load() if cache.path.exists() else None
+    except google_auth.AuthError as exc:
+        return _check(name, "problem", str(exc))
+    scopes = data.get("scopes") if isinstance(data, dict) else None
+    if isinstance(scopes, list) and SCOPE_GA4_READONLY not in scopes and not (
+            os.environ.get("OMNIRANK_GOOGLE_ACCESS_TOKEN", "").strip()
+            or os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()):
+        return _check(name, "not checked", "the saved login lacks analytics.readonly; run "
+                      "`omnirank connect ga4 login --client-file PATH`")
+    return _check(name, "not checked", "no API call (every GA4 read needs a property ID); "
+                  "try `omnirank connect ga4 streams --property ID`")
+
+
+def bing_check(*, offline: bool, client_factory=None) -> dict:
+    name = "connector bing (Bing Webmaster API)"
+    if not os.environ.get(bing.ENV_BING_KEY, "").strip():
+        return _check(name, "not checked", "no credentials")
+    if offline:
+        return _check(name, "not checked", "--offline")
+    try:
+        key = bing.api_key_from_env()
+        client = (client_factory or (lambda k: bing.make_client(k, max_retries=2)))(key)
+        sites = client.sites()
+    except (ApiError, bing.BingError) as exc:
+        return _check(name, "problem", str(exc))
+    return _check(name, "ok", f"the API key works; {len(sites)} site(s) visible "
+                  "(GetUserSites)")
+
+
+def indexnow_check() -> dict:
+    present = bool(os.environ.get(ENV_INDEXNOW_KEY, "").strip())
+    return _check("connector indexnow", "not checked",
+                  "no credential needed (the key is public); "
+                  + ("key set in the environment" if present else
+                     f"no key in {ENV_INDEXNOW_KEY}: `omnirank connect indexnow key` makes one"))
+
+
 def run(root: str | Path, *, config_path: str | None = None, offline: bool = False,
-        api_factory=None) -> dict:
+        api_factory=None, bing_factory=None) -> dict:
     root = Path(root)
     checks = environment_checks()
     checks.append(config_check(root, config_path))
     checks.append(gitignore_check(root))
     creds, have = credential_checks(root)
     checks.extend(creds)
+    checks.extend(other_credential_checks())
     checks.append(gsc_check(root, offline=offline, have_credentials=have,
                             api_factory=api_factory))
+    checks.append(ga4_check(root, have_credentials=have))
+    checks.append(bing_check(offline=offline, client_factory=bing_factory))
+    checks.append(indexnow_check())
     problems = sum(1 for c in checks if c["status"] == "problem")
     return {"checks": checks, "problems": problems}
 

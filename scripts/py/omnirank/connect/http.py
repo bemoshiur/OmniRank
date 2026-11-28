@@ -8,15 +8,26 @@
 * A response that is not a JSON object (an HTML error page, a login page, a list, garbage)
   is an error whose message names the content type and size but never echoes the body.
 * ``sleep``, ``rng`` and ``now`` are injectable so tests never wait or depend on chance.
+* ``allowed_hosts``: when set, a request to any URL that is not ``https://<allowed host>/``
+  (default port, no user info) is refused BEFORE the credential is read or anything is sent,
+  so a bearer token or API key can only ever reach the hosts its connector expects.
+  Redirects are never followed (``follow_redirects=False``).
+* ``query_credential=(name, provider)``: for APIs whose only documented key transport is a
+  query parameter (Bing Webmaster ``apikey``). The parameter is added at send time, so the
+  URL in every message stays key-free; ``redact()`` also masks ``apikey=...`` and the
+  registered key value in any text that still carries it (e.g. a transport error).
+* ``raw=True``: a 2xx answer is returned as ``{"httpStatus": code}`` without parsing the
+  body (IndexNow answers 200/202 with an empty or non-JSON body). The size cap still applies.
 """
 from __future__ import annotations
 
 import json
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -78,6 +89,12 @@ def _error_detail(resp: _Resp) -> str:
                 desc = data.get("error_description")
                 tail = f" ({desc[:MAX_ERROR_MESSAGE]})" if isinstance(desc, str) else ""
                 return err[:60] + tail
+            msg = data.get("Message")              # Bing Webmaster: {"ErrorCode", "Message"}
+            if isinstance(msg, str):
+                code = data.get("ErrorCode")
+                prefix = (f"ErrorCode {code}: " if isinstance(code, int)
+                          and not isinstance(code, bool) else "")
+                return prefix + msg[:MAX_ERROR_MESSAGE]
     return f"non-JSON {ctype} response, {len(resp.content)} bytes (body not shown)"
 
 
@@ -89,7 +106,17 @@ class ApiClient:
                  max_retry_after: float = 300.0, max_bytes: int = 20_000_000,
                  max_total: float = MAX_TOTAL_SECONDS,
                  monotonic: Callable[[], float] = time.monotonic,
-                 timeout: float = 30.0):
+                 timeout: float = 30.0,
+                 allowed_hosts: Iterable[str] | None = None,
+                 query_credential: tuple[str, Callable[[], str]] | None = None):
+        if query_credential is not None:
+            if token_provider is not None:
+                raise ValueError("use either a bearer token provider or a query credential")
+            if not allowed_hosts:
+                raise ValueError("a query credential needs allowed_hosts")
+        self._allowed = (frozenset(h.casefold() for h in allowed_hosts)
+                         if allowed_hosts is not None else None)
+        self._query_credential = query_credential
         self._token = token_provider
         self._http = http or httpx.Client(timeout=timeout, follow_redirects=False,
                                           headers={"User-Agent": USER_AGENT})
@@ -101,9 +128,27 @@ class ApiClient:
     def _backoff(self, attempt: int) -> float:
         return self._rng() * min(self.max_delay, self.base_delay * (2 ** attempt))
 
+    def check_host(self, method: str, url: str) -> None:
+        """Refuse a URL outside the allow-list (no request, no credential read)."""
+        if self._allowed is None:
+            return
+        try:
+            parts = urlsplit(url)
+            port = parts.port
+        except ValueError:
+            raise ApiError(f"{method} {url[:200]}: not a valid URL; refusing to send") from None
+        host = (parts.hostname or "").casefold()
+        if (parts.scheme != "https" or host not in self._allowed or port not in (None, 443)
+                or parts.username is not None or parts.password is not None):
+            raise ApiError(f"{method} {url[:200]}: not an allowed host for this connector "
+                           f"(allowed: https://{', https://'.join(sorted(self._allowed))}); "
+                           "refusing to send")
+
     def request(self, method: str, url: str, *, json_body: object = None,
                 params: dict | None = None, form: dict | None = None,
-                auth: bool = True, max_retries: int | None = None) -> dict:
+                auth: bool = True, max_retries: int | None = None,
+                raw: bool = False) -> dict:
+        self.check_host(method, url)
         retries = self.max_retries if max_retries is None else max_retries
         started = self._monotonic()
 
@@ -119,10 +164,14 @@ class ApiClient:
         status: int | None = None
         for attempt in range(retries + 1):
             headers = {"Accept": "application/json"}
+            send_params = params
             if auth and self._token is not None:
                 headers["Authorization"] = f"Bearer {self._token()}"
+            if auth and self._query_credential is not None:
+                name, provider = self._query_credential
+                send_params = {**(params or {}), name: provider()}
             try:
-                resp = self._send(method, url, json=json_body, params=params, data=form,
+                resp = self._send(method, url, json=json_body, params=send_params, data=form,
                                   headers=headers)
             except httpx.TransportError as exc:
                 status, last = None, f"{type(exc).__name__}: {exc}"
@@ -143,6 +192,8 @@ class ApiClient:
                     pause(wait if wait is not None else self._backoff(attempt), last)
                     continue
                 break
+            if raw and 200 <= status < 300:
+                return {"httpStatus": status}
             return self._parse(method, url, resp)
         raise ApiError(f"{method} {url} failed after {retries + 1} attempt(s): "
                        f"{last}", status)
