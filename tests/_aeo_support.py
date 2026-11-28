@@ -4,7 +4,7 @@ from __future__ import annotations
 import html as htmllib
 import re
 
-from omnirank.aeo.extract import parse_page, sentences, visible_text
+from omnirank.aeo.extract import parse_page, visible_text
 from omnirank.apply import patch
 
 # Function words that may appear in proposed text even when the source page lacks them.
@@ -59,20 +59,20 @@ def _norm(s: str) -> str:
     return " ".join(s.split())
 
 
-def added_sentences_not_on_page(source_html: str, diff: str) -> list[str]:
-    """Sentences on added lines (comments and tags removed) that are not, word for word
-    after whitespace normalisation, a sentence of the source page. List markers may be
-    dropped (a typed "1. " becomes <li>)."""
+def added_blocks_not_on_page(source_html: str, diff: str) -> list[str]:
+    """Added text lines (comments and tags removed) that are not a contiguous run of the
+    source page's own text, in order. No sentence splitter is involved, so a splitter bug
+    cannot cancel itself out; a reordered or spliced answer is not contiguous and fails."""
     page = parse_page(source_html)
-    known: set[str] = set()
-    for tag in page.scope.find_all(["p", "li", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6"]):
-        for s in sentences(visible_text(tag)):
-            known.add(_norm(s))
-            known.add(_norm(_MARKER.sub("", s)))
+    blocks = [visible_text(t) for t in page.scope.find_all(
+        ["p", "li", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6"])]
+    joined = _norm(" ".join(blocks))
+    joined_unmarked = _norm(" ".join(_MARKER.sub("", b) for b in blocks))
     out = []
     for line in diff.splitlines():
         if not line.startswith("+") or line.startswith("+++"):
             continue
         text = _norm(htmllib.unescape(_TAG.sub(" ", _COMMENT.sub(" ", line[1:]))))
-        out += [s for s in (_norm(x) for x in sentences(text)) if s and s not in known]
+        if text and text not in joined and text not in joined_unmarked:
+            out.append(text)
     return out

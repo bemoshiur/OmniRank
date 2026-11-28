@@ -37,18 +37,15 @@ def para_after(html: str, heading_text: str) -> str:
 # --- rule 1: BLUF ---------------------------------------------------------------------
 
 
-def test_bluf_moves_buried_definition_under_h1():
+def test_a_buried_definition_is_advice_and_a_todo_never_a_reorder():
     src = load("define_en.html")
     res = run(src)
     found = by_id(res, "aeo.bluf.buried")
     assert len(found) == 1 and found[0].rule == 1 and found[0].evidence == "[experimental]"
+    assert found[0].after is None and "OMNIRANK-TODO: [aeo.bluf]" in found[0].todo
     after = apply_diff(src, res.diff)
-    answer = para_after(after, "What is Local SEO?")
-    assert answer.startswith("Local SEO is the practice of helping a business")
-    assert 40 <= len(answer.split()) <= 60
-    # the old second paragraph is gone, the welcome line is kept, nothing is lost
-    assert after.count("Business owners use it to reach nearby customers") == 1
-    assert "Welcome to our guide for business owners." in after
+    assert "<p>Welcome to our guide for business owners.</p>\n<p>Local SEO is the practice" in after
+    assert para_after(after, "What is Local SEO?").startswith("Welcome")     # nothing moved
 
 
 def test_bluf_finding_points_at_the_h1_paragraph_line():
@@ -56,7 +53,17 @@ def test_bluf_finding_points_at_the_h1_paragraph_line():
     found = by_id(run(src), "aeo.bluf.buried")[0]
     assert src.splitlines()[found.line - 1].startswith("<p>Welcome")
     assert found.before.startswith("Welcome to our guide")
-    assert found.after.startswith("Local SEO is the practice")
+
+
+def test_bluf_edits_never_change_the_order_of_the_pages_words():
+    from omnirank.aeo.extract import clean
+    src = load("define_en.html")
+    after = apply_diff(src, run(src).diff)
+
+    def body_text(html: str) -> str:
+        return clean(" ".join(visible_text(b) for s in parse_page(html).sections
+                              for b in [s.heading, *s.blocks]))
+    assert body_text(after) == body_text(src)
 
 
 def test_bluf_trims_a_long_first_paragraph_to_whole_sentences():
@@ -566,16 +573,14 @@ def test_mixed_bengali_and_english_is_flagged_unless_marked_with_lang():
 
 # --- Bengali page -------------------------------------------------------------------------------------------
 
-def test_bengali_page_buried_definition_moves_under_the_h1_with_no_new_words():
+def test_bengali_page_buried_definition_is_advice_with_no_new_words():
     src = load("bengali.html")
     res = run(src)
     assert res.lang == "bn" and res.intent == "define" and res.entity == "এসইও"
     found = by_id(res, "aeo.bluf.buried")
-    assert len(found) == 1
+    assert len(found) == 1 and found[0].after is None
     after = apply_diff(src, res.diff)
-    answer = para_after(after, "এসইও কী?")
-    assert answer.startswith("এসইও হলো এমন একটি প্রক্রিয়া")
-    assert 40 <= len(answer.split()) <= 60
+    assert para_after(after, "এসইও কী?") == "স্বাগতম আমাদের গাইডে।"       # not reordered
     assert invented_words(src, added_text(res.diff)) == []
 
 
@@ -777,7 +782,7 @@ def test_cli_file_json_reports_findings_and_never_writes(tmp_path):
     assert data["intent"] == "define" and data["entity"] == "Local SEO"
     first = next(f for f in data["findings"] if f["id"] == "aeo.bluf.buried")
     assert first["location"] == "index.html:11" and first["evidence"] == "[experimental]"
-    assert first["before"].startswith("Welcome") and first["has_diff"] is True
+    assert first["before"].startswith("Welcome") and first["todo"]
     assert data["diff"].startswith("--- a/index.html\n+++ b/index.html\n")
     assert page.read_bytes() == before
     assert sorted(p.name for p in tmp_path.iterdir()) == ["index.html"]
@@ -789,7 +794,7 @@ def test_cli_text_output_shows_file_line_before_after_and_the_diff(tmp_path):
     code, out, _ = cli(["aeo", "--file", str(page), "--root", str(tmp_path)])
     assert code == 1
     assert "[experimental] aeo.bluf.buried  index.html:11" in out
-    assert "before: Welcome to our guide" in out and "after:  Local SEO is the practice" in out
+    assert "before: Welcome to our guide" in out
     assert "OMNIRANK-TODO" in out and "nothing is written" in out
 
 
@@ -911,22 +916,22 @@ def test_the_question_page_converges_in_a_few_passes():
 
 # --- review fixes -----------------------------------------------------------------------------------------------------
 
-def test_every_added_sentence_is_an_original_sentence_of_the_page():
-    from tests._aeo_support import added_sentences_not_on_page
+def test_every_added_block_is_a_contiguous_run_of_the_pages_own_text():
+    from tests._aeo_support import added_blocks_not_on_page
     for name in ("define_en.html", "bengali.html"):
         src = load(name)
-        assert added_sentences_not_on_page(src, run(src, as_of=AS_OF).diff) == []
+        assert added_blocks_not_on_page(src, run(src, as_of=AS_OF).diff) == []
     q = QUESTION_PAGE.format(lead=LEAD)
-    assert added_sentences_not_on_page(q, run(q).diff) == []
+    assert added_blocks_not_on_page(q, run(q).diff) == []
     lst = TABLE.format(block="<p>1. Claim the profile.</p>\n<p>2. Add the hours.</p>\n<p>3. Ask for reviews.</p>\n")
-    assert added_sentences_not_on_page(lst, run(lst).diff) == []
+    assert added_blocks_not_on_page(lst, run(lst).diff) == []
 
 
 def test_the_sentence_checker_rejects_a_sentence_that_is_not_on_the_page():
-    from tests._aeo_support import added_sentences_not_on_page
+    from tests._aeo_support import added_blocks_not_on_page
     src = load("define_en.html")
     fake = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n+<p>Local SEO is the practice of helping a business grow.</p>\n"
-    assert added_sentences_not_on_page(src, fake)
+    assert added_blocks_not_on_page(src, fake)
 
 
 def test_the_word_checker_no_longer_strips_percent_or_currency_symbols():
@@ -1015,3 +1020,112 @@ def test_wording_does_not_assert_how_answer_engines_work():
     src = load("define_en.html")
     for f in run(src).findings:
         assert "answer engines lift" not in f.message
+
+
+# --- BLUF safety round ---------------------------------------------------------------------------------------------
+
+def scoped_page(sentences_: list[str], h1: str = "What is Foo?") -> str:
+    return (f"<html lang='en'><body><main><h1>{h1}</h1>\n<p>" + " ".join(sentences_)
+            + "</p>\n</main></body></html>")
+
+
+SCOPE = ("Everything on this page describes the discontinued legacy 1.x release only and is "
+         "kept here for reference by the maintainers.")
+DEFN = "Foo is a command line tool that converts documents between formats and runs on every major desktop platform."
+HOWEVER = "However, Foo is not supported on any current release and receives no further fixes of any kind from its team."
+SUPPORTS = "It supports fifteen output formats and reads input from files, pipes or network sockets in a single call."
+
+
+def test_a_cut_that_would_strip_a_scope_qualifier_is_refused():
+    src = scoped_page([SCOPE, DEFN, HOWEVER, SUPPORTS])
+    res = run(src)
+    found = by_id(res, "aeo.bluf.length") + by_id(res, "aeo.bluf.buried")
+    assert len(found) == 1 and found[0].after is None and found[0].todo
+    after = apply_diff(src, res.diff)
+    assert f"<p>{SCOPE} {DEFN} {HOWEVER} {SUPPORTS}</p>" in after       # paragraph untouched
+
+
+def test_a_cut_ending_on_a_sentence_that_leans_on_the_previous_one_is_refused():
+    p1 = ("Monthly plans renew automatically on the first day of each billing period and can be "
+          "cancelled at any time from the account page.")
+    p2 = ("This does not apply to annual plans, which end on their anniversary date and are never renewed "
+          "unless the owner opts in again by hand.")
+    src = ("<html lang='en'><body><main><h1>Billing</h1>\n"
+           f"<p>{p1}</p>\n<p>{p2} Support answers billing questions every weekday.</p>\n</main></body></html>")
+    res = run(src)
+    after = apply_diff(src, res.diff)
+    assert f"<p>{p2} Support answers billing questions every weekday.</p>" in after
+    assert by_id(res, "aeo.bluf.length")[0].after is None
+
+
+@pytest.mark.parametrize("word", ["However", "But", "Also", "It", "These", "Moreover", "Then"])
+def test_a_boundary_before_a_dependent_sentence_is_refused(word):
+    base = ("Foo is a command line tool that converts documents between formats and runs on every "
+            "major desktop platform used by small teams today.")
+    second = "Foo reads input from files, pipes or network sockets in a single call without extra setup or any configuration file."
+    dependent = f"{word} the converter keeps the original file untouched and writes a new copy beside it and it never asks the user a question first."
+    src = scoped_page([base, second, dependent])
+    found = by_id(run(src), "aeo.bluf.length")
+    assert found and found[0].after is None
+
+
+def test_a_cut_is_still_made_when_the_boundary_is_independent():
+    base = ("Foo is a command line tool that converts documents between formats and runs on every "
+            "major desktop platform used by small teams today.")
+    second = "Foo reads input from files, pipes or network sockets in a single call without extra setup or any configuration file."
+    third = "The converter keeps the original file untouched and writes a new copy beside it and it never asks the user a question first."
+    src = scoped_page([base, second, third])
+    found = by_id(run(src), "aeo.bluf.length")
+    assert found and found[0].after == f"{base} {second}"
+
+
+def test_sentences_do_not_split_after_abbreviations_or_before_digits_and_lowercase():
+    assert sentences("The firm employs approx. 40 people across three offices.") == [
+        "The firm employs approx. 40 people across three offices."]
+    assert sentences("Acme Ltd. operates here. Next one.") == ["Acme Ltd. operates here.", "Next one."]
+    assert sentences("It ended at no. 5 on the list. Done.") == ["It ended at no. 5 on the list.", "Done."]
+    assert sentences("It was cheap. 40 people came.") == ["It was cheap. 40 people came."]
+    assert sentences("We tried it. then left.") == ["We tried it. then left."]
+    assert sentences("First one. Second one.") == ["First one.", "Second one."]
+
+
+def test_the_page_checker_does_not_share_the_splitter_under_test():
+    from tests._aeo_support import added_blocks_not_on_page
+    src = load("define_en.html")
+    reordered = ("--- a/x\n+++ b/x\n@@ -1 +1 @@\n+<p>Business owners use it to reach nearby customers who are "
+                 "ready to visit or call. Local SEO is the practice of helping a business appear in searches "
+                 "made near its location.</p>\n")
+    assert added_blocks_not_on_page(src, reordered)          # words are all there, order is not
+
+
+def test_a_heading_must_keep_every_word_of_the_old_heading():
+    base = ("<html lang='en'><body><main><h1>Guide</h1><p>Intro.</p><h2>{h}</h2>"
+            "<p>{q} Plans start monthly.</p><h2>Other</h2><p>Text.</p></main></body></html>")
+    assert by_id(run(base.format(h="Build speed", q="Are you tired of slow builds?")),
+                 "aeo.question-heading.convert") == []
+    assert by_id(run(base.format(h="Pricing plans", q="How is pricing set?")),
+                 "aeo.question-heading.convert") == []
+    assert by_id(run(base.format(h="Pricing", q="How is your pricing set?")),
+                 "aeo.question-heading.convert") == []
+    assert by_id(run(base.format(h="Pricing", q="How is pricing set?")), "aeo.question-heading.convert")
+
+
+def test_semantic_and_freshness_tags_are_the_documented_ones():
+    src = ("<html lang='en'><body><h1>Topic</h1>\n<p>" + LEAD40 + "</p></body></html>")
+    assert by_id(run(src), "aeo.semantic.main")[0].evidence == "[guideline]"
+
+
+def test_a_qualifier_left_behind_by_the_cut_blocks_the_cut():
+    a = "Foo is a command line tool that converts documents between formats and runs on every major desktop platform used by small teams today."
+    b = "Foo reads input from files, pipes or network sockets in a single call without extra setup or any configuration file."
+    c = "The project is maintained for the legacy 1.x release only and receives no new features or fixes of any other kind at all."
+    src = scoped_page([a, b, c], h1="Foo overview")
+    found = by_id(run(src), "aeo.bluf.length")
+    assert found and found[0].after is None and "scopes or qualifies" in found[0].message
+    assert f"<p>{a} {b} {c}</p>" in apply_diff(src, run(src).diff)
+
+
+def test_the_scope_page_with_a_non_entity_heading_is_refused_on_the_contrast_word():
+    src = scoped_page([SCOPE, DEFN, HOWEVER, SUPPORTS], h1="Foo overview")
+    found = by_id(run(src), "aeo.bluf.length")
+    assert found and found[0].after is None and "However" in found[0].message
