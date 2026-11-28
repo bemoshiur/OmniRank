@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `omnirank aeo <url|--file PATH> [--root .] [--json]`: checks one page against the twelve
+  on-page answer-engine rules (answer first under the H1 and question headings, question
+  headings that are never all of them, self-contained passages, sourced facts, real
+  lists and tables, definition sentences, entity consistency, freshness, author and
+  provenance, semantic HTML, quote-ability, language incl. mixed Bengali/English). Each
+  finding has `file:line` (via the locator when `--root` is given), before/after text and
+  an evidence tag; the edits it can make safely are one unified diff in the format
+  `omnirank apply` parses. It never invents copy or statistics: rewrites only move, trim
+  or restate text already on the page, and a missing fact becomes an
+  `<!-- OMNIRANK-TODO: ... -->` block. It writes nothing; applying the diff through
+  `omnirank apply` is not built. See [docs/aeo-onpage.md](docs/aeo-onpage.md).
 - `omnirank sweep` — the new primary name for the site-scoring command (formerly `audit`).
   Same flags, same output, same exit codes.
 - `omnirank prescribe` — the new primary name for the diff-preview command (formerly

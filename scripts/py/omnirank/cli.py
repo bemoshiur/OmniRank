@@ -531,6 +531,17 @@ def _build_parser() -> argparse.ArgumentParser:
         "validate", help="Check JSON-LD in a file (.json/.html) or URL")
     val.add_argument("target", metavar="PATH|URL")
     val.add_argument("--json", action="store_true", help="Emit the report as JSON")
+
+    aeo = sub.add_parser(
+        "aeo", help="Check a page against the 12 on-page AEO rules and propose sourced "
+                    "diffs. Writes nothing.")
+    aeo.add_argument("url", nargs="?", help="Page URL to fetch (or use --file)")
+    aeo.add_argument("--file", metavar="PATH", help="Local HTML file to check")
+    aeo.add_argument("--root", default=None,
+                     help="Project root: findings then name the source file and line "
+                          "(locator), and diffs are built against it")
+    aeo.add_argument("--json", action="store_true",
+                     help="Emit {target, intent, entity, findings, diff, ...} as JSON")
     return parser
 
 
@@ -553,6 +564,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "undo":
         return _run_undo(args)
+
+    if args.command == "aeo":
+        from .aeo.runner import run_aeo
+
+        return run_aeo(args)
 
     if args.command not in {"sweep", "geo", "prescribe", "apply"}:
         return 2
