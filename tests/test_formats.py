@@ -142,3 +142,16 @@ def test_deprecated_audit_accepts_the_flags(tmp_path, capsys):
 def test_prescribe_does_not_get_the_flags():
     with pytest.raises(SystemExit):
         main(["prescribe", SITE, "--sarif", "x.sarif"])
+
+
+def test_junit_well_formed_with_illegal_xml_characters():
+    obs = f"x\x00y\x0b￾z￿ {BENGALI} \ud800"
+    rep = _report([_finding("seo.h1.missing", observed=obs, gate="h\x01")],
+                  not_evaluated=[{"gate": "g\x02", "reason": "page-unreachable",
+                                  "url": "https://x.example/\x00"}])
+    root = ET.fromstring(to_junit(rep))  # must not raise
+    failure = root.find(".//failure")
+    assert BENGALI in failure.text
+    assert "\x00" not in failure.text and "�" in failure.text
+    sarif = to_sarif(rep)
+    assert json.loads(json.dumps(sarif)) == sarif
