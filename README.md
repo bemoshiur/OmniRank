@@ -512,6 +512,10 @@ Read [CONTRIBUTING.md](.github/CONTRIBUTING.md) before opening a pull request â€
 the non-negotiables (real-only data, never claiming an unevaluated gate passed, `env:`
 secrets only) and the test-driven workflow this project enforces on itself.
 
+How decisions are made is in [GOVERNANCE.md](GOVERNANCE.md), the plan is in
+[ROADMAP.md](ROADMAP.md) (a plan, not a promise), and starter tasks are drafted in
+[docs/good-first-issues.md](docs/good-first-issues.md).
+
 If OmniRank caught something on your site that you'd otherwise have shipped broken, a star
 helps the next person searching "AEO audit tool" find it too â€” that's the only ask.
 
