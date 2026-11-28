@@ -429,6 +429,23 @@ the project, and submits only URLs whose files changed in git, mapped through th
 it refuses mass resubmission. Google does not use IndexNow, so keep submitting sitemaps to
 Search Console. Tested against mocked responses only.
 
+### Yandex and Naver
+
+```bash
+OMNIRANK_YANDEX_TOKEN=... omnirank connect yandex hosts
+omnirank connect yandex verification --host-id https:example.com:443   # prints where to place the code
+omnirank connect naver checklist --site https://example.com            # no network
+omnirank connect naver check --root .                                  # offline readiness report
+```
+
+Unreleased. Yandex uses the official Webmaster API v4 with your OAuth token: list sites,
+summary, sitemaps, and verification instructions that never claim success; adding a site,
+asking Yandex to verify it and adding a sitemap are dry runs unless `--send` and need your
+`y/N`. Naver has no official API OmniRank could verify, so `connect naver` prints the console
+checklist and reports on your own sitemap, robots.txt and pages offline (it never advises
+allowing or blocking its crawler). Nothing was run against a real Yandex or Naver account;
+the auth scheme word and Naver details are marked UNVERIFIED in the docs.
+
 ## Use OmniRank as a CI gate
 
 `omnirank sweep --fail-on <gates>` exits `1` when a named gate has an error-severity
@@ -633,6 +650,8 @@ applicable, and every command shown was actually run (recorded terminal output w
 | [connect/gsc.md](docs/connect/gsc.md) | `omnirank connect gsc`: Search Analytics, URL Inspection quota, derived reports, verification helper, Indexing API rule |
 | [connect/google-cloud.md](docs/connect/google-cloud.md) | Google Cloud setup: APIs to enable, OAuth client or service account, scopes |
 | [connect/ga4.md](docs/connect/ga4.md) | `omnirank connect ga4`: offline tag check, read-only reports, AI referrals as a lower bound |
+| [connect/yandex.md](docs/connect/yandex.md) | `omnirank connect yandex`: Yandex Webmaster hosts, sitemaps, verification helper, gated writes |
+| [connect/naver.md](docs/connect/naver.md) | `omnirank connect naver`: guided checklist and offline readiness report |
 | [connect/bing.md](docs/connect/bing.md) | `omnirank connect bing`: Bing Webmaster stats and quota-aware submission |
 | [connect/indexnow.md](docs/connect/indexnow.md) | `omnirank connect indexnow`: key file and changed-URL submission |
 | [geo-artifacts-guide.md](docs/geo-artifacts-guide.md) | Generating the three GEO artifacts and the OpenNext/CloudFront 403 trap |

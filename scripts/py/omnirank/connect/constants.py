@@ -162,3 +162,58 @@ INDEXNOW_RESPONSES = {
          "protocol",
     429: "Too many requests: the engine is rate-limiting this site (possible spam)",
 }
+
+# --- Yandex Webmaster API v4 (spec 10.6), checked 2026-11-29 --------------------------------
+# Official reference pages read on 2026-11-29 (https://yandex.com/dev/webmaster/doc/en/):
+#   reference/user (GET /v4/user -> {"user_id"}), reference/hosts (GET .../hosts),
+#   reference/hosts-add-site (POST .../hosts, body {"host_url"} -> 201 {"host_id"}),
+#   reference/host-verification-get / host-verification-post / concepts/verification,
+#   reference/host-id-summary (GET .../hosts/{host-id}/summary),
+#   reference/host-user-added-sitemaps-get and -post.
+YANDEX_BASE = "https://api.webmaster.yandex.net/v4"
+YANDEX_HOSTS = ("api.webmaster.yandex.net",)
+YANDEX_SOURCE = "https://yandex.com/dev/webmaster/doc/en/"
+# Authorization header: the Yandex Webmaster pages say only that the token is accepted "in
+# the Authorization HTTP header" (no scheme shown). The scheme `OAuth` is taken from Yandex's
+# own Turbo API page (tech.yandex.com/dev/turbo/doc/api/oauth.html: `Authorization: OAuth
+# oauth_token`), found through search on 2026-11-29: UNVERIFIED for the Webmaster API itself.
+YANDEX_AUTH_SCHEME = "OAuth"
+# OAuth scopes `webmaster:hostinfo` (reads) and `webmaster:verify` (verification, add host)
+# are named only in the Russian guide's search summary: UNVERIFIED (the English page names none).
+YANDEX_SCOPES = ("webmaster:hostinfo", "webmaster:verify")
+YANDEX_OAUTH_GUIDE = "https://yandex.com/dev/webmaster/doc/en/tasks/how-to-get-oauth"
+# POST .../verification?verification_type=<one of>
+YANDEX_VERIFICATION_TYPES = ("DNS", "HTML_FILE", "META_TAG")
+# Verification placement (concepts/verification): meta name `yandex-verification`; HTML file
+# `yandex_<code>.html` in the site root (Yandex's English API page shows a garbled pattern
+# "yandex_<confirmation code.>html"; the support page and the file's `.html` extension read
+# as `yandex_<code>.html`: the exact file name is shown by Yandex Webmaster itself, so
+# OmniRank tells the owner to compare); DNS TXT value `yandex-verification: <code>`.
+YANDEX_META_NAME = "yandex-verification"
+YANDEX_FILE_PREFIX = "yandex_"
+YANDEX_TXT_PREFIX = "yandex-verification: "
+YANDEX_VERIFICATION_STATES = ("NONE", "VERIFIED", "IN_PROGRESS", "VERIFICATION_FAILED",
+                              "INTERNAL_ERROR")
+# Sitemap list paging: `limit` 1..100 (default 100), `offset` = the sitemap id to start after.
+YANDEX_SITEMAPS_PAGE = 100
+# Hosts limit stated on the add-site page: 1703 sites per user. Rate limits: UNVERIFIED (not
+# found on the pages read); OmniRank honours 429/Retry-After like every connector.
+YANDEX_HOSTS_LIMIT = 1703
+
+# --- Naver Search Advisor (spec 10.6), checked 2026-11-29 -------------------------------------
+# https://searchadvisor.naver.com could NOT be fetched from this environment on 2026-11-29
+# (the fetch tool refused the host), so NOTHING below is read from a Naver official page.
+# The facts come from third-party guides found by search (Wix support, inblog.ai) and are
+# marked UNVERIFIED where used. No official API for site verification, sitemap or RSS
+# submission was found; `connect naver` therefore calls NO Naver endpoint.
+NAVER_CONSOLE = "https://searchadvisor.naver.com/"         # UNVERIFIED (not fetched)
+NAVER_META_NAME = "naver-site-verification"                # UNVERIFIED (third-party guides)
+# Crawler tokens: the spec names Yeti and NaverBot. Naver's docs were not readable, so these
+# are reported as the owner's list of tokens to check, not as verified official names.
+NAVER_CRAWLER_TOKENS = ("Yeti", "NaverBot")
+# Sitemap limits are the sitemaps.org protocol (https://www.sitemaps.org/protocol.html):
+# at most 50,000 URLs and 50 MB (52,428,800 bytes) uncompressed per file. Naver's own limits
+# were not read: UNVERIFIED that Naver applies the same numbers.
+SITEMAP_MAX_URLS = 50_000
+SITEMAP_MAX_BYTES = 52_428_800
+SITEMAP_SOURCE = "https://www.sitemaps.org/protocol.html"

@@ -16,6 +16,8 @@
   query parameter (Bing Webmaster ``apikey``). The parameter is added at send time, so the
   URL in every message stays key-free; ``redact()`` also masks ``apikey=...`` and the
   registered key value in any text that still carries it (e.g. a transport error).
+* ``auth_scheme``: the Authorization scheme word (``Bearer`` by default; Yandex Webmaster
+  uses ``OAuth``). ``auth_hint`` replaces the Google-specific 401/403 advice.
 * ``raw=True``: a 2xx answer is returned as ``{"httpStatus": code}`` without parsing the
   body (IndexNow answers 200/202 with an empty or non-JSON body). The size cap still applies.
 """
@@ -23,6 +25,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -37,6 +40,10 @@ from .secrets import redact
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 MAX_TOTAL_SECONDS = 120.0       # wall-clock budget for one request including all retries
 MAX_ERROR_MESSAGE = 300
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9._-]{0,19}\Z", re.ASCII)
+GOOGLE_AUTH_HINT = ("check the credential, its OAuth scopes, that the API is enabled in "
+                    "the Google Cloud project, and that this account has access to the "
+                    "property (`omnirank doctor`)")
 
 
 @dataclass(frozen=True)
@@ -89,6 +96,13 @@ def _error_detail(resp: _Resp) -> str:
                 desc = data.get("error_description")
                 tail = f" ({desc[:MAX_ERROR_MESSAGE]})" if isinstance(desc, str) else ""
                 return err[:60] + tail
+            code = data.get("error_code")          # Yandex Webmaster: {"error_code", ...}
+            msg = data.get("error_message")
+            if isinstance(code, str) or isinstance(msg, str):
+                parts = [code[:60]] if isinstance(code, str) else []
+                if isinstance(msg, str):
+                    parts.append(msg[:MAX_ERROR_MESSAGE])
+                return ": ".join(parts)
             msg = data.get("Message")              # Bing Webmaster: {"ErrorCode", "Message"}
             if isinstance(msg, str):
                 code = data.get("ErrorCode")
@@ -108,7 +122,11 @@ class ApiClient:
                  monotonic: Callable[[], float] = time.monotonic,
                  timeout: float = 30.0,
                  allowed_hosts: Iterable[str] | None = None,
-                 query_credential: tuple[str, Callable[[], str]] | None = None):
+                 query_credential: tuple[str, Callable[[], str]] | None = None,
+                 auth_scheme: str = "Bearer", auth_hint: str = GOOGLE_AUTH_HINT):
+        if not _SCHEME.match(auth_scheme):
+            raise ValueError("auth_scheme must be a plain token such as Bearer or OAuth")
+        self._scheme, self._auth_hint = auth_scheme, auth_hint
         if query_credential is not None:
             if token_provider is not None:
                 raise ValueError("use either a bearer token provider or a query credential")
@@ -166,7 +184,7 @@ class ApiClient:
             headers = {"Accept": "application/json"}
             send_params = params
             if auth and self._token is not None:
-                headers["Authorization"] = f"Bearer {self._token()}"
+                headers["Authorization"] = f"{self._scheme} {self._token()}"
             if auth and self._query_credential is not None:
                 name, provider = self._query_credential
                 send_params = {**(params or {}), name: provider()}
@@ -221,9 +239,7 @@ class ApiClient:
             detail = _error_detail(resp)
             hint = ""
             if status in (401, 403):
-                hint = (" -- check the credential, its OAuth scopes, that the API is enabled in "
-                        "the Google Cloud project, and that this account has access to the "
-                        "property (`omnirank doctor`)")
+                hint = f" -- {self._auth_hint}"
             raise ApiError(f"{method} {url} -> HTTP {status}: {detail}{hint}", status)
         if not resp.content.strip():
             return {}

@@ -172,6 +172,24 @@ All notable changes to this project are documented here. The format follows
   pagination stops after 200 requests or a page with no usable row; the write prompt shows
   the public IndexNow key and notes how many values it masked; the IndexNow participant
   wording now cites indexnow.org; docs/connect/ga4.md has Google's IP-handling statement.
+- `omnirank connect yandex user|hosts|summary|sitemaps|verification|add-host|verify|add-sitemap`:
+  the official Yandex Webmaster API v4 with the OAuth token from `OMNIRANK_YANDEX_TOKEN`
+  only (sent in the `Authorization` header to `api.webmaster.yandex.net` only). Reads are
+  validated against the documented shapes. `verification` prints the exact meta tag, HTML
+  file and DNS TXT placement and quotes the state Yandex reports; it never claims the site is
+  verified. `add-host`, `verify` (meta tag, HTML file or DNS) and `add-sitemap` are writes:
+  dry run unless `--send`, y/N or `--yes`, logged before sending, never retried, sitemap
+  must be on the host. The `OAuth` scheme word and the OAuth permission names are UNVERIFIED
+  (not on the Webmaster pages read). `ApiClient` gained `auth_scheme`/`auth_hint` and reads
+  Yandex's `error_code`/`error_message` bodies. See [docs/connect/yandex.md](docs/connect/yandex.md).
+- `omnirank connect naver checklist|check`: no official Naver API for verification or
+  sitemap/RSS submission was found (and Naver's pages could not be fetched), so this is a
+  guided checklist (HTML tag/file verification, sitemap, RSS, robots.txt) plus an offline
+  readiness report: sitemap well-formedness and the 50,000-URL / 50 MB limits (sitemaps.org),
+  what robots.txt says for `Yeti` and `NaverBot` (reported, never advised), feed links and
+  Korean-language signals, all evidence-tagged and bounded. It calls no Naver service. Naver
+  specifics are marked UNVERIFIED. See [docs/connect/naver.md](docs/connect/naver.md).
+- `omnirank doctor` also reports `OMNIRANK_YANDEX_TOKEN` presence (never the value).
 - `omnirank doctor` also reports `OMNIRANK_BING_API_KEY` and `OMNIRANK_INDEXNOW_KEY`
   presence (never values), calls Bing `GetUserSites` when a key is set and `--offline` is
   not, and notes when the saved Google login lacks `analytics.readonly`.
