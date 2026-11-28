@@ -1,5 +1,7 @@
 # FAQ
 
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+
 Direct answers, verified against the source in `scripts/py/omnirank/` and `schemas/`.
 See [troubleshooting.md](troubleshooting.md) for error text and
 [audit-guide.md](audit-guide.md) / [geo-artifacts-guide.md](geo-artifacts-guide.md) for

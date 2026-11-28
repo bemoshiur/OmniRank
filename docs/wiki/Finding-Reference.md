@@ -119,7 +119,7 @@ Two coverage tests (`tests/test_registry.py`) assert the registry and the emitti
 | `advisory` | 16 | Two opposite correct answers exist; only the owner can choose |
 | `infrastructure` | 12 | No source edit exists; the fix lives in CDN, origin or build config |
 
-Only the 4 `mechanical` ids — `seo.canonical.chained`, `seo.canonical.missing`, `seo.canonical.relative`, `seo.schema.no-context` — have a fix generator in `omnirank prescribe` today, unchanged since v0.3.0. That is intentional, not a gap to be embarrassed about: see [[Fix-Tiers-and-Applicability]] for why every other tier ceilings at `unsafe` or `display-only` regardless of how confidently the locator finds the file. All 19 new v0.4.0 ids landed outside the `mechanical` tier — a `security` header gap is `infrastructure` (the fix is a CDN/origin config change, not a source edit), and every contradiction gate is `advisory` (the site has two opposite correct fixes and only the owner knows which one is intended).
+Only the 4 `mechanical` ids — `seo.canonical.chained`, `seo.canonical.missing`, `seo.canonical.relative`, `seo.schema.no-context` — have a fix generator in `omnirank fix` (now `prescribe`) today, unchanged since v0.3.0. That is intentional, not a gap to be embarrassed about: see [[Fix-Tiers-and-Applicability]] for why every other tier ceilings at `unsafe` or `display-only` regardless of how confidently the locator finds the file. All 19 new v0.4.0 ids landed outside the `mechanical` tier — a `security` header gap is `infrastructure` (the fix is a CDN/origin config change, not a source edit), and every contradiction gate is `advisory` (the site has two opposite correct fixes and only the owner knows which one is intended).
 
 ## Why is `seo.crawl-hygiene.*` marked unreachable?
 

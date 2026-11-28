@@ -25,7 +25,7 @@ ground truth an AI engine can cite directly.
 
 ![Terminal recording of `omnirank audit` scoring a live site and printing a prioritised fix list](.github/assets/demo.gif)
 
-*Real terminal output from `omnirank audit https://example.com` — nothing staged, nothing cropped.*
+*Real terminal output from `omnirank audit https://example.com` — nothing staged, nothing cropped. The command was named `audit` (now `sweep`) when this was recorded.*
 
 ## SEO, AEO and GEO read the same HTML
 
@@ -45,7 +45,7 @@ descriptive headings. If OmniRank asked your page to do these things, it does th
 
 ## Audit any site in one command
 
-> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
 
 OmniRank is not published to PyPI, npm or a container registry — install it from source
 into a virtual environment. Homebrew and other PEP 668-managed Python installs refuse a
@@ -57,7 +57,7 @@ python3 -m venv .venv && source .venv/bin/activate && make install
 python3 -m omnirank.cli sweep https://example.com
 ```
 
-Real output, captured against `https://example.com`:
+Real output, captured against `https://example.com`. Recorded terminal output below was captured under the old names (`audit`/`fix`).
 
 ```
 OmniRank 0.2.0 — https://example.com
@@ -468,7 +468,7 @@ answered in [docs/faq.md](docs/faq.md).
 ## Documentation and guides
 
 Every page is verified against the v0.2.0 source, generated from the JSON Schema where
-applicable, and every command shown was actually run.
+applicable, and every command shown was actually run (recorded terminal output was captured under the old names `audit`/`fix`).
 
 | Guide | Covers |
 |---|---|

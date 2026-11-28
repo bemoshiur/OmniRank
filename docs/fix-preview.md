@@ -1,6 +1,6 @@
 # Fix preview (`omnirank prescribe`)
 
-> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than release 0.4.0); `audit` and `fix` are the only names in the 0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr. Recorded terminal output below was captured under the old names (`audit`/`fix`).
 
 `omnirank prescribe` answers the question every other SEO tool cannot: **which file is
 wrong?** It runs an audit, resolves each finding's URL to a source file, and prints

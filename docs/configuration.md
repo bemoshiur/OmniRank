@@ -1,5 +1,7 @@
 # Configuration reference
 
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+
 `omnirank.config.json` is optional — `omnirank sweep <url>` and `omnirank geo <url>` both
 work with zero configuration. Since the in-memory config a bare URL builds has no `geo`
 section, a bare `omnirank geo <url>` also has no configured `geo.license` — as of v0.2.1

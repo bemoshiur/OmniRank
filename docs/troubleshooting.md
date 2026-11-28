@@ -1,5 +1,7 @@
 # Troubleshooting
 
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+
 Real problems with real error text, each reproduced on this machine against v0.1.1.
 
 ## `error: externally-managed-environment`
