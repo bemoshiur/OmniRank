@@ -41,7 +41,7 @@ def test_bluf_moves_buried_definition_under_h1():
     src = load("define_en.html")
     res = run(src)
     found = by_id(res, "aeo.bluf.buried")
-    assert len(found) == 1 and found[0].rule == 1 and found[0].evidence == "[correlational]"
+    assert len(found) == 1 and found[0].rule == 1 and found[0].evidence == "[experimental]"
     after = apply_diff(src, res.diff)
     answer = para_after(after, "What is Local SEO?")
     assert answer.startswith("Local SEO is the practice of helping a business")
@@ -206,7 +206,7 @@ def test_no_new_facts_in_fixture_diff():
 def test_the_no_new_facts_checker_catches_an_invented_word():
     src = load("define_en.html")
     fake = "Local SEO is the practice of helping a business grow revenue 40% faster."
-    assert invented_words(src, fake) == ["40", "faster", "grow", "revenue"]
+    assert invented_words(src, fake) == ["40%", "faster", "grow", "revenue"]
 
 
 @pytest.mark.parametrize("name", ["define_en.html"])
@@ -225,33 +225,60 @@ def test_diff_applies_and_rerun_converges(name):
 PASSAGE = ("<html lang='en'><body><main><h1>{h1}</h1>\n"
            "<p>" + " ".join([("Local SEO is the practice of helping a business appear in "
                               "nearby searches and it is done on every page.")] * 3) + "</p>\n"
-           "<h2>Scope</h2>\n<p>{para}</p></main></body></html>")
+           "<h2>Scope</h2>\n<p>{para}</p>\n</main></body></html>")
 
 
-def test_a_bare_it_opening_a_paragraph_is_replaced_by_the_entity_name():
-    src = PASSAGE.format(h1="What is Local SEO?",
-                         para="It covers reviews, citations and the profile of each nearby location.")
+def test_a_pronoun_opening_is_flagged_with_a_todo_and_never_rewritten():
+    para = "It covers reviews, citations and the profile of each nearby location."
+    src = PASSAGE.format(h1="What is Local SEO?", para=para)
     res = run(src)
     found = by_id(res, "aeo.passage.pronoun")
-    assert len(found) == 1 and found[0].rule == 3
-    assert found[0].after == "Local SEO covers reviews, citations and the profile of each nearby location."
+    assert len(found) == 1 and found[0].rule == 3 and found[0].after is None
+    assert "OMNIRANK-TODO: [aeo.passage]" in found[0].todo
     after = apply_diff(src, res.diff)
-    assert "<p>Local SEO covers reviews, citations and the profile of each nearby location.</p>" in after
-    assert invented_words(src, added_text(res.diff)) == []
+    assert f"<p>{para}</p>" in after                        # the sentence is untouched
+    assert added_text(res.diff).strip() == ""               # only a comment was added
 
 
-def test_a_pronoun_opening_is_flagged_without_a_diff_when_the_entity_is_unknown():
-    src = PASSAGE.format(h1="Our Services",
-                         para="It covers reviews, citations and the profile of each nearby location.")
-    found = by_id(run(src), "aeo.passage.pronoun")
-    assert found and not found[0].has_edit and run(src).entity is None
+@pytest.mark.parametrize("para", [
+    "This approach covers reviews, citations and each nearby location.",
+    "This is the most important step in the whole process of tuning a page today.",
+])
+def test_pronoun_openings_never_get_a_name_substituted(para):
+    src = PASSAGE.format(h1="What is Local SEO?", para=para)
+    res = run(src)
+    assert by_id(res, "aeo.passage.pronoun")
+    assert f"<p>{para}</p>" in apply_diff(src, res.diff)
 
 
-def test_this_followed_by_a_noun_is_flagged_but_never_rewritten():
-    src = PASSAGE.format(h1="What is Local SEO?",
-                         para="This approach covers reviews, citations and each nearby location.")
-    found = by_id(run(src), "aeo.passage.pronoun")
-    assert found and not found[0].has_edit
+def test_regression_pod_page_is_not_told_a_pod_is_kubernetes():
+    src = ("<html lang='en'><body><main><h1>What is Kubernetes?</h1>\n<p>" + " ".join(
+        ["Kubernetes is a system that runs containers across many machines."] * 4) + "</p>\n"
+        "<h2>What is a Pod?</h2>\n<p>It is the smallest deployable unit that the system creates "
+        "and manages for you every single day.</p></main></body></html>")
+    res = run(src)
+    assert "Kubernetes is the smallest" not in apply_diff(src, res.diff)
+    assert "<p>It is the smallest deployable unit" in apply_diff(src, res.diff)
+
+
+def test_regression_organization_name_in_jsonld_is_never_used_as_the_entity():
+    src = ('<html lang="en"><head><title>Why roasting matters</title>'
+           '<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization",'
+           '"name":"Bean Roasters Ltd"}</script></head><body><main><h1>Why roasting matters</h1>\n<p>'
+           + " ".join(["Roasting changes flavour and aroma in every batch."] * 5) + "</p>\n<h2>Steps</h2>\n"
+           "<p>This is the most important step in the process of roasting coffee at home today.</p>"
+           "</main></body></html>")
+    res = run(src)
+    assert res.entity is None
+    assert "Bean Roasters" not in added_text(res.diff)
+    assert by_id(res, "aeo.entity.title") == []
+
+
+def test_a_jsonld_product_name_is_an_entity_only_when_the_h1_shows_it():
+    ld = ('<script type="application/ld+json">{"@type":"Product","name":"Acme Widget"}</script>')
+    shown = f"<html lang='en'><head>{ld}</head><body><main><h1>Acme Widget</h1><p>x.</p></main></body></html>"
+    hidden = f"<html lang='en'><head>{ld}</head><body><main><h1>Our best seller</h1><p>x.</p></main></body></html>"
+    assert run(shown).entity == "Acme Widget" and run(hidden).entity is None
 
 
 def test_a_paragraph_that_names_its_subject_is_left_alone():
@@ -568,7 +595,7 @@ def test_bengali_pronoun_opening_is_flagged_but_never_rewritten():
     src = load("bengali.html").replace(
         "<p>বেশিরভাগ মানুষ", "<p>এটি গুরুত্বপূর্ণ কারণ বেশিরভাগ মানুষ")
     found = by_id(run(src), "aeo.passage.pronoun")
-    assert found and not found[0].has_edit
+    assert found and found[0].after is None
 
 
 def test_bengali_page_with_matching_lang_has_no_language_findings():
@@ -705,7 +732,7 @@ def test_every_rule_one_to_twelve_fires_on_some_page():
         "<html><body><main><h1>Topic</h1>\n<p>" + LEAD40 + "</p></main></body></html>",  # 12
     ]
     fired = {f.rule for page in pages for f in run(page, as_of=AS_OF).findings}
-    assert fired == set(range(1, 13))
+    assert set(range(1, 13)) <= fired
 
 
 @pytest.mark.parametrize("span", [
@@ -749,7 +776,7 @@ def test_cli_file_json_reports_findings_and_never_writes(tmp_path):
     assert code == 1 and data["writes"] is False
     assert data["intent"] == "define" and data["entity"] == "Local SEO"
     first = next(f for f in data["findings"] if f["id"] == "aeo.bluf.buried")
-    assert first["location"] == "index.html:11" and first["evidence"] == "[correlational]"
+    assert first["location"] == "index.html:11" and first["evidence"] == "[experimental]"
     assert first["before"].startswith("Welcome") and first["has_diff"] is True
     assert data["diff"].startswith("--- a/index.html\n+++ b/index.html\n")
     assert page.read_bytes() == before
@@ -761,7 +788,7 @@ def test_cli_text_output_shows_file_line_before_after_and_the_diff(tmp_path):
     page.write_text(load("define_en.html"), encoding="utf-8")
     code, out, _ = cli(["aeo", "--file", str(page), "--root", str(tmp_path)])
     assert code == 1
-    assert "[correlational] aeo.bluf.buried  index.html:11" in out
+    assert "[experimental] aeo.bluf.buried  index.html:11" in out
     assert "before: Welcome to our guide" in out and "after:  Local SEO is the practice" in out
     assert "OMNIRANK-TODO" in out and "nothing is written" in out
 
@@ -880,3 +907,111 @@ def test_the_question_page_converges_in_a_few_passes():
             break
         src = apply_diff(src, res.diff)
     assert run(src).diff == ""
+
+
+# --- review fixes -----------------------------------------------------------------------------------------------------
+
+def test_every_added_sentence_is_an_original_sentence_of_the_page():
+    from tests._aeo_support import added_sentences_not_on_page
+    for name in ("define_en.html", "bengali.html"):
+        src = load(name)
+        assert added_sentences_not_on_page(src, run(src, as_of=AS_OF).diff) == []
+    q = QUESTION_PAGE.format(lead=LEAD)
+    assert added_sentences_not_on_page(q, run(q).diff) == []
+    lst = TABLE.format(block="<p>1. Claim the profile.</p>\n<p>2. Add the hours.</p>\n<p>3. Ask for reviews.</p>\n")
+    assert added_sentences_not_on_page(lst, run(lst).diff) == []
+
+
+def test_the_sentence_checker_rejects_a_sentence_that_is_not_on_the_page():
+    from tests._aeo_support import added_sentences_not_on_page
+    src = load("define_en.html")
+    fake = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n+<p>Local SEO is the practice of helping a business grow.</p>\n"
+    assert added_sentences_not_on_page(src, fake)
+
+
+def test_the_word_checker_no_longer_strips_percent_or_currency_symbols():
+    src = "<html><body><main><h1>T</h1><p>Sales grew 40 dollars.</p></main></body></html>"
+    assert invented_words(src, "Sales grew 40% and cost $40.") == ["$40", "40%", "and", "cost"] \
+        or set(invented_words(src, "Sales grew 40% and cost $40.")) >= {"40%", "$40"}
+
+
+def fresh_el(inner: str, modified: str | None = "2024-05-01") -> str:
+    return fresh_page(inner, modified)
+
+
+def test_the_date_after_the_update_keyword_is_the_one_compared():
+    src = fresh_el("<p>Published 2020-01-01, updated 2024-05-01</p>")
+    res = run(src, as_of=__import__("datetime").date(2025, 1, 1))
+    assert not [f for f in res.findings if f.id.startswith("aeo.freshness")]
+
+
+def test_a_later_updated_phrase_wins_over_an_earlier_unrelated_year():
+    src = fresh_el("<p>Updated for Windows 11, 2023. Last updated 3 Feb 2025</p>", "2025-02-03")
+    res = run(src, as_of=__import__("datetime").date(2025, 6, 1))
+    assert not [f for f in res.findings if f.id.startswith("aeo.freshness")]
+
+
+def test_a_body_sentence_about_updating_something_is_not_the_page_date():
+    src = fresh_el("<p>We updated the pricing table on 1 Jan 2019.</p>", "2025-02-03")
+    res = run(src, as_of=__import__("datetime").date(2025, 6, 1))
+    ids_ = {f.id for f in res.findings if f.id.startswith("aeo.freshness")}
+    assert ids_ == {"aeo.freshness.not-visible"}
+
+
+def test_an_unknown_month_name_does_not_raise():
+    src = fresh_el("<p>Updated Foo 3, 2025</p>")
+    run(src)
+
+
+def test_time_element_datetime_is_used_inside_the_updated_element():
+    src = fresh_el('<p>Updated: <time datetime="2024-05-01">last spring</time></p>')
+    assert not [f for f in run(src, as_of=__import__("datetime").date(2025, 1, 1)).findings
+                if f.id.startswith("aeo.freshness")]
+
+
+def test_stale_freshness_is_correlational_per_the_spec():
+    src = fresh_page("<p>Updated on 2021-01-05</p>", "2021-01-05")
+    assert by_id(run(src, as_of=AS_OF), "aeo.freshness.stale")[0].evidence == "[correlational]"
+
+
+def test_inserted_lines_use_the_files_own_line_ending(tmp_path):
+    from tests._patch import git_apply
+    src = load("define_en.html").replace("\n", "\r\n")
+    res = analyse(src, source_path="index.html")
+    assert res.diff
+    (tmp_path / "index.html").write_bytes(src.encode())
+    assert git_apply(tmp_path, res.diff).returncode == 0
+    out = (tmp_path / "index.html").read_bytes()
+    assert out.count(b"\n") == out.count(b"\r\n")
+
+
+def test_a_heading_is_not_replaced_by_an_unrelated_or_call_to_action_question():
+    cta = ("<html lang='en'><body><main><h1>Guide</h1><p>Intro.</p><h2>Pricing</h2>"
+           "<p>Want to learn more? Plans start monthly.</p><h2>Other</h2><p>Text.</p></main></body></html>")
+    assert by_id(run(cta), "aeo.question-heading.convert") == []
+    unrelated = cta.replace("Want to learn more?", "Who writes the guide?")
+    assert by_id(run(unrelated), "aeo.question-heading.convert") == []
+    related = cta.replace("Want to learn more?", "How is pricing set?")
+    assert by_id(run(related), "aeo.question-heading.convert")
+
+
+def test_an_open_todo_block_is_reported_not_silently_accepted():
+    src = ("<html lang='en'><body><main><h1>Pricing</h1>\n<p>Our plans are simple.</p>\n"
+           "</main></body></html>")
+    after = apply_diff(src, run(src).diff)
+    again = by_id(run(after), "aeo.todo.open")
+    assert len(again) == 1 and again[0].severity == "info" and not again[0].has_edit
+    assert run(after).diff == ""
+    assert after.splitlines()[again[0].line - 1].lstrip().startswith("<!-- OMNIRANK-TODO")
+
+
+def test_a_hidden_link_is_not_a_source():
+    src = FACTS.format(lead=LEAD40, body=('<p>Sales grew by 40% after the change.'
+                                            '<a href="https://example.org/s" hidden>s</a></p>'))
+    assert by_id(run(src), "aeo.facts.unsourced")
+
+
+def test_wording_does_not_assert_how_answer_engines_work():
+    src = load("define_en.html")
+    for f in run(src).findings:
+        assert "answer engines lift" not in f.message

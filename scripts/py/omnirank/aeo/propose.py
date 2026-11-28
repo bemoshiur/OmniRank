@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 
 from ..bands import Band
-from ..fixes.base import unified_diff
+from ..fixes.base import newline_style, unified_diff
 from .extract import parse_page, visible_text
 from .rules import RULES, Ctx, Edit, Finding, band_for
 
@@ -74,7 +74,7 @@ def analyse(text: str, *, source_path: str | None = None, as_of: date | None = N
         result.skipped = "no-content"
         return result
     ctx = Ctx(page=page, src=page.source, band=band or band_for(page.lang),
-              as_of=as_of or date.today())
+              as_of=as_of or date.today(), nl=newline_style(text))
     found = [f for rule in RULES for f in rule(ctx)]
     result.findings, edits = _resolve(found)
     result.edited_text = apply_edits(text, edits)

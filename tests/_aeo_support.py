@@ -4,7 +4,7 @@ from __future__ import annotations
 import html as htmllib
 import re
 
-from omnirank.aeo.extract import parse_page, tokens, visible_text
+from omnirank.aeo.extract import parse_page, sentences, visible_text
 from omnirank.apply import patch
 
 # Function words that may appear in proposed text even when the source page lacks them.
@@ -15,6 +15,15 @@ STOPWORDS = frozenset(["a", "an", "and", "are", "as", "at", "be", "but", "by", "
 
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _TAG = re.compile(r"<[^>]+>")
+
+
+_EDGE = ".,;:!?()[]{}\"'\u201c\u201d\u2018\u2019\u2026\u0964"
+
+
+def tokens(text: str) -> list[str]:
+    """Whitespace tokens, edge punctuation stripped. Symbols such as % and $ are KEPT, so
+    "40%" and "$40" are different tokens from "40": a changed figure cannot slip through."""
+    return [t.strip(_EDGE).casefold() for t in text.split() if t.strip(_EDGE)]
 
 
 def page_tokens(html: str) -> set[str]:
@@ -41,3 +50,29 @@ def apply_diff(source: str, diff: str, path: str = "index.html") -> str:
     parsed = patch.parse(diff)
     assert parsed.path == path
     return patch.apply(source, parsed)
+
+
+_MARKER = re.compile(r"^(\d+[.)]|[-\u2022*])\s+")
+
+
+def _norm(s: str) -> str:
+    return " ".join(s.split())
+
+
+def added_sentences_not_on_page(source_html: str, diff: str) -> list[str]:
+    """Sentences on added lines (comments and tags removed) that are not, word for word
+    after whitespace normalisation, a sentence of the source page. List markers may be
+    dropped (a typed "1. " becomes <li>)."""
+    page = parse_page(source_html)
+    known: set[str] = set()
+    for tag in page.scope.find_all(["p", "li", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6"]):
+        for s in sentences(visible_text(tag)):
+            known.add(_norm(s))
+            known.add(_norm(_MARKER.sub("", s)))
+    out = []
+    for line in diff.splitlines():
+        if not line.startswith("+") or line.startswith("+++"):
+            continue
+        text = _norm(htmllib.unescape(_TAG.sub(" ", _COMMENT.sub(" ", line[1:]))))
+        out += [s for s in (_norm(x) for x in sentences(text)) if s and s not in known]
+    return out
