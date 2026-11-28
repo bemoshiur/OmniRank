@@ -1,0 +1,131 @@
+# Connectors (`omnirank connect`) and `omnirank doctor`
+
+Unreleased (newer than v0.4.0). This release has one connector, **Google Search Console**
+([gsc.md](gsc.md)), a guided Google Cloud setup ([google-cloud.md](google-cloud.md)) and
+`omnirank doctor`. GA4, Bing Webmaster Tools, IndexNow, Yandex and Naver are planned, not
+built.
+
+```bash
+omnirank connect google-cloud                  # print the setup steps
+omnirank connect gsc login --client-file ~/.config/omnirank/client.json
+omnirank connect gsc sites
+omnirank doctor
+```
+
+## The safety rules every connector follows
+
+**Read-only by default.** A command that reads (sites, sitemaps list/get, query, inspect,
+report, verify-token) never changes anything at Google. `verify-token` asks Google for a
+verification token; that request changes nothing either.
+
+**Writes are dry runs unless you pass `--send`.** In this release the writes are
+`connect gsc sitemaps submit` and `connect gsc sitemaps delete`. Every write:
+
+1. prints exactly what will be sent first: a one-line summary, the HTTP method and URL, the
+   body (or "no request body") and the OAuth scope it needs. It prints this in every mode,
+   including `--yes`;
+2. without `--send`: stops there ("Dry run: nothing was sent"), exit 0;
+3. with `--send`: asks `Send this? [y/N]`. Only `y` or `yes` sends; Enter, `n` or anything
+   else does not (exit 1). `--yes` confirms in advance for scripts;
+4. with `--send` but no `--yes` on a non-interactive stdin (CI, a pipe): **refuses with
+   exit 2**. It never assumes yes;
+5. is appended to `<root>/.omnirank/connect-log.jsonl`: `approved` is written before the
+   request leaves (if the log cannot be written, nothing is sent), then `sent` or `failed`;
+   `declined` and `refused` are logged too. Dry runs are not logged. The log holds the
+   method, URL, summary, body and outcome, redacted; never a token. A `.omnirank` that is a
+   symlink, or a log file that is a symlink, is refused.
+
+**Secrets.** Credentials come only from environment variables, a credential file outside
+the project, the OS keychain (opt-in) or the token cache written by `connect gsc login`.
+Every message, log line, report and exception goes through one `redact()` function, which
+removes Google access tokens (`ya29.`), refresh tokens (`1//`), API keys (`AIza`), OAuth
+client secrets (`GOCSPX-`), JWT-shaped tokens, PEM private keys, `Bearer ...` values,
+`client_secret=`/`refresh_token=`/`key=`-style values, and the exact value of every
+credential OmniRank loaded. Data output (search queries, URLs) is scrubbed of those exact
+credential values only, so a real query is never altered by pattern matching.
+
+**Where credentials may live.** Credential files and the token cache must be OUTSIDE the
+project: a `GOOGLE_APPLICATION_CREDENTIALS` file, an OAuth client file or a token cache that
+resolves (symlinks followed) inside `--root` is refused. The token cache is additionally
+refused inside any git work tree. It is written with mode 0600 in a 0700 directory, and a
+cache readable by group or others is refused when loaded (`chmod 600` it, or log in again).
+
+**Rate limits.** Requests that fail with 429, 500, 502, 503, 504 or a network error are
+retried with exponential backoff and full jitter (base 1 s, cap 60 s, 5 retries).
+`Retry-After` (seconds or a date) is obeyed exactly; a `Retry-After` above 300 s stops the
+command instead of waiting. Other 4xx errors are not retried. A response that is not a JSON
+object (an HTML error page, for example) is an error that names the content type and size
+but never prints the body; a body larger than 20 MB is not read.
+
+## Where a Google access token comes from
+
+First match wins:
+
+| Source | How |
+|---|---|
+| `OMNIRANK_GOOGLE_ACCESS_TOKEN` | A short-lived access token you minted yourself. Used as is. |
+| `GOOGLE_APPLICATION_CREDENTIALS` | A JSON file outside the project. `authorized_user` (from `gcloud auth application-default login`) is refreshed at Google's token endpoint. `service_account` needs RS256 signing, which needs the optional `cryptography` package; OmniRank does not depend on it, and without it the error says "service-account auth needs the optional `cryptography` package". |
+| OS keychain | Only with `OMNIRANK_USE_KEYCHAIN=1`. Reads a refresh token stored under service `omnirank`, account `google-refresh-token` (macOS `security` or Linux `secret-tool`), with the Desktop OAuth client file in `OMNIRANK_GOOGLE_OAUTH_CLIENT`. OmniRank never writes to the keychain. |
+| Token cache | Written by `omnirank connect gsc login`: `$OMNIRANK_CONFIG_DIR/google-oauth.json`, else `$XDG_CONFIG_HOME/omnirank/`, else `~/.config/omnirank/`. Holds the refresh token, the path of the OAuth client file and the granted scopes. |
+
+To store a refresh token in the macOS keychain yourself without putting it on a command
+line, let `security` prompt for it: `security add-generic-password -s omnirank -a
+google-refresh-token -w` (with no value after `-w`; this behaviour is from `security`'s
+manual page and was not run from here).
+
+`omnirank connect gsc logout` deletes the token cache. To revoke access at Google as well,
+use https://myaccount.google.com/permissions.
+
+### The OAuth device flow is refused for Search Console
+
+Google's device flow accepts only a short list of scopes (OpenID, two Drive scopes, two
+YouTube scopes), and Search Console's are not among them
+([limited-input-device](https://developers.google.com/identity/protocols/oauth2/limited-input-device),
+checked 2026-11-29). `connect gsc login --device` therefore refuses before sending anything.
+`connect gsc login` uses the Desktop-app flow instead: it prints a consent URL, listens once
+on `127.0.0.1` for the redirect, checks the `state` value, and exchanges the code with PKCE
+(S256). The authorization code and tokens are never printed. `--open-browser` opens the URL
+for you.
+
+## `omnirank doctor`
+
+```bash
+omnirank doctor [--root .] [--config PATH] [--offline] [--json]
+```
+
+Checks, each with a status of `ok`, `present`/`absent`, `not checked` (with the reason) or
+`problem`:
+
+- Python version (3.11+) and the installed versions of httpx, beautifulsoup4, lxml and
+  jsonschema; whether the optional `cryptography` package is present;
+- the config file (`--config`, or `omnirank.config.json` in `--root` if it exists) against
+  the JSON Schema;
+- whether `.omnirank/` is in `.gitignore`;
+- each credential source: present or absent, the file path where there is one, and problems
+  (missing file, inside the project, readable by others, an insecure or corrupt token
+  cache). Values are never printed;
+- the Search Console connector: only when a credential exists and `--offline` is not given,
+  `doctor` calls `sites.list` (the cheapest read) and reports `ok` with the number of
+  properties visible, or a `problem` (for example "the Search Console API is not enabled in
+  the credential's Google Cloud project"). Without credentials it reports
+  `not checked: no credentials` and makes no request.
+
+Exit 0 when there is no `problem`, 1 when there is at least one, 2 if `doctor` itself failed.
+
+## Exit codes for `connect`
+
+| Code | Meaning |
+|---|---|
+| 0 | Done (a dry run is also 0) |
+| 1 | Work left undone: a write you declined, an inspection batch that stopped at `--max` or the local daily quota, or per-URL errors |
+| 2 | Usage error, refusal (non-interactive write without `--yes`, Indexing API for a normal page, credentials inside the project), authentication or API failure |
+| 130 | Interrupted |
+
+## What was verified, and what was not
+
+The Google endpoints, scopes, quotas and setup names are in
+`scripts/py/omnirank/connect/constants.py`, each with the official page it was read from on
+2026-11-29. Every client is tested against mocked responses (`respx`), including hostile
+ones: missing keys, wrong types, HTML error pages, 429/5xx, timeouts and oversized bodies.
+**No command was run against a real Google account from this repository**; each connector
+page has a manual smoke-test procedure marked "not run".

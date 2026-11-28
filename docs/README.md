@@ -18,6 +18,9 @@ Where a claim could not be verified, it was left out rather than guessed; see
 | [schema-generator.md](schema-generator.md) | `omnirank schema generate`, `list` and `validate`: the no-fabrication gate, the full type catalog, sources, gaps, eligibility limits |
 | [blog-pack.md](blog-pack.md) | `omnirank pack blog`: frontmatter and date checks, link suggestions, feeds, refresh warning, Search Console CSV input |
 | [ai-product-pack.md](ai-product-pack.md) | `omnirank pack product`: SoftwareApplication from the real manifest, docs health, agent discovery, AI-crawler tradeoffs |
+| [connect/README.md](connect/README.md) | `omnirank connect` and `omnirank doctor`: dry-run writes, y/N, the action log, redaction, credential locations |
+| [connect/gsc.md](connect/gsc.md) | `omnirank connect gsc`: sites, sitemaps, Search Analytics, URL Inspection quota, offline reports, verification helper, Indexing API rule |
+| [connect/google-cloud.md](connect/google-cloud.md) | Guided Google Cloud setup and the OAuth scopes used |
 | [aeo-onpage.md](aeo-onpage.md) | `omnirank aeo`: the 12 on-page answer-engine rules, sourced diff proposals, the no-invented-copy rule, TODO blocks, limits |
 | [geo-artifacts-guide.md](geo-artifacts-guide.md) | Generating `llms.txt` / `llms-full.txt` / `facts.json`, the OpenNext/CloudFront 403 trap, verifying production |
 | [ci-integration.md](ci-integration.md) | GitHub Actions, GitLab CI, and shell examples; choosing `--fail-on` gates without gating on inert or warning-only ones |

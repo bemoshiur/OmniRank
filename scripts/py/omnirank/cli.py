@@ -589,6 +589,9 @@ def _build_parser() -> argparse.ArgumentParser:
                       help="Print an llms.txt preview to stdout ([experimental]; never "
                            "written to a file)")
     prod.add_argument("--json", action="store_true", help="Emit the report as JSON")
+
+    from .connect.runner import add_parsers as add_connect_parsers
+    add_connect_parsers(sub)
     return parser
 
 
@@ -616,6 +619,16 @@ def main(argv: list[str] | None = None) -> int:
         from .aeo.runner import run_aeo
 
         return run_aeo(args)
+
+    if args.command == "connect":
+        from .connect.runner import run_connect
+
+        return run_connect(args)
+
+    if args.command == "doctor":
+        from .connect.runner import run_doctor
+
+        return run_doctor(args)
 
     if args.command == "pack":
         from .packs.runner import run_blog_pack, run_product_pack

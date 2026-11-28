@@ -383,6 +383,30 @@ through symlinks, `.env` files, keys, lockfiles and files with uncommitted chang
 journaled in `.omnirank/journal/`; a second run writes nothing. `prescribe --write` still
 exits 2. See [docs/apply.md](docs/apply.md).
 
+## Connect Google Search Console, and check your setup
+
+```bash
+omnirank connect google-cloud                                   # print the setup steps
+omnirank connect gsc login --client-file ~/.config/omnirank/client.json
+omnirank doctor                                                 # never prints a secret
+omnirank connect gsc query --site https://example.com/ --start 2026-10-01 --end 2026-10-31 \
+  --dimensions query page --json > rows.json
+omnirank connect gsc report --rows rows.json                    # offline
+omnirank connect gsc sitemaps submit --site https://example.com/ \
+  --sitemap https://example.com/sitemap.xml                     # dry run: sends nothing
+```
+
+Unreleased. Reads Search Console over its REST API: properties, sitemaps, Search Analytics
+(paginated), URL Inspection (with a local count that stops before Google's documented daily
+quota) and offline reports (striking distance, low CTR for the position, several pages per
+query, countries and devices, coverage by template). The only writes, sitemap submit and
+delete, are dry runs unless `--send`, print the exact request, need `y/N` (or `--yes`),
+refuse on a non-interactive stdin without `--yes`, and are logged without secrets. The
+Indexing API is refused for everything but JobPosting and BroadcastEvent. Credentials stay
+outside the project (the token cache is mode 0600 and refused inside the repository).
+Tested against mocked responses only, never a real account. See
+[docs/connect/README.md](docs/connect/README.md).
+
 ## Use OmniRank as a CI gate
 
 `omnirank sweep --fail-on <gates>` exits `1` when a named gate has an error-severity
@@ -583,6 +607,9 @@ applicable, and every command shown was actually run (recorded terminal output w
 | [apply.md](docs/apply.md) | `omnirank apply` and `undo`: dry run by default, journal, what `--write` refuses, exit codes |
 | [blog-pack.md](docs/blog-pack.md) | `omnirank pack blog`: frontmatter, dates, links, feeds, refresh warning, Search Console CSV |
 | [ai-product-pack.md](docs/ai-product-pack.md) | `omnirank pack product`: manifest-based markup, docs health, agent discovery, crawler policy |
+| [connect/README.md](docs/connect/README.md) | `omnirank connect` and `omnirank doctor`: write confirmation, the action log, redaction, where credentials may live |
+| [connect/gsc.md](docs/connect/gsc.md) | `omnirank connect gsc`: Search Analytics, URL Inspection quota, derived reports, verification helper, Indexing API rule |
+| [connect/google-cloud.md](docs/connect/google-cloud.md) | Google Cloud setup: APIs to enable, OAuth client or service account, scopes |
 | [geo-artifacts-guide.md](docs/geo-artifacts-guide.md) | Generating the three GEO artifacts and the OpenNext/CloudFront 403 trap |
 | [ci-integration.md](docs/ci-integration.md) | GitHub Actions, GitLab CI, shell examples, and choosing `--fail-on` gates |
 | [claude-code-setup.md](docs/claude-code-setup.md) | Installing as a Claude Code plugin and the real trigger phrases per skill |
