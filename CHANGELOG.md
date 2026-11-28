@@ -12,6 +12,14 @@ All notable changes to this project are documented here. The format follows
   Same flags, same output, same exit codes.
 - `omnirank prescribe` — the new primary name for the diff-preview command (formerly
   `fix`). Same flags, same output, same exit codes. It still writes nothing.
+- `omnirank sweep --sarif PATH` and `--junit PATH` (also accepted by the deprecated
+  `audit`) write the report as SARIF 2.1.0 and JUnit XML after the normal output. Without
+  the flags nothing changes.
+- A composite GitHub Action (`action.yml`, name `OmniRank Sweep`) that installs OmniRank
+  from the action's own checkout, runs `sweep` and exposes `sarif-path` and `junit-path`.
+  See [docs/github-action.md](docs/github-action.md). It is not published to the GitHub
+  Marketplace, and the SARIF display in the GitHub Security tab has not been verified on a
+  real repository.
 
 ### Deprecated
 

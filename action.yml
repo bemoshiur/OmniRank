@@ -1,0 +1,65 @@
+name: OmniRank Sweep
+description: >-
+  Score a site across the SEO, AEO and GEO gates with OmniRank and write SARIF and
+  JUnit reports. Uploading the SARIF to code scanning is left to the calling workflow.
+author: OmniRank contributors
+branding:
+  icon: search
+  color: blue
+
+inputs:
+  url:
+    description: Site root to sweep, for example https://example.com
+    required: true
+  fail-on:
+    description: Space-separated gate ids that fail the step when they have an error finding.
+    required: false
+    default: ""
+  sarif:
+    description: Path to write the SARIF 2.1.0 report to.
+    required: false
+    default: omnirank.sarif
+  junit:
+    description: Path to write the JUnit XML report to.
+    required: false
+    default: omnirank.xml
+  python-version:
+    description: Python version used to run OmniRank.
+    required: false
+    default: "3.12"
+
+outputs:
+  sarif-path:
+    description: Path of the SARIF report written by the sweep.
+    value: ${{ inputs.sarif }}
+  junit-path:
+    description: Path of the JUnit XML report written by the sweep.
+    value: ${{ inputs.junit }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install OmniRank from this action's checkout
+      shell: bash
+      run: python -m pip install "${{ github.action_path }}/scripts/py"
+
+    - name: Sweep
+      shell: bash
+      env:
+        OMNIRANK_URL: ${{ inputs.url }}
+        OMNIRANK_FAIL_ON: ${{ inputs.fail-on }}
+        OMNIRANK_SARIF: ${{ inputs.sarif }}
+        OMNIRANK_JUNIT: ${{ inputs.junit }}
+      run: |
+        args=()
+        if [ -n "$OMNIRANK_FAIL_ON" ]; then
+          # Intentional word splitting: the input is a space-separated list of gate ids.
+          read -r -a gates <<< "$OMNIRANK_FAIL_ON"
+          args+=(--fail-on "${gates[@]}")
+        fi
+        omnirank sweep "$OMNIRANK_URL" \
+          --sarif "$OMNIRANK_SARIF" --junit "$OMNIRANK_JUNIT" "${args[@]}"
