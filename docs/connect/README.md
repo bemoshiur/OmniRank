@@ -1,14 +1,18 @@
 # Connectors (`omnirank connect`) and `omnirank doctor`
 
-Unreleased (newer than v0.4.0). This release has one connector, **Google Search Console**
-([gsc.md](gsc.md)), a guided Google Cloud setup ([google-cloud.md](google-cloud.md)) and
-`omnirank doctor`. GA4, Bing Webmaster Tools, IndexNow, Yandex and Naver are planned, not
-built.
+Unreleased (newer than v0.4.0). Connectors: **Google Search Console** ([gsc.md](gsc.md)),
+**Google Analytics 4** ([ga4.md](ga4.md), read-only), **Bing Webmaster Tools**
+([bing.md](bing.md)) and **IndexNow** ([indexnow.md](indexnow.md)), plus a guided Google
+Cloud setup ([google-cloud.md](google-cloud.md)) and `omnirank doctor`. Yandex and Naver are
+planned, not built.
 
 ```bash
 omnirank connect google-cloud                  # print the setup steps
 omnirank connect gsc login --client-file ~/.config/omnirank/client.json
 omnirank connect gsc sites
+omnirank connect ga4 tags --root .             # offline, no credentials
+omnirank connect bing sites                    # needs OMNIRANK_BING_API_KEY
+omnirank connect indexnow key                  # prints a new key
 omnirank doctor
 ```
 
@@ -19,7 +23,9 @@ report, verify-token) never changes anything at Google. `verify-token` asks Goog
 verification token; that request changes nothing either.
 
 **Writes are dry runs unless you pass `--send`.** In this release the writes are
-`connect gsc sitemaps submit` and `connect gsc sitemaps delete`. Every write:
+`connect gsc sitemaps submit|delete`, `connect bing submit-sitemap|submit-urls`,
+`connect indexnow submit` and `connect indexnow key-file` (a local file inside the project).
+GA4 has no write. Every write:
 
 1. prints exactly what will be sent first: a one-line summary, the HTTP method and URL, the
    body (or "no request body") and the OAuth scope it needs. It prints this in every mode,
@@ -38,7 +44,9 @@ verification token; that request changes nothing either.
    symlink, or a log file that is a symlink, is refused.
 
 **Secrets.** Credentials come only from environment variables, a credential file outside
-the project, the OS keychain (opt-in) or the token cache written by `connect gsc login`.
+the project, the OS keychain (opt-in) or the token cache written by `connect gsc login` /
+`connect ga4 login`. The Bing key comes only from `OMNIRANK_BING_API_KEY`. The IndexNow key
+is public by design (it is served from your site) and is not treated as a secret.
 Every message, log line, report and exception goes through one `redact()` function, which
 removes Google access tokens (`ya29.`), refresh tokens (`1//`), API keys (`AIza`), OAuth
 client secrets (`GOCSPX-`), JWT-shaped tokens, PEM private keys (including old-style
@@ -64,8 +72,11 @@ retried with exponential backoff and full jitter (base 1 s, cap 60 s, 5 retries)
 command instead of waiting. One request, retries included, has a 120 s time budget: a wait
 that would go past it stops the command instead of sleeping. URL Inspection requests are
 never retried (a retry would spend Google's daily quota unseen); the batch stops at the
-first 429. Redirects are never followed, so a token is only ever sent to the host named in
-the request. Other 4xx errors are not retried. A response that is not a JSON
+first 429. Redirects are never followed, and each connector has a host allow-list (HTTPS,
+default port, no user info), checked before the credential is even read: the Google token
+only goes to `www.googleapis.com`/`searchconsole.googleapis.com` (Search Console) or
+`analyticsdata.googleapis.com`/`analyticsadmin.googleapis.com` (GA4), the Bing key only to
+`ssl.bing.com`, and IndexNow requests only to `api.indexnow.org`. Other 4xx errors are not retried. A response that is not a JSON
 object (an HTML error page, for example) is an error that names the content type and size
 but never prints the body; a body larger than 20 MB is not read.
 
@@ -127,7 +138,13 @@ Checks, each with a status of `ok`, `present`/`absent`, `not checked` (with the 
   `doctor` calls `sites.list` (the cheapest read) and reports `ok` with the number of
   properties visible, or a `problem` (for example "the Search Console API is not enabled in
   the credential's Google Cloud project"). Without credentials it reports
-  `not checked: no credentials` and makes no request.
+  `not checked: no credentials` and makes no request;
+- `OMNIRANK_BING_API_KEY` and `OMNIRANK_INDEXNOW_KEY`: present or absent, never the value;
+- GA4: `not checked` (every GA4 read needs a property ID), or a note when the saved login
+  lacks `analytics.readonly`;
+- Bing: with the key and without `--offline`, calls `GetUserSites` (the cheapest read) and
+  reports `ok` with the number of sites, or a `problem` (for example `InvalidApiKey`);
+- IndexNow: no credential is needed; says whether a key is set.
 
 Exit 0 when there is no `problem` (warnings do not fail), 1 when there is at least one or a
 `--fix-gitignore` was declined, 2 if `doctor` itself failed or the fix was refused.
@@ -137,15 +154,15 @@ Exit 0 when there is no `problem` (warnings do not fail), 1 when there is at lea
 | Code | Meaning |
 |---|---|
 | 0 | Done (a dry run is also 0) |
-| 1 | Work left undone: a write you declined, an inspection batch that stopped at `--max` or the local daily quota, or per-URL errors; also a write that WAS sent but could not be logged |
-| 2 | Usage error, refusal (non-interactive write without `--yes`, Indexing API for a normal page, credentials inside the project), authentication or API failure |
+| 1 | Work left undone: a write you declined, an inspection batch that stopped at `--max` or the local daily quota, per-URL errors, a truncated GA4 report or Bing backlink list, `ga4 tags` warnings/errors; also a write that WAS sent but could not be logged |
+| 2 | Usage error, refusal (non-interactive write without `--yes`, Indexing API for a normal page, credentials inside the project, over the Bing quota, IndexNow over the cap without `--all-confirmed`, an off-host URL, an unsafe key-file path), authentication or API failure |
 | 130 | Interrupted |
 
 ## What was verified, and what was not
 
-The Google endpoints, scopes, quotas and setup names are in
+The Google, Bing and IndexNow endpoints, scopes, quotas and setup names are in
 `scripts/py/omnirank/connect/constants.py`, each with the official page it was read from on
-2026-11-29. Every client is tested against mocked responses (`respx`), including hostile
+2026-11-29 (unconfirmed values are marked UNVERIFIED there). Every client is tested against mocked responses (`respx`), including hostile
 ones: missing keys, wrong types, HTML error pages, 429/5xx, timeouts and oversized bodies.
-**No command was run against a real Google account from this repository**; each connector
+**No command was run against a real Google or Bing account, or sent to IndexNow, from this repository**; each connector
 page has a manual smoke-test procedure marked "not run".

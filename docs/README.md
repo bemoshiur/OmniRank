@@ -21,6 +21,9 @@ Where a claim could not be verified, it was left out rather than guessed; see
 | [connect/README.md](connect/README.md) | `omnirank connect` and `omnirank doctor`: dry-run writes, y/N, the action log, redaction, credential locations |
 | [connect/gsc.md](connect/gsc.md) | `omnirank connect gsc`: sites, sitemaps, Search Analytics, URL Inspection quota, offline reports, verification helper, Indexing API rule |
 | [connect/google-cloud.md](connect/google-cloud.md) | Guided Google Cloud setup and the OAuth scopes used |
+| [connect/ga4.md](connect/ga4.md) | `omnirank connect ga4`: offline tag check, read-only Data API reports (AI referrals as a lower bound), Admin API reads |
+| [connect/bing.md](connect/bing.md) | `omnirank connect bing`: API key handling, crawl/query/page stats, crawl issues, backlinks, quota-aware URL submission |
+| [connect/indexnow.md](connect/indexnow.md) | `omnirank connect indexnow`: key, key file, changed-URL submission from git (Google does not use IndexNow) |
 | [aeo-onpage.md](aeo-onpage.md) | `omnirank aeo`: the 12 on-page answer-engine rules, sourced diff proposals, the no-invented-copy rule, TODO blocks, limits |
 | [geo-artifacts-guide.md](geo-artifacts-guide.md) | Generating `llms.txt` / `llms-full.txt` / `facts.json`, the OpenNext/CloudFront 403 trap, verifying production |
 | [ci-integration.md](ci-integration.md) | GitHub Actions, GitLab CI, and shell examples; choosing `--fail-on` gates without gating on inert or warning-only ones |

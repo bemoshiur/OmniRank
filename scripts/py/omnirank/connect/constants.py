@@ -82,3 +82,83 @@ CLOUD_APIS = (
 )
 CLOUD_CONSOLE = "https://console.cloud.google.com/"
 CLOUD_CREDENTIALS_PAGE = "https://console.cloud.google.com/apis/credentials"
+
+# Hosts each Google connector may send a bearer token to (ApiClient(allowed_hosts=...)).
+GOOGLE_API_HOSTS = ("www.googleapis.com", "searchconsole.googleapis.com")
+
+# --- Google Analytics 4 (spec 10.3), checked 2026-11-29 -------------------------------------
+# https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runReport
+#   "POST https://analyticsdata.googleapis.com/v1beta/{property=properties/*}:runReport";
+#   scopes analytics.readonly or analytics; limit default 10,000, at most 250,000 rows per
+#   request; offset is zero-based.
+GA4_DATA_BASE = "https://analyticsdata.googleapis.com/v1beta"
+GA4_DATA_SOURCE = ("https://developers.google.com/analytics/devguides/reporting/data/v1/rest/"
+                   "v1beta/properties/runReport")
+GA4_MAX_LIMIT = 250_000
+# https://developers.google.com/analytics/devguides/config/admin/v1/rest (checked 2026-11-29):
+#   GET /v1beta/{parent=properties/*}/dataStreams and /v1beta/{parent=properties/*}/keyEvents.
+#   The list-response field names (dataStreams, keyEvents, nextPageToken) follow Google's
+#   standard List pattern; the method pages did not show them: UNVERIFIED.
+GA4_ADMIN_BASE = "https://analyticsadmin.googleapis.com/v1beta"
+GA4_ADMIN_SOURCE = "https://developers.google.com/analytics/devguides/config/admin/v1/rest"
+# No Admin API method that lists Search Console links was found in the v1beta or v1alpha
+# reference on 2026-11-29 (properties.searchConsoleLinks.list returned 404), so OmniRank
+# prints where to look instead of calling an undocumented endpoint.
+GA4_SEARCH_CONSOLE_LINK_API = None
+SCOPE_GA4_READONLY = "https://www.googleapis.com/auth/analytics.readonly"
+GA4_API_HOSTS = ("analyticsdata.googleapis.com", "analyticsadmin.googleapis.com")
+# https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema
+# (checked 2026-11-29: every name below is listed, none deprecated; `conversions` is not
+# listed, so `keyEvents` is used).
+GA4_DIMENSIONS = ("sessionDefaultChannelGroup", "landingPage", "country", "deviceCategory",
+                  "sessionSource", "sessionSourceMedium", "date")
+GA4_METRICS = ("sessions", "engagedSessions", "keyEvents")
+# Tag rules: https://developers.google.com/tag-platform/security/guides/consent (the
+# `gtag('consent', 'default', ...)` command must run "before any commands" that send
+# measurement data) and https://developers.google.com/analytics/devguides/collection/ga4/views
+# (the `config` command "sends a pageview by default"; `send_page_view: false` turns it off).
+GA4_CONSENT_SOURCE = "https://developers.google.com/tag-platform/security/guides/consent"
+GA4_PAGE_VIEW_SOURCE = "https://developers.google.com/analytics/devguides/collection/ga4/views"
+# The usual measurement ID shape "G-" + 10 upper-case letters/digits is NOT stated on either
+# page (UNVERIFIED); OmniRank only flags IDs that clearly are not GA4 ("UA-", lower case,
+# characters outside A-Z0-9) and IDs that differ from --expect-id.
+
+# --- Bing Webmaster Tools (spec 10.4), checked 2026-11-29 ------------------------------------
+# https://learn.microsoft.com/en-us/bingwebmaster/getting-started and the method pages of
+# https://learn.microsoft.com/en-us/dotnet/api/microsoft.bing.webmaster.api.interfaces.iwebmasterapi
+# JSON endpoint: https://ssl.bing.com/webmaster/api.svc/json/<Method>?apikey=<key>. The API
+# key is documented ONLY as the `apikey` query parameter (the alternative is OAuth 2.0, not
+# implemented here), so the key travels in the query string; redact() masks it everywhere.
+BING_BASE = "https://ssl.bing.com/webmaster/api.svc/json"
+BING_API_HOSTS = ("ssl.bing.com",)
+BING_KEY_PARAM = "apikey"
+BING_SOURCE = ("https://learn.microsoft.com/en-us/dotnet/api/"
+               "microsoft.bing.webmaster.api.interfaces.iwebmasterapi")
+# SubmitUrlBatch remarks: "The max number of urls that can be submitted in a batch is 500
+# unless it exceeds the available quota. GetUrlSubmissionQuota should be called".
+BING_MAX_URLS_PER_BATCH = 500
+# No Bing Webmaster API method imports sites from Google Search Console (none in the method
+# list, checked 2026-11-29); `connect bing import-gsc` prints the guided steps instead.
+
+# --- IndexNow (spec 10.5), checked 2026-11-29 -------------------------------------------------
+# https://www.indexnow.org/documentation: key 8-128 characters of a-z, A-Z, 0-9 and '-';
+# key file `{key}.txt` (UTF-8) at the site root containing the key; POST JSON
+# {host, key, keyLocation, urlList}; up to 10,000 URLs per POST; URLs must belong to `host`
+# (else 422). https://www.indexnow.org/faq: global endpoint https://api.indexnow.org/indexnow,
+# submissions are shared with every participating engine, "Do not resubmit unchanged URLs".
+# Google is not listed as a participant (spec 10.5: Google does not use IndexNow).
+INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow"
+INDEXNOW_HOSTS = ("api.indexnow.org",)
+INDEXNOW_MAX_URLS_PER_REQUEST = 10_000
+INDEXNOW_KEY_MIN, INDEXNOW_KEY_MAX = 8, 128
+INDEXNOW_SOURCE = "https://www.indexnow.org/documentation"
+INDEXNOW_FAQ = "https://www.indexnow.org/faq"
+INDEXNOW_RESPONSES = {
+    200: "OK: the URLs were received",
+    202: "Accepted: the URLs were received; the key is still being validated",
+    400: "Bad request: invalid format",
+    403: "Forbidden: the key is not valid (key file not found, or it does not contain the key)",
+    422: "Unprocessable: a URL does not belong to the host, or the key does not match the "
+         "protocol",
+    429: "Too many requests: the engine is rate-limiting this site (possible spam)",
+}

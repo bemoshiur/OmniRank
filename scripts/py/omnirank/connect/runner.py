@@ -13,9 +13,11 @@ import sys
 from pathlib import Path
 
 from .. import __version__
-from . import cloud_setup, doctor, google_auth
+from . import cloud_setup, doctor, google_auth, runner_more
 from .confirm import ActionLog, ConfirmError, confirm_and_run
 from .constants import (
+    GOOGLE_API_HOSTS,
+    SCOPE_GA4_READONLY,
     SCOPE_GSC_READONLY,
     SCOPE_GSC_WRITE,
     SCOPE_SITE_VERIFICATION,
@@ -55,7 +57,7 @@ def _emit(data: object) -> None:
 
 def _api(root: Path, scopes: list[str]) -> GscClient:
     source = google_auth.resolve_token_source(scopes, project_root=root)
-    return GscClient(ApiClient(source.token))
+    return GscClient(ApiClient(source.token, allowed_hosts=GOOGLE_API_HOSTS))
 
 
 def _read_json(path: str, what: str) -> dict:
@@ -81,6 +83,8 @@ def _login(args, root: Path) -> int:
         scopes.append(SCOPE_GSC_WRITE)
     if args.verification_scope:
         scopes.append(SCOPE_SITE_VERIFICATION)
+    if args.analytics_scope:
+        scopes.append(SCOPE_GA4_READONLY)
     if args.device:
         client_id, client_secret = google_auth.load_client_file(args.client_file, root)
         # refuses Search Console scopes before any request (Google's device flow lacks them)
@@ -334,11 +338,14 @@ def run_connect(args: argparse.Namespace) -> int:
             return 0
         if not root.is_dir():
             raise UsageError(f"--root {root} is not a directory")
+        if args.connect_command in ("ga4", "bing", "indexnow"):
+            return runner_more.dispatch(args, root)
         return GSC[args.gsc_command](args, root)
     except IndexingApiRefused as exc:
         _err(exc)
         return 2
-    except (UsageError, GscError, google_auth.AuthError, ApiError, ConfirmError) as exc:
+    except (UsageError, GscError, google_auth.AuthError, ApiError, ConfirmError,
+            *runner_more.ERRORS) as exc:
         _err(exc)
         return 2
     except KeyboardInterrupt:
@@ -384,8 +391,9 @@ def run_doctor(args: argparse.Namespace) -> int:
 
 def add_parsers(sub) -> None:
     connect = sub.add_parser(
-        "connect", help="Connectors: Google Search Console (read-only by default; writes are "
-                        "dry runs unless --send, and need y/N or --yes)")
+        "connect", help="Connectors: Google Search Console, GA4, Bing Webmaster, IndexNow "
+                        "(read-only by default; writes are dry runs unless --send, and need "
+                        "y/N or --yes)")
     csub = connect.add_subparsers(dest="connect_command", required=True)
     csub.add_parser("google-cloud", help="Print the guided Google Cloud setup steps")
 
@@ -409,6 +417,8 @@ def add_parsers(sub) -> None:
                             "submit/delete)")
     login.add_argument("--verification-scope", action="store_true",
                        help="Also request siteverification.verify_only (verify-token)")
+    login.add_argument("--analytics-scope", action="store_true",
+                       help="Also request analytics.readonly (GA4 reports)")
     login.add_argument("--device", action="store_true",
                        help="Use the OAuth device flow (refused: Google's device flow does not "
                             "accept Search Console scopes)")
@@ -484,6 +494,8 @@ def add_parsers(sub) -> None:
     ix = p("indexing-api", "Check whether a content type may use the Google Indexing API "
                            "(only JobPosting and BroadcastEvent; nothing is sent)")
     ix.add_argument("--content-type", required=True, metavar="TYPE")
+
+    runner_more.add_parsers(csub)
 
     doc = sub.add_parser("doctor", help="Check Python, dependencies, config, credentials and "
                                         "connector access. Never prints a secret")

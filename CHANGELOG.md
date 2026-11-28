@@ -128,6 +128,42 @@ All notable changes to this project are documented here. The format follows
   `scripts/py/omnirank/connect/constants.py` with source URLs and a `checked_on` date
   (2026-11-29). No connector was run against a real Google account; each doc page has a
   manual smoke test marked "not run".
+- `omnirank connect ga4 ...` (read-only): `tags` checks the gtag.js / Google Tag Manager
+  snippets in your HTML files offline (duplicate tags, GTM plus gtag on one page, missing or
+  non-GA4 or unexpected measurement IDs, page_view missing or switched off, Consent Mode
+  default missing or after `config`), with evidence tags; it reads only executable script
+  code, so tags in comments, `<template>`, JSON-LD or JS strings are ignored, and it never
+  measures traffic. `report --preset channels|organic-landing|countries|devices|ai-referrals`
+  calls the Data API `runReport` (sessions, engaged sessions, key events; `offset`
+  pagination, malformed rows skipped and counted, thresholding reported, e-mail-like values
+  removed). `ai-referrals` matches the packaged `data/ai_referrers.json` (dated and sourced
+  per entry) and is always reported as a lower bound, because referrers are often stripped.
+  `streams` and `key-events` read the Admin API; `search-console-link` is guidance only (no
+  documented Admin API method was found). `ga4 login` and `gsc login --analytics-scope` add
+  `analytics.readonly`. Measurement Protocol is not built. See
+  [docs/connect/ga4.md](docs/connect/ga4.md).
+- `omnirank connect bing ...`: Bing Webmaster Tools with the API key from
+  `OMNIRANK_BING_API_KEY` only. Reads `sites`, `crawl-stats`, `query-stats`, `page-stats`,
+  `crawl-issues`, `backlinks` (paged inbound-link counts) and `quota`. Writes
+  `submit-sitemap` and `submit-urls` follow the same dry-run/y-N/log rules; `submit-urls`
+  reads the live quota first and refuses more than the daily or monthly quota or one
+  500-URL batch. Bing documents the key only as the `apikey` query parameter: it is added
+  at send time, sent only to `ssl.bing.com`, and redacted everywhere. `import-gsc` prints
+  the Search Console import steps. See [docs/connect/bing.md](docs/connect/bing.md).
+- `omnirank connect indexnow key|key-file|submit`: a random 32-hex key; `key-file` creates
+  `<dir>/<key>.txt` only inside the project, never through a symlink or over another file,
+  dry run unless `--send`; `submit` POSTs `{host, key, keyLocation, urlList}` to
+  `api.indexnow.org` in chunks of 10,000, only for URLs on `--host`, refuses more than
+  `--max` (default 100) without `--all-confirmed`, and with `--changed-since REF --sitemap
+  PATH` submits only pages whose files changed in `git diff REF..HEAD`, mapped through the
+  locator (unmappable, shared and deleted files are listed and skipped). Every run says
+  Google does not use IndexNow. See [docs/connect/indexnow.md](docs/connect/indexnow.md).
+- Every connector's HTTP client now has a host allow-list (HTTPS, default port, no user
+  info) checked before the credential is read: the Search Console token only goes to
+  Google's Search Console hosts, the GA4 token to the Analytics API hosts.
+- `omnirank doctor` also reports `OMNIRANK_BING_API_KEY` and `OMNIRANK_INDEXNOW_KEY`
+  presence (never values), calls Bing `GetUserSites` when a key is set and `--offline` is
+  not, and notes when the saved Google login lacks `analytics.readonly`.
 - `omnirank apply [url] [--config PATH] [--root .] [--only ID ...] [--write]
   [--allow-inferred] [--force]` writes the `mechanical` fixes `prescribe` previews. It is a
   dry run by default (prints the diff, exits 1 when there is one); `--write` writes only

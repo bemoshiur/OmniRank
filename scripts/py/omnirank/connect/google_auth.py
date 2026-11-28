@@ -49,6 +49,7 @@ from .constants import (
     DEVICE_FLOW_ALLOWED_SCOPES,
     DEVICE_FLOW_SOURCE,
     DEVICE_GRANT_TYPE,
+    SCOPE_GA4_READONLY,
     SCOPE_GSC_WRITE,
     SCOPE_SITE_VERIFICATION,
     TOKEN_ENDPOINT,
@@ -61,7 +62,8 @@ MAX_TOKEN_RESPONSE_BYTES = 1_000_000
 EXPIRY_MARGIN = 60.0
 JWT_LIFETIME = 3600
 JWT_BEARER_GRANT = "urn:ietf:params:oauth:grant-type:jwt-bearer"
-SCOPE_FLAGS = {SCOPE_GSC_WRITE: "--write-scope", SCOPE_SITE_VERIFICATION: "--verification-scope"}
+SCOPE_FLAGS = {SCOPE_GSC_WRITE: "--write-scope", SCOPE_SITE_VERIFICATION: "--verification-scope",
+               SCOPE_GA4_READONLY: "--analytics-scope"}
 
 
 class AuthError(Exception):
