@@ -24,6 +24,7 @@ from ..fetch import USER_AGENT
 from .secrets import redact
 
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+MAX_TOTAL_SECONDS = 120.0       # wall-clock budget for one request including all retries
 MAX_ERROR_MESSAGE = 300
 
 
@@ -86,6 +87,8 @@ class ApiClient:
                  rng: Callable[[], float] = random.random, now: Callable[[], float] = time.time,
                  max_retries: int = 5, base_delay: float = 1.0, max_delay: float = 60.0,
                  max_retry_after: float = 300.0, max_bytes: int = 20_000_000,
+                 max_total: float = MAX_TOTAL_SECONDS,
+                 monotonic: Callable[[], float] = time.monotonic,
                  timeout: float = 30.0):
         self._token = token_provider
         self._http = http or httpx.Client(timeout=timeout, follow_redirects=False,
@@ -93,16 +96,28 @@ class ApiClient:
         self._sleep, self._rng, self._now = sleep, rng, now
         self.max_retries, self.base_delay, self.max_delay = max_retries, base_delay, max_delay
         self.max_retry_after, self.max_bytes = max_retry_after, max_bytes
+        self.max_total, self._monotonic = max_total, monotonic
 
     def _backoff(self, attempt: int) -> float:
         return self._rng() * min(self.max_delay, self.base_delay * (2 ** attempt))
 
     def request(self, method: str, url: str, *, json_body: object = None,
                 params: dict | None = None, form: dict | None = None,
-                auth: bool = True) -> dict:
+                auth: bool = True, max_retries: int | None = None) -> dict:
+        retries = self.max_retries if max_retries is None else max_retries
+        started = self._monotonic()
+
+        def pause(wait: float, why: str) -> None:
+            remaining = self.max_total - (self._monotonic() - started)
+            if wait > remaining:
+                raise ApiError(f"{method} {url}: {why}; waiting {wait:.0f}s more would exceed "
+                               f"the {self.max_total:.0f}s time budget for this request; "
+                               "stopping. Try again later.", status)
+            self._sleep(wait)
+
         last = "no attempt made"
         status: int | None = None
-        for attempt in range(self.max_retries + 1):
+        for attempt in range(retries + 1):
             headers = {"Accept": "application/json"}
             if auth and self._token is not None:
                 headers["Authorization"] = f"Bearer {self._token()}"
@@ -111,8 +126,8 @@ class ApiClient:
                                   headers=headers)
             except httpx.TransportError as exc:
                 status, last = None, f"{type(exc).__name__}: {exc}"
-                if attempt < self.max_retries:
-                    self._sleep(self._backoff(attempt))
+                if attempt < retries:
+                    pause(self._backoff(attempt), last)
                     continue
                 break
             status = resp.status_code
@@ -124,12 +139,12 @@ class ApiClient:
                                    f"{int(wait)}s (Retry-After), more than the "
                                    f"{int(self.max_retry_after)}s limit; stopping instead of "
                                    "waiting. Try again later.", status)
-                if attempt < self.max_retries:
-                    self._sleep(wait if wait is not None else self._backoff(attempt))
+                if attempt < retries:
+                    pause(wait if wait is not None else self._backoff(attempt), last)
                     continue
                 break
             return self._parse(method, url, resp)
-        raise ApiError(f"{method} {url} failed after {self.max_retries + 1} attempt(s): "
+        raise ApiError(f"{method} {url} failed after {retries + 1} attempt(s): "
                        f"{last}", status)
 
     def _send(self, method: str, url: str, **kwargs) -> _Resp:

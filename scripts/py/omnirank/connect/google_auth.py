@@ -27,6 +27,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets as pysecrets
 import stat
 import sys
@@ -83,6 +84,25 @@ def config_dir() -> Path:
     xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
     base = Path(xdg).expanduser() if xdg else Path.home() / ".config"
     return base / "omnirank"
+
+
+NOT_A_PATH = "<set, not a path>"
+_PATHLIKE = re.compile(r"^(?:/|~|[A-Za-z]:[\\/])[^\s{}=]{0,4095}$")
+
+
+def display_path(raw: str) -> str:
+    """``raw`` when it looks like a plain absolute filesystem path, else a placeholder: an
+    environment variable that holds JSON or a token instead of a path must never be echoed."""
+    return raw if isinstance(raw, str) and _PATHLIKE.match(raw) else NOT_A_PATH
+
+
+def _env_path(var: str) -> Path:
+    raw = os.environ.get(var, "").strip()
+    if display_path(raw) == NOT_A_PATH:
+        secrets.register_secret(raw)
+        raise AuthError(f"{var} is {NOT_A_PATH}: it must be an absolute path (or ~/...) to a "
+                        "JSON file outside the project; the value is not shown")
+    return Path(raw).expanduser()
 
 
 def _inside(path: Path, root: Path) -> bool:
@@ -336,9 +356,9 @@ def load_client_file(path: str | Path, project_root: str | Path) -> tuple[str, s
     return client_id, client_secret
 
 
-def _from_application_credentials(path: str, scopes: Sequence[str], project_root: Path,
+def _from_application_credentials(scopes: Sequence[str], project_root: Path,
                                   http: httpx.Client, now: Callable[[], float]) -> TokenSource:
-    p = Path(path).expanduser()
+    p = _env_path(secrets.ENV_APPLICATION_CREDENTIALS)
     _refuse_inside_project(p, project_root, "GOOGLE_APPLICATION_CREDENTIALS file")
     data = _read_json_file(p, "the GOOGLE_APPLICATION_CREDENTIALS file")
     kind = data.get("type")
@@ -370,13 +390,15 @@ def resolve_token_source(scopes: Sequence[str], *, project_root: str | Path,
                            now)
     adc = os.environ.get(secrets.ENV_APPLICATION_CREDENTIALS, "").strip()
     if adc:
-        return _from_application_credentials(adc, scopes, root, client, now)
+        return _from_application_credentials(scopes, root, client, now)
     refresh = None
     if secrets.keychain_enabled():               # opt-in, checked here and in keychain_get
         refresh = secrets.keychain_get(secrets.KEYCHAIN_SERVICE,
                                        secrets.KEYCHAIN_ACCOUNT_GOOGLE_REFRESH)
     if refresh:
         client_path = os.environ.get(secrets.ENV_OAUTH_CLIENT, "").strip()
+        if client_path:
+            client_path = str(_env_path(secrets.ENV_OAUTH_CLIENT))
         if not client_path:
             raise AuthError(f"a refresh token was found in the keychain but "
                             f"{secrets.ENV_OAUTH_CLIENT} (the Desktop OAuth client JSON) is "
@@ -393,8 +415,9 @@ def resolve_token_source(scopes: Sequence[str], *, project_root: str | Path,
             flags = " ".join(sorted({SCOPE_FLAGS.get(s, s) for s in missing}))
             raise AuthError(f"the saved login does not include {', '.join(missing)}; run "
                             f"`omnirank connect gsc login {flags}` (it replaces the saved login)")
-        client_path = os.environ.get(secrets.ENV_OAUTH_CLIENT, "").strip() or \
-            cached.get("client_file")
+        client_path = (str(_env_path(secrets.ENV_OAUTH_CLIENT))
+                       if os.environ.get(secrets.ENV_OAUTH_CLIENT, "").strip()
+                       else cached.get("client_file"))
         if not isinstance(client_path, str) or not client_path:
             raise AuthError(f"the token cache {cache.path} does not name the OAuth client "
                             f"file; set {secrets.ENV_OAUTH_CLIENT} or log in again")
@@ -420,7 +443,10 @@ def describe_credentials(project_root: str | Path) -> list[dict]:
                       (secrets.ENV_OAUTH_CLIENT, "OAuth client file")):
         raw = os.environ.get(var, "").strip()
         item: dict = {"source": f"env:{var}", "present": bool(raw)}
-        if raw:
+        if raw and display_path(raw) == NOT_A_PATH:
+            item["path"] = NOT_A_PATH
+            item["problem"] = "set, but not an absolute file path (value not shown)"
+        elif raw:
             p = Path(raw).expanduser()
             item["path"] = str(p)
             problem = None
@@ -505,43 +531,60 @@ def device_flow(client_id: str, client_secret: str, scopes: Sequence[str], *,
 
 # --- loopback login (Desktop client) -------------------------------------------------------------
 
+HANDLER_SOCKET_TIMEOUT = 10.0      # seconds a connected browser may take to send its request
+
+
+class _RedirectHandler(BaseHTTPRequestHandler):
+    """Handles the OAuth redirect. ``timeout`` makes a silent or half-open connection give
+    up, so the login deadline is enforced; logging is suppressed because the request line
+    carries the authorization code."""
+
+    timeout = HANDLER_SOCKET_TIMEOUT
+
+    def do_GET(self):
+        query = parse_qs(urlsplit(self.path).query)
+        if "code" in query or "error" in query:
+            self.server.oauth_params = query
+            body = b"OmniRank received the response. You can close this tab."
+            self.send_response(200)
+        else:
+            body = b"Not found"
+            self.send_response(404)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):  # never log: the request line carries the code
+        return
+
+
+def _wait_for_redirect(handle_request: Callable[[], None], get_params: Callable[[], dict | None],
+                       *, now: Callable[[], float], deadline: float) -> dict:
+    while True:
+        params = get_params()
+        if params is not None:
+            return params
+        if now() > deadline:
+            raise AuthError("timed out waiting for the browser redirect; start again")
+        handle_request()
+
+
 class _LoopbackServer:
     """One-shot HTTP receiver on 127.0.0.1 for the OAuth redirect."""
 
     def __init__(self, timeout: float = 300.0):
-        self.params: dict | None = None
-        outer = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):
-                query = parse_qs(urlsplit(self.path).query)
-                if "code" in query or "error" in query:
-                    outer.params = query
-                    body = b"OmniRank received the response. You can close this tab."
-                    self.send_response(200)
-                else:
-                    body = b"Not found"
-                    self.send_response(404)
-                self.send_header("Content-Type", "text/plain; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, *args):  # the request line carries the code: never log it
-                return
-
-        self._server = HTTPServer(("127.0.0.1", 0), Handler)
-        self._server.timeout = 1.0
+        self._server = HTTPServer(("127.0.0.1", 0), _RedirectHandler)
+        self._server.oauth_params = None
+        self._server.timeout = 1.0         # handle_request() returns at least once a second
         self._deadline = time.monotonic() + timeout
         self.redirect_uri = f"http://127.0.0.1:{self._server.server_address[1]}/"
 
     def wait(self) -> dict:
         try:
-            while self.params is None:
-                if time.monotonic() > self._deadline:
-                    raise AuthError("timed out waiting for the browser redirect; start again")
-                self._server.handle_request()
-            return self.params
+            return _wait_for_redirect(self._server.handle_request,
+                                      lambda: self._server.oauth_params,
+                                      now=time.monotonic, deadline=self._deadline)
         finally:
             self._server.server_close()
 

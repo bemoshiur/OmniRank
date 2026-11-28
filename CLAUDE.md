@@ -38,7 +38,9 @@ generated from `.agents/skills/`. Do not hand-edit them: edit `AGENTS.md` or
    `updated` to look fresh.
 
 9. `omnirank doctor [--offline] [--json]` checks Python, dependencies, config and where each
-   credential would come from (never its value). `omnirank connect gsc sites|sitemaps list|
+   credential would come from (never its value); `doctor --fix-gitignore` appends
+   `.omnirank/` to `.gitignore` after a `y/N`, so run it only when the user asked.
+   `omnirank connect gsc sites|sitemaps list|
    query|inspect|report|verify-token` read Google Search Console; `omnirank connect
    google-cloud` prints setup steps. `connect gsc sitemaps submit|delete` are writes: they are
    dry runs unless `--send`, and need the user's `y/N`. Pass `--send --yes` only when the user

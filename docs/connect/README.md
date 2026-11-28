@@ -31,7 +31,9 @@ verification token; that request changes nothing either.
    exit 2**. It never assumes yes;
 5. is appended to `<root>/.omnirank/connect-log.jsonl`: `approved` is written before the
    request leaves (if the log cannot be written, nothing is sent), then `sent` or `failed`;
-   `declined` and `refused` are logged too. Dry runs are not logged. The log holds the
+   `declined` and `refused` are logged too. Dry runs are not logged. If the request
+   succeeded but the `sent` line cannot be appended, stderr says **THE WRITE WAS SENT** and
+   the exit code is 1 (not 2: the write did happen). The log holds the
    method, URL, summary, body and outcome, redacted; never a token. A `.omnirank` that is a
    symlink, or a log file that is a symlink, is refused.
 
@@ -39,21 +41,31 @@ verification token; that request changes nothing either.
 the project, the OS keychain (opt-in) or the token cache written by `connect gsc login`.
 Every message, log line, report and exception goes through one `redact()` function, which
 removes Google access tokens (`ya29.`), refresh tokens (`1//`), API keys (`AIza`), OAuth
-client secrets (`GOCSPX-`), JWT-shaped tokens, PEM private keys, `Bearer ...` values,
-`client_secret=`/`refresh_token=`/`key=`-style values, and the exact value of every
+client secrets (`GOCSPX-`), JWT-shaped tokens, PEM private keys (including old-style
+encrypted keys with `Proc-Type:` headers), `Bearer ...` values, whole `Authorization:`,
+`Proxy-Authorization:` and `Cookie:` header values whatever the scheme,
+`client_secret=`/`refresh_token=`/`key=`-style values in plain, URL-encoded
+(`access_token%3D...`), JSON, escaped-JSON and Python-repr form, and the exact value of every
 credential OmniRank loaded. Data output (search queries, URLs) is scrubbed of those exact
 credential values only, so a real query is never altered by pattern matching.
 
 **Where credentials may live.** Credential files and the token cache must be OUTSIDE the
 project: a `GOOGLE_APPLICATION_CREDENTIALS` file, an OAuth client file or a token cache that
-resolves (symlinks followed) inside `--root` is refused. The token cache is additionally
+resolves (symlinks followed) inside `--root` is refused. `GOOGLE_APPLICATION_CREDENTIALS` and
+`OMNIRANK_GOOGLE_OAUTH_CLIENT` must hold an absolute path (`/...`, `~/...` or `C:\...`); a
+value that is not one (JSON pasted into the variable, a token, a relative path) is refused
+and shown only as `<set, not a path>`. The token cache is additionally
 refused inside any git work tree. It is written with mode 0600 in a 0700 directory, and a
 cache readable by group or others is refused when loaded (`chmod 600` it, or log in again).
 
 **Rate limits.** Requests that fail with 429, 500, 502, 503, 504 or a network error are
 retried with exponential backoff and full jitter (base 1 s, cap 60 s, 5 retries).
 `Retry-After` (seconds or a date) is obeyed exactly; a `Retry-After` above 300 s stops the
-command instead of waiting. Other 4xx errors are not retried. A response that is not a JSON
+command instead of waiting. One request, retries included, has a 120 s time budget: a wait
+that would go past it stops the command instead of sleeping. URL Inspection requests are
+never retried (a retry would spend Google's daily quota unseen); the batch stops at the
+first 429. Redirects are never followed, so a token is only ever sent to the host named in
+the request. Other 4xx errors are not retried. A response that is not a JSON
 object (an HTML error page, for example) is an error that names the content type and size
 but never prints the body; a body larger than 20 MB is not read.
 
@@ -90,17 +102,24 @@ for you.
 ## `omnirank doctor`
 
 ```bash
-omnirank doctor [--root .] [--config PATH] [--offline] [--json]
+omnirank doctor [--root .] [--config PATH] [--offline] [--json] [--fix-gitignore [--yes]]
 ```
 
-Checks, each with a status of `ok`, `present`/`absent`, `not checked` (with the reason) or
-`problem`:
+Checks, each with a status of `ok`, `present`/`absent`, `not checked` (with the reason),
+`warning` or `problem`:
 
 - Python version (3.11+) and the installed versions of httpx, beautifulsoup4, lxml and
   jsonschema; whether the optional `cryptography` package is present;
 - the config file (`--config`, or `omnirank.config.json` in `--root` if it exists) against
   the JSON Schema;
-- whether `.omnirank/` is in `.gitignore`;
+- whether `.omnirank/` is in `.gitignore`: a `problem` in a git repository whose `.gitignore`
+  lacks it; only a `warning` when the project is not a git repository or has no
+  `.gitignore`. `connect` never edits `.gitignore`. `doctor --fix-gitignore` appends the one
+  line `.omnirank/` (after a newline if the file does not end with one; CRLF files get CRLF;
+  the file is created if missing), but only through the same flow as other writes: it prints
+  exactly what will be appended, asks `y/N` (`--yes` confirms in advance), refuses on a
+  non-interactive stdin without `--yes`, refuses a symlinked `.gitignore`, and logs to
+  `.omnirank/connect-log.jsonl` (connector `doctor`);
 - each credential source: present or absent, the file path where there is one, and problems
   (missing file, inside the project, readable by others, an insecure or corrupt token
   cache). Values are never printed;
@@ -110,14 +129,15 @@ Checks, each with a status of `ok`, `present`/`absent`, `not checked` (with the 
   the credential's Google Cloud project"). Without credentials it reports
   `not checked: no credentials` and makes no request.
 
-Exit 0 when there is no `problem`, 1 when there is at least one, 2 if `doctor` itself failed.
+Exit 0 when there is no `problem` (warnings do not fail), 1 when there is at least one or a
+`--fix-gitignore` was declined, 2 if `doctor` itself failed or the fix was refused.
 
 ## Exit codes for `connect`
 
 | Code | Meaning |
 |---|---|
 | 0 | Done (a dry run is also 0) |
-| 1 | Work left undone: a write you declined, an inspection batch that stopped at `--max` or the local daily quota, or per-URL errors |
+| 1 | Work left undone: a write you declined, an inspection batch that stopped at `--max` or the local daily quota, or per-URL errors; also a write that WAS sent but could not be logged |
 | 2 | Usage error, refusal (non-interactive write without `--yes`, Indexing API for a normal page, credentials inside the project), authentication or API failure |
 | 130 | Interrupted |
 

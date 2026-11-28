@@ -31,20 +31,32 @@ MIN_REGISTERED = 8             # shorter values are too likely to be ordinary te
 SECRET_NAMES = (
     "client_secret", "refresh_token", "access_token", "id_token", "code_verifier", "code",
     "assertion", "private_key", "private_key_id", "api_key", "apikey", "key", "password",
-    "token", "device_code", "x-goog-api-key",
+    "token", "device_code", "x-goog-api-key", "authorization", "proxy-authorization",
+    "cookie", "set-cookie",
 )
+_N = "{1,1000000}"                # every run is bounded by MAX_INPUT
 _NAMES = "|".join(sorted((re.escape(n) for n in SECRET_NAMES), key=len, reverse=True))
 
 _PATTERNS = (
-    # PEM blocks first: their body contains characters other patterns would split on.
-    re.compile(r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[^-]{0,1000000}"
+    # PEM blocks first (also old-style encrypted keys whose headers contain '-').
+    re.compile(r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----(?:[^-]|-(?!----END)){0,1000000}"
                r"(?:-----END [A-Z ]{0,40}PRIVATE KEY-----)?"),
-    re.compile(r"(?i)(\bbearer\s{1,10})[A-Za-z0-9._~+/=\-]{1,1000000}"),
+    # Authorization / Proxy-Authorization / Cookie headers: any scheme, rest of the line.
+    re.compile(r"(?im)((?:proxy-authorization|authorization|set-cookie|cookie)\s{0,3}[:=]"
+               r"\s{0,3})(?!\[REDACTED\])[^\r\n\"']" + _N),
+    re.compile(r"(?i)(\bbearer\s{1,10})[A-Za-z0-9._~+/=\-]" + _N),
     # JSON: "name": "value"  (value may contain escaped characters)
-    re.compile(r'(?i)("(?:' + _NAMES + r')"\s{0,10}:\s{0,10}")(?:[^"\\]|\\.){1,1000000}("?)'),
+    re.compile(r'(?i)("(?:' + _NAMES + r')"\s{0,10}:\s{0,10}")(?:[^"\\]|\\.)' + _N + r'("?)'),
+    # JSON escaped inside a string: \"name\": \"value\"
+    re.compile(r'(?i)(\\"(?:' + _NAMES + r')\\"\s{0,10}:\s{0,10}\\")(?:[^"\\]|\\(?!"))' + _N),
+    # Python repr: 'name': 'value'
+    re.compile(r"(?i)('(?:" + _NAMES + r")'\s{0,10}:\s{0,10}')(?:[^'\\]|\\.)" + _N + r"('?)"),
+    # URL-encoded: name%3Dvalue, %22name%22%3A%22value
+    re.compile(r"(?i)(?:(?<=%22)|(?<![A-Za-z0-9_]))((?:" + _NAMES + r")(?:%3D|%22%3A%22|%22%3A%20%22|%3A))"
+               r"[^&\s\"'%]" + _N),
     # form / query / header: name=value  or  name: value
     re.compile(r"(?i)(?<![A-Za-z0-9_])((?:" + _NAMES + r")\s{0,3}[=:]\s{0,3})"
-               r"(?!\s|\[REDACTED\])[^\s&\"',;}{)\]]{1,1000000}"),
+               r"(?!\s|\[REDACTED\])[^\s&\"',;}{)\]]" + _N),
     re.compile(r"ya29\.[A-Za-z0-9_\-.]{10,1000000}"),
     re.compile(r"1//[A-Za-z0-9_\-]{10,1000000}"),
     re.compile(r"AIza[0-9A-Za-z_\-]{30,60}"),
