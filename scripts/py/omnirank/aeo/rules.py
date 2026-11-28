@@ -38,11 +38,12 @@ from .extract import (
 )
 
 CORRELATIONAL = "[correlational]"
+EXPERIMENTAL = "[experimental]"
 GUIDELINE = "[guideline]"
 STANDARD = "[standard]"
 
-_NO_CAUSE = ("Observational studies only; OmniRank does not claim this change causes "
-             "citations or rankings.")
+_NO_CAUSE = ("Treat the evidence tag as the limit of the evidence: OmniRank does not claim "
+             "this change causes citations or rankings.")
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,7 @@ class Ctx:
     src: Source
     band: Band
     as_of: date
+    nl: str = "\n"
 
     @property
     def entity(self) -> str | None:
@@ -124,7 +126,7 @@ def todo_after(ctx: Ctx, anchor: Tag, rule_id: str, text: str) -> tuple[str, tup
     if span is None:
         return comment, ()
     indent = ctx.src.indent_at(span.start)
-    return comment, (Edit(span.end, span.end, f"\n{indent}{comment}"),)
+    return comment, (Edit(span.end, span.end, f"{ctx.nl}{indent}{comment}"),)
 
 
 def _replace_inner(ctx: Ctx, tag: Tag, text: str) -> Edit | None:
@@ -145,7 +147,9 @@ def _delete(ctx: Ctx, span: Span) -> Edit:
     line_start = text.rfind("\n", 0, start) + 1
     if not text[line_start:start].strip():
         start = line_start
-        if text[end:end + 1] == "\n":
+        if text[end:end + 2] == "\r\n":
+            end += 2
+        elif text[end:end + 1] == "\n":
             end += 1
     return Edit(start, end, "")
 
@@ -229,7 +233,7 @@ def _bluf_one(ctx: Ctx, sec: Section, paras: list[Tag], head: str, first: str,
             break
         if total > ctx.band.maximum:
             break
-    base = {"rule": 1, "severity": "warning", "evidence": CORRELATIONAL, "heading": head,
+    base = {"rule": 1, "severity": "warning", "evidence": EXPERIMENTAL, "heading": head,
             "line": line_of(ctx, paras[0]), "before": first}
     where = f"the first paragraph under {head!r} has {size} {unit}"
     if chosen is None:
@@ -239,8 +243,8 @@ def _bluf_one(ctx: Ctx, sec: Section, paras: list[Tag], head: str, first: str,
                     "from facts you can source.")
             todo, edits = todo_after(ctx, sec.heading, "aeo.bluf", text)
             return Finding(id="aeo.bluf.length", todo=todo, edits=edits, message=(
-                f"{where}, below {ctx.band.describe()}. A direct answer first (BLUF) is "
-                f"the structure answer engines lift. {_NO_CAUSE}"), **base)
+                f"{where}, below {ctx.band.describe()}. Answer-first is a "
+                f"writing convention, not a proven citation lever. {_NO_CAUSE}"), **base)
         return Finding(id="aeo.bluf.length", message=(
             f"{where}; no run of whole sentences fits {ctx.band.describe()}. Rewrite the "
             f"opening by hand. {_NO_CAUSE}"), **base)
@@ -274,7 +278,7 @@ def _bluf_edits(ctx: Ctx, paras: list[Tag], pool: list[tuple[int, str]], start: 
         if i == 0:
             new = f"{open_tag}{esc(answer)}</{paras[0].name}>"
             if rest:
-                new += f"\n{indent}{open_tag}{esc(rest)}</{paras[0].name}>"
+                new += f"{ctx.nl}{indent}{open_tag}{esc(rest)}</{paras[0].name}>"
             edits.append(Edit(spans[i].start, spans[i].end, new))
         elif rest:
             edits.append(Edit(spans[i].start, spans[i].end,
@@ -301,7 +305,7 @@ def definition(ctx: Ctx) -> list[Finding]:
                                           for s in sentences(visible_text(block))):
                 return [Finding(
                     id="aeo.definition.later", rule=6, severity="warning",
-                    evidence=CORRELATIONAL, heading=visible_text(page.h1),
+                    evidence=EXPERIMENTAL, heading=visible_text(page.h1),
                     line=line_of(ctx, block), before=visible_text(block),
                     message=(f"The definition of {ctx.entity!r} is under "
                              f"{visible_text(sec.heading)!r}, not under the H1. Move it up "
@@ -311,7 +315,7 @@ def definition(ctx: Ctx) -> list[Finding]:
             "what it does) from facts you can source.")
     todo, edits = todo_after(ctx, page.h1, "aeo.definition", text)
     return [Finding(
-        id="aeo.definition.missing", rule=6, severity="warning", evidence=CORRELATIONAL,
+        id="aeo.definition.missing", rule=6, severity="warning", evidence=EXPERIMENTAL,
         heading=visible_text(page.h1), line=line_of(ctx, page.h1), todo=todo, edits=edits,
         message=(f"Entity page for {ctx.entity!r} has no definition sentence. OmniRank "
                  f"will not write one. {_NO_CAUSE}"))]
@@ -336,7 +340,7 @@ def question_headings(ctx: Ctx) -> list[Finding]:
     asked = sum(1 for s in secs if is_question(visible_text(s.heading)))
     if n >= 3 and asked == n:
         return [Finding(
-            id="aeo.question-heading.all", rule=2, severity="info", evidence=CORRELATIONAL,
+            id="aeo.question-heading.all", rule=2, severity="info", evidence=EXPERIMENTAL,
             heading=visible_text(secs[0].heading), line=line_of(ctx, secs[0].heading),
             message=("Every H2/H3 is a question. Keep some headings as statements; "
                      f"question headings belong where readers actually ask. {_NO_CAUSE}"))]
@@ -350,11 +354,36 @@ def question_headings(ctx: Ctx) -> list[Finding]:
             continue
         sents = sentences(visible_text(paras[0]))
         if not sents or not sents[0].endswith(("?", "？")) \
-                or len(sents[0].split()) > MAX_QUESTION_WORDS:
+                or len(sents[0].split()) > MAX_QUESTION_WORDS \
+                or not _fits_heading(head, sents[0]):
             continue
         findings.append(_convert(ctx, sec, paras[0], head, sents))
         asked += 1
     return findings
+
+
+_CTA = re.compile(
+    r"\b(want to|ready to|interested|learn more|get started|sign up|contact|looking for|"
+    r"need help|any questions|curious|why wait)\b", re.IGNORECASE)
+_PUNCT = ".,;:!?()\"'\u201c\u201d?"
+_FILLER = {"the", "and", "for", "how", "what", "why", "who", "when", "where", "which", "with",
+           "about", "does", "are", "you", "your", "can", "should", "will", "that", "this"}
+
+
+def _content_words(text: str) -> set[str]:
+    out = set()
+    for word in text.casefold().split():
+        word = word.strip(_PUNCT)
+        word = word[:-1] if word.endswith("s") and word.isascii() else word
+        if len(word) > 2 and word not in _FILLER:
+            out.add(word)
+    return out
+
+
+def _fits_heading(head: str, question: str) -> bool:
+    """The question may replace the heading only if it keeps the heading's subject (shares
+    a content word) and is a real question, not a call to action."""
+    return not _CTA.search(question) and bool(_content_words(head) & _content_words(question))
 
 
 def _convert(ctx: Ctx, sec: Section, para: Tag, head: str, sents: list[str]) -> Finding:
@@ -367,7 +396,7 @@ def _convert(ctx: Ctx, sec: Section, para: Tag, head: str, sents: list[str]) -> 
                   else _delete(ctx, span))
         edits = (h_edit, p_edit)
     return Finding(
-        id="aeo.question-heading.convert", rule=2, severity="info", evidence=CORRELATIONAL,
+        id="aeo.question-heading.convert", rule=2, severity="info", evidence=EXPERIMENTAL,
         heading=head, line=line_of(ctx, sec.heading), before=head, after=question,
         edits=edits, message=(
             f"The section under {head!r} already opens by asking {question!r}. Using that "
@@ -379,10 +408,6 @@ def _convert(ctx: Ctx, sec: Section, para: Tag, head: str, sents: list[str]) -> 
 _PRONOUN_START = re.compile(
     r"^(it|this|that|they|these|those|he|she)\b|^(এটি|এটা|এগুলো|এগুলি|তারা|ইহা)(?=\s|$)",
     re.IGNORECASE)
-# Only "It/This" + a verb is rewritten: "This approach ..." has a noun that is not the entity.
-_SAFE_RESOLVE = re.compile(
-    r"^(It|This) (is|was|has|can|will|does|provides|supports|allows|helps|means|offers|"
-    r"covers|includes|depends|works)\b")
 MIN_PASSAGE_WORDS = 8
 
 
@@ -391,27 +416,27 @@ def _content_paragraphs(ctx: Ctx) -> list[Tag]:
 
 
 def passage(ctx: Ctx) -> list[Finding]:
+    """Flag-only. Which noun a pronoun stands for is not something the page's text
+    reliably says (the entity of the H1 is often NOT the referent), so the tool never
+    substitutes a name. It reports the sentence and leaves a TODO for the author."""
     findings = []
     for para in _content_paragraphs(ctx):
         text = visible_text(para)
         sents = sentences(text)
         if not sents or len(text.split()) < MIN_PASSAGE_WORDS \
-                or not _PRONOUN_START.match(sents[0]):
+                or not _PRONOUN_START.match(sents[0]) or acknowledged(para, "aeo.passage"):
             continue
-        first, edits, after = sents[0], (), None
-        if ctx.entity and _SAFE_RESOLVE.match(first) and is_plain(para):
-            new_first = ctx.entity + first[first.index(" "):]
-            rewritten = " ".join([new_first, *sents[1:]])
-            edit = _replace_inner(ctx, para, rewritten)
-            if edit:
-                edits, after = (edit,), new_first
+        first = sents[0]
+        word = first.split()[0]
+        todo, edits = todo_after(ctx, para, "aeo.passage", (
+            f"the first sentence opens with \"{word}\"; rewrite it so this passage names "
+            "its own subject. OmniRank does not choose the name."))
         findings.append(Finding(
-            id="aeo.passage.pronoun", rule=3, severity="info", evidence=CORRELATIONAL,
-            line=line_of(ctx, para), before=first, after=after, edits=edits,
+            id="aeo.passage.pronoun", rule=3, severity="info", evidence=EXPERIMENTAL,
+            line=line_of(ctx, para), before=first, todo=todo, edits=edits,
             message=("A passage may be lifted on its own, so it should name its subject; "
-                     f"this one opens with {first.split()[0]!r}. "
-                     + ("Replacing it with the entity name the page already uses. "
-                        if edits else "Name the subject by hand. ") + _NO_CAUSE)))
+                     f"this one opens with {word!r}. OmniRank does not guess what the "
+                     f"pronoun refers to. {_NO_CAUSE}")))
     return findings
 
 
@@ -426,7 +451,8 @@ _SOURCE_CUE = re.compile(
 
 
 def _has_source(tag: Tag) -> bool:
-    if tag.find("cite") or tag.find("a", href=re.compile(r"^https?://", re.IGNORECASE)):
+    if any(tag_visible(c) for c in tag.find_all("cite")) or any(
+            tag_visible(a) for a in tag.find_all("a", href=re.compile(r"^https?://", re.IGNORECASE))):
         return True
     return bool(_SOURCE_CUE.search(visible_text(tag)))
 
@@ -535,8 +561,8 @@ def _list_from_run(ctx: Ctx, run: list[Tag]) -> list[Finding]:
     edits: tuple[Edit, ...] = ()
     if all(spans) and all(_open_tag(ctx, s) == "<p>" for s in spans):
         indent = ctx.src.indent_at(spans[0].start)
-        body = "".join(f"\n{indent}<li>{esc(i)}</li>" for i in items)
-        edits = (Edit(spans[0].start, spans[-1].end, f"<{tag}>{body}\n{indent}</{tag}>"),)
+        body = "".join(f"{ctx.nl}{indent}<li>{esc(i)}</li>" for i in items)
+        edits = (Edit(spans[0].start, spans[-1].end, f"<{tag}>{body}{ctx.nl}{indent}</{tag}>"),)
     return [Finding(
         id="aeo.list.markup", rule=5, severity="warning", evidence=GUIDELINE,
         line=line_of(ctx, run[0]), before=" / ".join(texts), after=" / ".join(items),
@@ -593,14 +619,14 @@ def entity_consistency(ctx: Ctx) -> list[Finding]:
         forms.setdefault(m.group(0).casefold(), m.group(0))
     if len(forms) > 1:
         findings.append(Finding(
-            id="aeo.entity.variants", rule=7, severity="warning", evidence=CORRELATIONAL,
+            id="aeo.entity.variants", rule=7, severity="warning", evidence=EXPERIMENTAL,
             line=line_of(ctx, page.h1) if page.h1 else None, before=" | ".join(forms.values()),
             message=(f"{entity!r} is written {len(forms)} different ways (spacing or "
                      "hyphenation). Pick one spelling and use it in the title, headings, "
                      f"schema and body. {_NO_CAUSE}")))
     if page.title and _norm(entity) not in _norm(page.title):
         findings.append(Finding(
-            id="aeo.entity.title", rule=7, severity="info", evidence=CORRELATIONAL,
+            id="aeo.entity.title", rule=7, severity="info", evidence=EXPERIMENTAL,
             line=None, before=page.title,
             message=(f"The <title> does not name {entity!r}, the entity the H1 is about. "
                      f"Name it the same way the H1 does. {_NO_CAUSE}")))
@@ -613,17 +639,30 @@ STALE_DAYS = 730
 _TIME_TAGS = ["p", "span", "div", "time", "small", "li", "em"]
 
 
+_KEYWORD = re.compile(r"\b(?:updated|modified|revised)\b|হালনাগাদ|আপডেট", re.IGNORECASE)
+_LEAD = re.compile(r"^[\s:\u2013\u2014-]*(?:on\s+|at\s+)?", re.IGNORECASE)
+
+
 def _visible_updated(ctx: Ctx) -> tuple[date | None, Tag | None]:
+    """The date that FOLLOWS an update keyword in a short, meta-like element ("Updated on
+    3 March 2024", "Published 2020-01-01, updated 2024-05-01"). A sentence that merely
+    mentions updating something ("We updated the pricing table on 1 Jan 2019.") has words
+    between the keyword and the date, so it is not the page's date."""
     body = ctx.page.soup.find("body") or ctx.page.soup
     for el in body.find_all(_TIME_TAGS):
         text = visible_text(el)
-        if not text or len(text) > 100 or not tag_visible(el) \
-                or not re.search(r"updated|modified|revised|হালনাগাদ|আপডেট", text, re.IGNORECASE):
+        if not text or len(text) > 100 or len(text.split()) > 14 or not tag_visible(el):
             continue
-        stamp = el if el.name == "time" else el.find("time")
-        found = parse_date(text) or (parse_date(stamp.get("datetime", "")) if stamp else None)
-        if found:
-            return found, el
+        for match in _KEYWORD.finditer(text):
+            tail = _LEAD.sub("", text[match.end():])
+            found = parse_date(tail, at_start=True)
+            if found is None:
+                for stamp in el.find_all("time"):
+                    if clean(stamp.get_text()) and clean(stamp.get_text()) in tail:
+                        found = parse_date(stamp.get("datetime", ""), at_start=True)
+                        break
+            if found:
+                return found, el
     return None, None
 
 
@@ -660,10 +699,11 @@ def freshness(ctx: Ctx) -> list[Finding]:
     if shown and (ctx.as_of - shown).days > STALE_DAYS:
         out.append(Finding(
             id="aeo.freshness.stale", severity="info", line=line, before=el and visible_text(el),
+            rule=8, evidence=CORRELATIONAL,
             message=(f"The page says it was last updated {shown.isoformat()}, over "
                      f"{STALE_DAYS // 365} years before {ctx.as_of.isoformat()}. Review numbers, "
                      "versions and links; do not change the date unless the content changes. "
-                     f"{_NO_CAUSE}"), **common))
+                     f"{_NO_CAUSE}")))
     return out
 
 
@@ -782,7 +822,7 @@ def quotable(ctx: Ctx) -> list[Finding]:
             if target is not None and not tag_visible(target) and target.get_text(strip=True):
                 out.append(Finding(
                     id="aeo.quotable.collapsed", rule=11, severity="warning",
-                    evidence=CORRELATIONAL, line=line_of(ctx, trigger), before=label,
+                    evidence=EXPERIMENTAL, line=line_of(ctx, trigger), before=label,
                     message=("The answer to this question sits in a collapsed panel that "
                              "needs JavaScript to open, so it is hidden text. Use a native "
                              f"<details>/<summary> or show the answer. {_NO_CAUSE}")))
@@ -793,7 +833,7 @@ def quotable(ctx: Ctx) -> list[Finding]:
                 if len(s.split()) > LONG_SENTENCE_WORDS:
                     out.append(Finding(
                         id="aeo.quotable.long-sentence", rule=11, severity="info",
-                        evidence=CORRELATIONAL, line=line_of(ctx, para), before=s,
+                        evidence=EXPERIMENTAL, line=line_of(ctx, para), before=s,
                         message=(f"A sentence of {len(s.split())} words opens the page. Key "
                                  f"facts quote better as short standalone sentences. {_NO_CAUSE}")))
     return out
@@ -859,5 +899,19 @@ def language(ctx: Ctx) -> list[Finding]:
     return out
 
 
+_OPEN_TODO = re.compile(r"<!--\s*OMNIRANK-TODO:(.*?)-->", re.DOTALL)
+
+
+def open_todos(ctx: Ctx) -> list[Finding]:
+    """Housekeeping, not one of the twelve rules: a TODO block is a placeholder the author
+    still owes. It is reported on every run until it is replaced or deleted."""
+    return [Finding(
+        id="aeo.todo.open", rule=0, severity="info", evidence=GUIDELINE,
+        line=ctx.src.line_at(m.start()), before=clean(m.group(1)),
+        message=("An OMNIRANK-TODO block is still open. Write the missing content from facts "
+                 "you can source, then delete the block; do not publish the comment."))
+        for m in _OPEN_TODO.finditer(ctx.src.text)]
+
+
 RULES = (bluf, question_headings, passage, facts, lists_tables, definition,
-         entity_consistency, freshness, author, semantic, quotable, language)
+         entity_consistency, freshness, author, semantic, quotable, language, open_todos)

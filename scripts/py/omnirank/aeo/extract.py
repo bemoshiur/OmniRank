@@ -35,11 +35,11 @@ _MONTHS = {m: i for i, m in enumerate(
     ["january", "february", "march", "april", "may", "june", "july", "august",
      "september", "october", "november", "december"], 1)}
 _MONTHS.update({k[:3]: v for k, v in list(_MONTHS.items())})
+_MONTHS["sept"] = 9
+_MONTH_RE = "|".join(sorted(_MONTHS, key=len, reverse=True))     # real month names only
 _DATE_ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
-_DATE_MDY = re.compile(r"\b([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})\b")
-_DATE_DMY = re.compile(r"\b(\d{1,2}) ([A-Za-z]{3,9})\.?,? (\d{4})\b")
-_UPDATED = re.compile(r"\b(last\s+)?(updated|modified|revised)\b|হালনাগাদ|আপডেট|সর্বশেষ সংশোধন",
-                      re.IGNORECASE)
+_DATE_MDY = re.compile(rf"\b({_MONTH_RE})\.? (\d{{1,2}}),? (\d{{4}})\b", re.IGNORECASE)
+_DATE_DMY = re.compile(rf"\b(\d{{1,2}}) ({_MONTH_RE})\.?,? (\d{{4}})\b", re.IGNORECASE)
 
 
 # --- text ---------------------------------------------------------------------------
@@ -115,17 +115,22 @@ def to_ascii_digits(text: str) -> str:
     return text.translate(_BN_DIGITS)
 
 
-def parse_date(text: str) -> date | None:
+def parse_date(text: str, *, at_start: bool = False) -> date | None:
+    """The first real calendar date in `text` (or, with `at_start`, one that begins it).
+    ISO, "March 3, 2024" and "3 March 2024" are understood; an unknown month name or an
+    impossible day is simply not a date."""
     text = to_ascii_digits(text)
-    try:
-        if m := _DATE_ISO.search(text):
-            return date(int(m[1]), int(m[2]), int(m[3]))
-        if m := _DATE_MDY.search(text):
-            return date(int(m[3]), _MONTHS[m[1].lower()], int(m[2]))
-        if m := _DATE_DMY.search(text):
-            return date(int(m[3]), _MONTHS[m[2].lower()], int(m[1]))
-    except (KeyError, ValueError):
-        return None
+    for pattern, order in ((_DATE_ISO, (1, 2, 3)), (_DATE_MDY, (3, 1, 2)),
+                           (_DATE_DMY, (3, 2, 1))):
+        found = pattern.match(text) if at_start else pattern.search(text)
+        if not found:
+            continue
+        year, month, day = (found.group(i) for i in order)
+        try:
+            month_no = int(month) if month.isdigit() else _MONTHS[month.lower()]
+            return date(int(year), month_no, int(day))
+        except (KeyError, ValueError):
+            continue
     return None
 
 
@@ -315,15 +320,19 @@ def jsonld_types(node: dict) -> list[str]:
 
 
 def detect_entity(h1: str, intent: str, jsonld: list[dict]) -> str | None:
+    """The page's subject, only from text a visitor can read: a "What is X?" / "X কী?"
+    heading, or a JSON-LD Product/SoftwareApplication/Service name that the H1 itself
+    shows verbatim. An Organization or publisher name is never the entity: it is not what
+    the page is about, and a name found only in markup is not on the page."""
     if intent == "define":
         for pattern in (_DEFINE_EN, _DEFINE_BN):
             if m := pattern.match(clean(h1)):
                 return m.group(1).strip() or None
     for node in jsonld:
-        if set(jsonld_types(node)) & {"Product", "SoftwareApplication", "Organization", "Service"}:
-            name = node.get("name")
-            if isinstance(name, str) and name.strip():
-                return clean(name)
+        name = node.get("name")
+        if set(jsonld_types(node)) & {"Product", "SoftwareApplication", "Service"} \
+                and isinstance(name, str) and clean(name) and clean(name).casefold() in h1.casefold():
+            return clean(name)
     return None
 
 
