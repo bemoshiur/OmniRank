@@ -347,6 +347,24 @@ and a missing fact becomes an `<!-- OMNIRANK-TODO: ... -->` block. It writes not
 `[correlational]` findings are not claimed to cause citations. See
 [docs/aeo-onpage.md](docs/aeo-onpage.md).
 
+
+## Check a blog or an AI-product repository
+
+```bash
+omnirank pack blog --root content/ --gsc-csv gsc/now.csv --gsc-prev-csv gsc/before.csv
+omnirank pack product --root . --robots-snippet training=block search=allow
+```
+
+Unreleased and read-only. `pack blog` validates frontmatter and dates, finds duplicate slugs,
+date mismatches between frontmatter, visible text, JSON-LD, sitemap and feeds, suggests
+internal links from text already in your posts, warns when `updated` was bumped without a real
+content change, and (from an optional Search Console CSV, no API) lists cannibalization
+candidates and pages whose clicks fell. `pack product` builds SoftwareApplication markup only
+from your manifest and `pricing.json`, checks docs health and agent-discovery files, and shows
+the tradeoff of each AI-crawler category without recommending one. Both write nothing; a
+robots.txt snippet goes to stdout. Nothing here is claimed to raise rankings or AI citations.
+See [docs/blog-pack.md](docs/blog-pack.md) and [docs/ai-product-pack.md](docs/ai-product-pack.md).
+
 ## Apply fixes, and undo them
 
 ```bash
@@ -561,6 +579,8 @@ applicable, and every command shown was actually run (recorded terminal output w
 | [configuration.md](docs/configuration.md) | Every `omnirank.config.json` field, with a complete example |
 | [audit-guide.md](docs/audit-guide.md) | The `audit` skill in depth: every gate, the scoring formula, a worked example |
 | [aeo-onpage.md](docs/aeo-onpage.md) | `omnirank aeo`: the 12 on-page rules, sourced diffs, TODO blocks, limits |
+| [blog-pack.md](docs/blog-pack.md) | `omnirank pack blog`: frontmatter, dates, links, feeds, refresh warning, Search Console CSV |
+| [ai-product-pack.md](docs/ai-product-pack.md) | `omnirank pack product`: manifest-based markup, docs health, agent discovery, crawler policy |
 | [geo-artifacts-guide.md](docs/geo-artifacts-guide.md) | Generating the three GEO artifacts and the OpenNext/CloudFront 403 trap |
 | [ci-integration.md](docs/ci-integration.md) | GitHub Actions, GitLab CI, shell examples, and choosing `--fail-on` gates |
 | [claude-code-setup.md](docs/claude-code-setup.md) | Installing as a Claude Code plugin and the real trigger phrases per skill |

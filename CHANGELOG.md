@@ -8,6 +8,32 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `omnirank pack blog [--root .] [--gsc-csv PATH] [--gsc-prev-csv PATH] [--no-git] [--json]`:
+  read-only checks for a blog content directory: frontmatter validation by a small safe
+  YAML-subset reader (hostile or unterminated frontmatter becomes a finding), ISO date rules,
+  duplicate slugs, date consistency across frontmatter, visible dates, JSON-LD in the post
+  body, sitemap and feeds, internal-link suggestions and a tag-based topic-cluster map
+  (anchor text only when the phrase is already in the post), orphan posts, TOC/anchor/
+  reading-time checks, image SEO, tag and category archive policy (thin indexable archives,
+  spelling variants), pagination canonicals, RSS/Atom structure (feeds with a DOCTYPE are
+  refused unparsed), and a refresh warning when `updated` was bumped with no real change to
+  the body (git history; skipped with a note without git; never suggests a new date). An
+  optional Search Console CSV export (no API) drives a cannibalization list and a content-decay
+  list; the required columns are documented and anything else is refused with exit code 2.
+  It writes nothing. See [docs/blog-pack.md](docs/blog-pack.md).
+- `omnirank pack product [--root .] [--robots-snippet CATEGORY=allow|block ...] [--llms-preview]
+  [--json]`: read-only checks for an AI/software product repository. SoftwareApplication
+  JSON-LD is built through the schema generator only from `package.json`, `pyproject.toml`,
+  the README and `pricing.json`, with each value's source file recorded and everything else
+  listed as a gap; docs-site health (stable URLs, versioned-docs canonicals, `<pre><code>`
+  blocks, changelog), `llms.txt` treated as an `[experimental]` developer convenience,
+  agent-discovery checks (`AGENTS.md`, OpenAPI, RFC 9727 `/.well-known/api-catalog`, MCP
+  manifest), trust pages and pricing clarity, and an AI-crawler policy view of training vs
+  search vs user-triggered fetch that shows the tradeoff and never recommends blocking or
+  allowing. The minimal crawler token table is marked unverified. Any robots.txt snippet is
+  printed to stdout only. See [docs/ai-product-pack.md](docs/ai-product-pack.md).
+- The SoftwareApplication generator now also accepts `license` (a URL), `featureList` and
+  `releaseNotes` (a URL) from real sources.
 - `omnirank aeo <url|--file PATH> [--root .] [--json]`: checks one page against the twelve
   on-page answer-engine rules (answer first under the H1 and question headings, question
   headings that are never all of them, self-contained passages, sourced facts, real

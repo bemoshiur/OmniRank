@@ -542,6 +542,33 @@ def _build_parser() -> argparse.ArgumentParser:
                           "(locator), and diffs are built against it")
     aeo.add_argument("--json", action="store_true",
                      help="Emit {target, intent, entity, findings, diff, ...} as JSON")
+    pack = sub.add_parser(
+        "pack", help="Read-only blog and AI-product packs. Write nothing.")
+    pack_sub = pack.add_subparsers(dest="pack_command", required=True)
+    blog = pack_sub.add_parser(
+        "blog", help="Check a blog content directory: frontmatter, dates, links, feeds, "
+                     "images, archives, refresh warnings, optional Search Console CSV")
+    blog.add_argument("--root", default=".", help="Content directory (default: .)")
+    blog.add_argument("--gsc-csv", metavar="PATH",
+                      help="Search Console export (needs Clicks plus Query and/or Page "
+                           "columns) for cannibalization and decay")
+    blog.add_argument("--gsc-prev-csv", metavar="PATH",
+                      help="An earlier export of the same kind, to compare clicks (decay)")
+    blog.add_argument("--no-git", action="store_true",
+                      help="Do not consult git history (skips the refresh check)")
+    blog.add_argument("--json", action="store_true", help="Emit the report as JSON")
+    prod = pack_sub.add_parser(
+        "product", help="Check an AI/software product repo: SoftwareApplication markup from "
+                        "the manifest, docs health, agent discovery, trust pages, AI-crawler "
+                        "policy")
+    prod.add_argument("--root", default=".", help="Project root (default: .)")
+    prod.add_argument("--robots-snippet", nargs="+", metavar="CATEGORY=allow|block",
+                      help="Print a robots.txt snippet to stdout for the categories you "
+                           "choose (training, search, user); never written to a file")
+    prod.add_argument("--llms-preview", action="store_true",
+                      help="Print an llms.txt preview to stdout ([experimental]; never "
+                           "written to a file)")
+    prod.add_argument("--json", action="store_true", help="Emit the report as JSON")
     return parser
 
 
@@ -569,6 +596,11 @@ def main(argv: list[str] | None = None) -> int:
         from .aeo.runner import run_aeo
 
         return run_aeo(args)
+
+    if args.command == "pack":
+        from .packs.runner import run_blog_pack, run_product_pack
+
+        return {"blog": run_blog_pack, "product": run_product_pack}[args.pack_command](args)
 
     if args.command not in {"sweep", "geo", "prescribe", "apply"}:
         return 2

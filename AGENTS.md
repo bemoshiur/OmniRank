@@ -28,6 +28,14 @@ generated from `.agents/skills/`. Do not hand-edit them: edit `AGENTS.md` or
    unified diff. It writes nothing and never invents copy: missing facts become
    `<!-- OMNIRANK-TODO: ... -->` blocks. Show the findings as printed; do not turn
    `[correlational]` findings into claims about citations.
+8. `omnirank pack blog [--root .] [--gsc-csv PATH] [--gsc-prev-csv PATH] [--json]` checks a blog
+   content directory (frontmatter, dates, links, feeds, images, refresh warnings) and
+   `omnirank pack product [--root .] [--robots-snippet CATEGORY=allow|block ...] [--json]`
+   checks an AI/software product repo (SoftwareApplication markup from the real manifest, docs
+   health, agent discovery, AI-crawler tradeoffs). Both write nothing; a robots.txt snippet
+   goes to stdout only. Never choose a crawler category for the user: show the tradeoff and let
+   them pick. Never present `llms.txt` as a ranking or citation lever, and never bump
+   `updated` to look fresh.
 
 `audit` and `fix` are deprecated aliases of `sweep` and `prescribe`.
 

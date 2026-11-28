@@ -915,3 +915,21 @@ def test_more_ways_of_hiding_text():
     flags = {p.get_text(): _visible(p) for p in soup.find_all("p")}
     assert flags["shown"] and flags["f"]
     assert not any(flags[k] for k in "abcde")
+
+
+def test_software_application_accepts_license_url_feature_list_and_release_notes_from_data():
+    from omnirank.schema import validate
+    from omnirank.schema.catalog import generate_catalog
+
+    data = {"name": "App", "license": "https://example.com/license",
+            "featureList": ["Fast", "Small"], "releaseNotes": "https://example.com/changes"}
+    res = generate_catalog("SoftwareApplication", {}, data=data)
+    node = res.jsonld["@graph"][0]
+    assert node["license"] == "https://example.com/license"
+    assert node["featureList"] == ["Fast", "Small"]
+    assert node["releaseNotes"] == "https://example.com/changes"
+    assert validate(res.jsonld).is_valid
+    # a bare SPDX id is not a URL: refused (gap), never converted
+    bad = generate_catalog("SoftwareApplication", {}, data={"name": "App", "license": "MIT"})
+    assert "license" not in bad.jsonld["@graph"][0]
+    assert any(g.property.endswith("license") for g in bad.omitted)

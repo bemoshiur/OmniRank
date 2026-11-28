@@ -86,7 +86,7 @@ fills two properties.
 | Type | Source of truth | Notes |
 |---|---|---|
 | Product, with Offer, AggregateRating, Review | microdata or `--data` | ratings and reviews only when the source has them; a price must be visible on the page when a page is given |
-| SoftwareApplication, WebApplication, MobileApplication, SoftwareSourceCode | microdata, `--data` | repository and language only from data |
+| SoftwareApplication, WebApplication, MobileApplication, SoftwareSourceCode | microdata, `--data` | repository and language only from data; SoftwareApplication also takes `license` (URL), `featureList` and `releaseNotes` (URL) from real sources. `omnirank pack product` feeds it from a project manifest |
 | LocalBusiness and subtypes (Restaurant, Store, Hotel, Dentist, LegalService, RealEstateAgent, AutoRepair, HealthClub, BeautySalon, Physician), OpeningHoursSpecification, GeoCoordinates | microdata, `--data`, config `nap` | the business address comes from `omnirank.config.json` (only here and for educational organizations) |
 | Service, ProfessionalService | `--data`, page title and description | ProfessionalService is a LocalBusiness subtype |
 | Event | `--data` or microdata | `startDate`, `endDate` and `location` are never defaulted, inferred or repaired |

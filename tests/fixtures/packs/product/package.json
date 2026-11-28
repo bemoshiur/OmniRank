@@ -1,0 +1,10 @@
+{
+  "name": "acme-agent",
+  "version": "1.4.0",
+  "description": "Runtime for building tool-using agents.",
+  "homepage": "https://acme.example/",
+  "license": "MIT",
+  "repository": {"type": "git", "url": "git+https://github.com/acme/acme-agent.git"},
+  "keywords": ["agent", "llm"],
+  "dependencies": {"openai": "^4.0.0"}
+}

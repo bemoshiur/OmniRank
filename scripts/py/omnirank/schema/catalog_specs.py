@@ -116,6 +116,7 @@ _SOFTWARE = (
     P("image", "urls", fb="page.image"), P("url", "url"), P("applicationCategory"),
     P("operatingSystem"), P("softwareVersion"), P("downloadUrl", "url"),
     P("screenshot", "urls"), P("datePublished", "date", fb="article.datePublished"),
+    P("license", "url"), P("featureList", "texts"), P("releaseNotes", "url"),
     OFFER, RATING, REVIEW, ORG("publisher"),
 )
 

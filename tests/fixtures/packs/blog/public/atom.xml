@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+<id>https://example.com/blog/</id><title>Example blog</title><updated>2026-03-12T00:00:00Z</updated>
+<entry><id>https://example.com/blog/rust-vs-go/</id><title>Rust vs Go</title>
+<link rel="alternate" href="https://example.com/blog/rust-vs-go/"/><updated>2026-02-10T00:00:00Z</updated></entry>
+<entry><title>Entry without id</title><link rel="alternate" href="https://example.com/blog/x/"/>
+<updated>2026-02-11T00:00:00Z</updated></entry>
+</feed>
