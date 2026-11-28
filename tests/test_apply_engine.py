@@ -55,6 +55,10 @@ BENGALI_CRLF = (
     "</html>\r\n"
 )
 
+WITH_CANONICAL = PAGE.replace(
+    "    <title>Home</title>\n",
+    '    <title>Home</title>\n    <link rel="canonical" href="https://x.example/">\n')
+
 NO_CONTEXT_PAGE = """<!doctype html>
 <html lang="en">
   <head>
@@ -863,7 +867,8 @@ def test_cli_keyboard_interrupt_exits_130_with_an_undo_hint(tmp_path, monkeypatc
     monkeypatch.setattr(engine.os, "replace", interrupt)
     code, _, err = run(["apply", SITE, "--root", str(root), "--write"], capsys)
     assert code == 130
-    assert "interrupted" in err and "omnirank undo --last" in err
+    assert "interrupted" in err and "rolled back" in err and "nothing changed" in err
+    assert "omnirank undo" not in err, "nothing is left to undo; do not suggest it"
     assert (root / "index.html").read_text() == PAGE
 
 
@@ -974,3 +979,175 @@ def test_gitignore_edited_during_the_run_is_not_overwritten(tmp_path, monkeypatc
     assert (root / ".gitignore").read_text() == "a/\nmine/\n"
     assert any(".gitignore changed while apply ran" in n for n in result.notes)
     assert not [p for p in root.rglob(f"{engine.TEMP_PREFIX}*")]
+
+
+# --- re-review: the replace/interrupt race and message accuracy ---------------------
+
+
+def _interrupt_after_replacing(monkeypatch, name: str) -> None:
+    """os.replace completes for `name`, THEN Ctrl-C lands -- before the caller
+    can record that the file was replaced."""
+    real_replace = os.replace
+    fired = {"done": False}
+
+    def replace_then_interrupt(src, dst):
+        real_replace(src, dst)
+        if str(dst).endswith(name) and not fired["done"]:
+            fired["done"] = True          # one Ctrl-C; the rollback runs normally
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(engine.os, "replace", replace_then_interrupt)
+
+
+def test_an_interrupt_right_after_a_replace_still_rolls_that_file_back(
+        tmp_path, monkeypatch):
+    root = git_repo(tmp_path / "p", {"a.html": PAGE, "b.html": PAGE})
+    decision = engine.decide(root, [candidate(root, "a.html", finding(f"{SITE}/a")),
+                                    candidate(root, "b.html", finding(f"{SITE}/b"))])
+    _interrupt_after_replacing(monkeypatch, "b.html")
+    with pytest.raises(KeyboardInterrupt):
+        engine.write(root, decision.changes, site=SITE)
+    monkeypatch.undo()
+    assert (root / "a.html").read_text() == PAGE
+    assert (root / "b.html").read_text() == PAGE
+    assert not [p for p in root.rglob(f"{engine.TEMP_PREFIX}*")]
+    (journal_file,) = (root / ".omnirank" / "journal").glob("*.json")
+    assert json.loads(journal_file.read_text())["status"] == "rolled-back"
+
+
+def test_a_failed_rollback_leaves_the_journal_pending_and_undo_restores(
+        tmp_path, monkeypatch):
+    root = git_repo(tmp_path / "p", {"a.html": PAGE, "b.html": PAGE})
+    decision = engine.decide(root, [candidate(root, "a.html", finding(f"{SITE}/a")),
+                                    candidate(root, "b.html", finding(f"{SITE}/b"))])
+    real_replace = os.replace
+    calls: list[str] = []
+
+    def flaky(src, dst):
+        calls.append(str(dst))
+        if str(dst).endswith("b.html"):
+            raise OSError("EIO on b")
+        if str(dst).endswith("a.html") and len([c for c in calls if c.endswith("a.html")]) > 1:
+            raise OSError("EIO on rollback of a")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(engine.os, "replace", flaky)
+    with pytest.raises(engine.ApplyAborted) as exc:
+        engine.write(root, decision.changes, site=SITE)
+    monkeypatch.undo()
+    assert "omnirank undo" in str(exc.value)
+    (journal_file,) = (root / ".omnirank" / "journal").glob("*.json")
+    assert json.loads(journal_file.read_text())["status"] == "pending"
+    engine.undo(root, last=True)
+    assert (root / "a.html").read_text() == PAGE
+
+
+def test_cli_interrupt_after_the_write_says_files_were_written(tmp_path, monkeypatch, capsys):
+    root = git_repo(tmp_path / "p", {"index.html": PAGE})
+    mock_audit(monkeypatch, [finding()])
+
+    def interrupted(root):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(engine, "ensure_gitignored", interrupted)
+    code, _, err = run(["apply", SITE, "--root", str(root), "--write"], capsys)
+    assert code == 130
+    assert "rolled back" not in err
+    assert "written" in err and "omnirank undo" in err
+    assert '<link rel="canonical"' in (root / "index.html").read_text()
+
+
+def test_cli_interrupt_with_a_failed_rollback_does_not_claim_a_rollback(
+        tmp_path, monkeypatch, capsys):
+    root = git_repo(tmp_path / "p", {"index.html": WITH_CANONICAL, "a.html": PAGE, "b.html": PAGE})
+    mock_audit(monkeypatch, [finding(f"{SITE}/a"), finding(f"{SITE}/b")])
+    real_replace = os.replace
+    seen = {"a": 0}
+
+    def hook(src, dst):
+        if str(dst).endswith("b.html"):
+            raise KeyboardInterrupt
+        if str(dst).endswith("a.html"):
+            seen["a"] += 1
+            if seen["a"] > 1:
+                raise OSError("EIO on rollback of a")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(engine.os, "replace", hook)
+    code, _, err = run(["apply", SITE, "--root", str(root), "--write"], capsys)
+    assert code == 130
+    assert "were rolled back" not in err and "nothing changed" not in err
+    assert "omnirank undo" in err
+
+
+def test_cli_undo_journal_save_failure_says_files_were_restored(
+        tmp_path, monkeypatch, capsys):
+    root = git_repo(tmp_path / "p", {"index.html": PAGE})
+    engine.write(root, engine.decide(root, [candidate(root, "index.html")]).changes,
+                 site=SITE)
+
+    def broken(path, data):
+        raise OSError("ENOSPC")
+
+    monkeypatch.setattr(engine.journal, "save", broken)
+    code, _, err = run(["undo", "--last", "--root", str(root)], capsys)
+    assert code == 2
+    assert "ENOSPC" in err and "restored index.html" in err
+    assert "nothing was restored" not in err
+    assert (root / "index.html").read_text() == PAGE
+
+
+def test_cli_journal_save_failure_after_a_rollback_reports_the_original_error(
+        tmp_path, monkeypatch, capsys):
+    root = git_repo(tmp_path / "p", {"index.html": WITH_CANONICAL, "a.html": PAGE, "b.html": PAGE})
+    mock_audit(monkeypatch, [finding(f"{SITE}/a"), finding(f"{SITE}/b")])
+    real_replace = os.replace
+
+    def hook(src, dst):
+        if str(dst).endswith("b.html"):
+            raise OSError("EIO on b")
+        return real_replace(src, dst)
+
+    def broken(path, data):
+        raise OSError("ENOSPC")
+
+    monkeypatch.setattr(engine.os, "replace", hook)
+    monkeypatch.setattr(engine.journal, "save", broken)
+    code, _, err = run(["apply", SITE, "--root", str(root), "--write"], capsys)
+    assert code == 1
+    assert "EIO on b" in err and "ENOSPC" in err and "journal could not be" in err
+    assert "after writing files" not in err
+    assert (root / "a.html").read_text() == PAGE and (root / "b.html").read_text() == PAGE
+
+
+def test_a_restore_interrupted_after_its_replace_counts_as_restored(tmp_path, monkeypatch):
+    root = git_repo(tmp_path / "p", {"a.html": PAGE, "b.html": PAGE})
+    decision = engine.decide(root, [candidate(root, "a.html", finding(f"{SITE}/a")),
+                                    candidate(root, "b.html", finding(f"{SITE}/b"))])
+    real_replace = os.replace
+    hits = {"b": 0}
+
+    def hook(src, dst):
+        real_replace(src, dst)
+        if str(dst).endswith("b.html"):
+            hits["b"] += 1
+            if hits["b"] <= 2:            # the write's replace, then the restore's
+                raise KeyboardInterrupt
+
+    monkeypatch.setattr(engine.os, "replace", hook)
+    with pytest.raises(KeyboardInterrupt) as exc:
+        engine.write(root, decision.changes, site=SITE)
+    monkeypatch.undo()
+    assert exc.value.state == "rolled-back"
+    assert (root / "a.html").read_text() == PAGE and (root / "b.html").read_text() == PAGE
+    (journal_file,) = (root / ".omnirank" / "journal").glob("*.json")
+    assert json.loads(journal_file.read_text())["status"] == "rolled-back"
+
+
+def test_a_dirty_submodule_holding_the_target_is_not_dirty_elsewhere(tmp_path):
+    root = git_repo(tmp_path / "p", {"keep.txt": "x\n"})
+    inner = _submodule(tmp_path, root, "site")
+    (inner / "index.html").write_text(PAGE + "<!-- x -->\n")
+    assert engine.dirty_elsewhere(root, ["site/index.html"]) is False
+    (root / "keep.txt").write_text("y\n")
+    assert engine.dirty_elsewhere(root, ["site/index.html"]) is True
