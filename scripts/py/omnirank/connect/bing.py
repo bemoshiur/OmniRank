@@ -36,10 +36,13 @@ from .secrets import redact, register_secret
 ENV_BING_KEY = "OMNIRANK_BING_API_KEY"
 MAX_FIELD = 2_000
 MAX_LINK_PAGES = 50
-_BING_DATE = re.compile(r"^/Date\((-?\d{1,15})(?:[+-]\d{4})?\)/$")
+_BING_DATE = re.compile(r"^/Date\((-?\d{1,15})(?:[+-]\d{4})?\)/\Z")
 CRAWL_FIELDS = ("AllOtherCodes", "BlockedByRobotsTxt", "Code2xx", "Code301", "Code302",
                 "Code4xx", "Code5xx", "ContainsMalware", "CrawlErrors", "CrawledPages",
                 "InIndex", "InLinks")
+
+
+_CONTROL = re.compile(r"[\x00-\x20\x7f]")
 
 
 class BingError(Exception):
@@ -69,8 +72,8 @@ def validate_site(site: str) -> str:
         port = parts.port
     except ValueError:
         raise BingError(f"{str(site)[:80]!r} is not a valid site URL") from None
-    if (parts.scheme not in ("http", "https") or not parts.hostname or parts.username
-            or parts.password or parts.query or parts.fragment or " " in site
+    if (parts.scheme not in ("http", "https") or not parts.hostname or "@" in parts.netloc
+            or parts.query or parts.fragment or _CONTROL.search(site)
             or len(site) > MAX_FIELD or port not in (None, 443, 80)):
         raise BingError(f"{str(site)[:80]!r} is not a site URL as Bing Webmaster Tools lists "
                         "it (https://example.com/)")
@@ -78,12 +81,14 @@ def validate_site(site: str) -> str:
 
 
 def in_site(site: str, url: str) -> bool:
+    if not isinstance(url, str) or _CONTROL.search(url):
+        return False
     try:
         s, u = urlsplit(site), urlsplit(url)
         sp, up = s.port, u.port
     except ValueError:
         return False
-    if u.scheme != s.scheme or not u.hostname or u.username or u.password:
+    if u.scheme != s.scheme or not u.hostname or "@" in u.netloc:
         return False
     if (u.hostname.casefold(), up) != ((s.hostname or "").casefold(), sp):
         return False
@@ -218,7 +223,10 @@ class BingClient:
         return quota
 
     def execute(self, action: WriteAction) -> dict:
-        return self.api.request(action.method, action.url, json_body=action.body)
+        # Writes are never retried: a 429/5xx is reported, not re-sent (a retried batch
+        # could be submitted, and counted against the quota, twice). Reads still retry.
+        return self.api.request(action.method, action.url, json_body=action.body,
+                                max_retries=0)
 
 
 KEY_NOTE = f"the API key is added as ?{BING_KEY_PARAM}=… at send time (never printed)"
@@ -237,7 +245,7 @@ def submit_feed_action(site: str, feed_url: str) -> WriteAction:
 
 def submit_urls_action(site: str, urls: Sequence[str]) -> WriteAction:
     site = validate_site(site)
-    unique = list(dict.fromkeys(u.strip() for u in urls if u and u.strip()))
+    unique = list(dict.fromkeys(u for u in urls if u))
     if not unique:
         raise BingError("no URLs to submit")
     outside = [u for u in unique if not in_site(site, u)]

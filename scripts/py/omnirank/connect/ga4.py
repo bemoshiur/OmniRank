@@ -24,6 +24,7 @@ import json
 import math
 import os
 import re
+import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -69,6 +70,12 @@ __all__ = [
 TAGS_NOTE = ("Findings only: OmniRank reads the tags in your HTML files; it does not measure "
              "or estimate traffic.")
 MAX_HTML_BYTES = 5_000_000
+MAX_CALLS = 2_000              # gtag() calls analysed per document
+MAX_REST = 2_000               # characters of config options read per call
+MAX_DOC_SCRIPT_CHARS = 2_000_000   # inline script characters analysed per document
+MAX_RUN_CHARS = 50_000_000     # HTML characters read per `scan_tags` run
+MAX_RUN_SECONDS = 60.0         # wall-clock budget per `scan_tags` run
+MAX_REQUESTS = 200             # runReport requests per report
 MAX_FILES = 5_000
 MAX_ROWS_HARD = 1_000_000
 MAX_ADMIN_PAGES = 50
@@ -80,10 +87,10 @@ JS_TYPES = frozenset({"", "text/javascript", "application/javascript", "module",
 JSON_TYPES = frozenset({"application/ld+json", "application/json", "importmap",
                         "speculationrules"})
 
-GA4_ID = re.compile(r"^G-[A-Z0-9]{4,20}$")
-UA_ID = re.compile(r"^UA-\d{1,12}-\d{1,6}$")
-OTHER_GOOGLE_ID = re.compile(r"^(?:AW|DC|GT|GTM)-[A-Za-z0-9_-]{1,30}$")
-_GTM_ID = re.compile(r"^GTM-[A-Z0-9]{4,12}$")
+GA4_ID = re.compile(r"^G-[A-Z0-9]{4,20}\Z")
+UA_ID = re.compile(r"^UA-\d{1,12}-\d{1,6}\Z")
+OTHER_GOOGLE_ID = re.compile(r"^(?:AW|DC|GT|GTM)-[A-Za-z0-9_-]{1,30}\Z")
+_GTM_ID = re.compile(r"^GTM-[A-Z0-9]{4,12}\Z")
 _GTAG_CALL = re.compile(r"\bgtag\s{0,20}\(")
 _GTM_SNIPPET = re.compile(
     r"\(\s{0,20}window\s{0,20},\s{0,20}document\s{0,20},\s{0,20}(['\"])script\1\s{0,20},"
@@ -91,8 +98,8 @@ _GTM_SNIPPET = re.compile(
     r"\s{0,20}\)")
 _PAGE_VIEW_OFF = re.compile(r"""['"]?send_page_view['"]?\s{0,20}:\s{0,20}false\b""")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.\-]{1,255}\.[A-Za-z]{2,24}")
-_PROPERTY = re.compile(r"^(?:properties/)?(\d{1,20})$")
-_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_PROPERTY = re.compile(r"^(?:properties/)?(\d{1,20})\Z")
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}\Z")
 
 
 class Ga4Error(Exception):
@@ -152,20 +159,21 @@ def _string_at(js: str, i: int, limit: int = 200) -> tuple[str | None, int]:
     return "".join(out), j + 1
 
 
-def _call_rest(js: str, flags: bytearray, i: int, limit: int = 4000) -> str:
-    """The text of the remaining arguments up to the call's closing parenthesis (code only
-    counts for nesting)."""
-    depth, j, n = 1, i, min(len(js), i + limit)
-    while j < n:
-        if flags[j]:
-            if js[j] in "([{":
-                depth += 1
-            elif js[j] in ")]}":
-                depth -= 1
-                if depth == 0:
-                    return js[i:j]
-        j += 1
-    return js[i:n]
+def _close_parens(js: str, flags: bytearray) -> dict[int, int]:
+    """One pass: the index of each code ``(`` -> the index of its matching ``)`` (code
+    characters only; unmatched opens map to the end of the script)."""
+    stack: list[int] = []
+    match: dict[int, int] = {}
+    for j, ch in enumerate(js):
+        if not flags[j]:
+            continue
+        if ch == "(":
+            stack.append(j)
+        elif ch == ")" and stack:
+            match[stack.pop()] = j
+    for j in stack:
+        match[j] = len(js)
+    return match
 
 
 @dataclass
@@ -182,30 +190,47 @@ class _Scan:
     gtm: list[str] = field(default_factory=list)
     commands: list[_Command] = field(default_factory=list)
     not_js: int = 0
+    calls: int = 0
+    chars: int = 0
+    truncated: str | None = None
 
 
 def _parse_js(js: str, base_order: int, scan: _Scan) -> None:
+    js = str(js)                                   # never slice a NavigableString
     flags = _code_flags(js)
+    closes: dict[int, int] | None = None
     for m in _GTAG_CALL.finditer(js):
         if not flags[m.start()]:
             continue
+        if scan.calls >= MAX_CALLS:
+            scan.truncated = (f"more than {MAX_CALLS} gtag() calls in one document; the "
+                              "rest were not analysed")
+            break
+        scan.calls += 1
         command, pos = _string_at(js, m.end())
         if command is None:
             continue
         rest_start = pos
         arg = None
         k = pos
-        while k < len(js) and js[k] in " \t\r\n":
+        while k < len(js) and k < pos + 100 and js[k] in " \t\r\n":
             k += 1
         if k < len(js) and js[k] == ",":
             arg, rest_start = _string_at(js, k + 1)
             if arg is None:
                 rest_start = k + 1
-        rest = _call_rest(js, flags, rest_start)
+        rest = ""
+        if command == "config":                  # only config options are ever read
+            if closes is None:
+                closes = _close_parens(js, flags)
+            end = closes.get(m.end() - 1, len(js))
+            rest = js[rest_start:min(end, rest_start + MAX_REST)]
         scan.commands.append(_Command(base_order + m.start(), command, arg, rest))
     for m in _GTM_SNIPPET.finditer(js):
         if flags[m.start()]:
             scan.gtm.append(m.group(4))
+            if len(scan.gtm) > MAX_CALLS:
+                break
 
 
 def _loader(src: str) -> tuple[str, str | None] | None:
@@ -259,7 +284,7 @@ def analyze_tags(html: str, *, path: str | None = None, expect_id: str | None = 
         order += 1_000_000_000
         stype = (el.get("type") or "").strip().lower()
         src = el.get("src")
-        text = el.string or el.get_text() or ""
+        text = str(el.string or el.get_text() or "")
         if stype not in JS_TYPES:
             if stype not in JSON_TYPES and ("gtag" in text or "googletagmanager" in text
                                             or "googletagmanager" in (src or "")):
@@ -274,7 +299,14 @@ def analyze_tags(html: str, *, path: str | None = None, expect_id: str | None = 
                 elif ident:
                     scan.gtm.append(ident)
             continue
+        if scan.chars + len(text) > MAX_DOC_SCRIPT_CHARS:
+            scan.truncated = (f"more than {MAX_DOC_SCRIPT_CHARS} characters of inline script "
+                              "in one document; the rest were not analysed")
+            break
+        scan.chars += len(text)
         _parse_js(text, order, scan)
+        if scan.truncated:
+            break
     return _findings(scan, path, expect_id)
 
 
@@ -365,6 +397,9 @@ def _findings(scan: _Scan, path: str | None, expect_id: str | None) -> dict:
             "ga4.id.unexpected", "error",
             f"expected only {expect_id}; found {', '.join(ga4_ids) or 'no GA4 ID'}",
             "[standard]", path))
+    if scan.truncated:
+        out.append(_finding("ga4.scan.truncated", "warning",
+                            f"scan truncated: {scan.truncated}", "[heuristic]", path))
     if scan.not_js:
         out.append(_finding(
             "ga4.tag.not-javascript", "info",
@@ -383,7 +418,12 @@ def scan_tags(root: str | Path, *, expect_id: str | None = None,
     findings: list[dict] = []
     skipped: list[dict] = []
     scanned = 0
+    run_chars = 0
+    started = time.monotonic()
+    stop: str | None = None
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        if stop:
+            break
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS
                              and not os.path.islink(os.path.join(dirpath, d)))
         for name in sorted(filenames):
@@ -406,8 +446,19 @@ def scan_tags(root: str | Path, *, expect_id: str | None = None,
             except OSError as exc:
                 skipped.append({"path": rel, "reason": f"unreadable: {exc.strerror or exc}"})
                 continue
+            if run_chars + len(html) > MAX_RUN_CHARS:
+                stop = f"the {MAX_RUN_CHARS}-character budget for one run was reached"
+            elif time.monotonic() - started > MAX_RUN_SECONDS:
+                stop = f"the {MAX_RUN_SECONDS:.0f}-second budget for one run was reached"
+            if stop:
+                break
+            run_chars += len(html)
             scanned += 1
             findings.extend(analyze_tags(html, path=rel, expect_id=expect_id)["findings"])
+    if stop:
+        findings.append(_finding("ga4.scan.truncated", "warning",
+                                 f"scan truncated: {stop}; {scanned} file(s) were analysed "
+                                 "(use --file to check specific pages)", "[heuristic]", None))
     return {"files_scanned": scanned, "findings": findings, "skipped": skipped}
 
 
@@ -602,14 +653,22 @@ class Ga4Client:
             if isinstance(meta, dict) and isinstance(meta.get("subjectToThresholding"), bool):
                 result.thresholded = result.thresholded or meta["subjectToThresholding"]
             result.row_count = count if count is not None else len(rows) + offset
+            any_valid = False
             for raw in rows[:limit]:
                 parsed = self._row(raw, dimensions, metrics)
                 if parsed is None:
                     result.skipped += 1
                 else:
+                    any_valid = True
                     result.rows.append(parsed)
             offset += len(rows)
             if not rows or offset >= result.row_count:
+                break
+            if not any_valid:
+                result.truncated = True       # a page of nothing usable: stop, do not loop
+                break
+            if result.requests >= MAX_REQUESTS:
+                result.truncated = True
                 break
             if len(result.rows) >= max_rows:
                 result.truncated = True

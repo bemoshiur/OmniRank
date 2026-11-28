@@ -89,7 +89,7 @@ def config_dir() -> Path:
 
 
 NOT_A_PATH = "<set, not a path>"
-_PATHLIKE = re.compile(r"^(?:/|~|[A-Za-z]:[\\/])[^\s{}=]{0,4095}$")
+_PATHLIKE = re.compile(r"^(?:/|~|[A-Za-z]:[\\/])[^\s{}=]{0,4095}\Z")
 
 
 def display_path(raw: str) -> str:

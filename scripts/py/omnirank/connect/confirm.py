@@ -25,7 +25,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TextIO
 
-from .secrets import redact, redact_obj
+from .secrets import is_registered, redact, redact_obj
 
 LOG_DIR = ".omnirank"
 LOG_NAME = "connect-log.jsonl"
@@ -48,19 +48,54 @@ class WriteAction:
     body: object = None
     scopes: tuple[str, ...] = field(default_factory=tuple)
 
+    # Top-level body fields whose values are public by design (the IndexNow key, which is
+    # served from the site). They are shown as sent unless the value is a registered secret.
+    public: tuple[str, ...] = field(default_factory=tuple)
+
+    def _shown_body(self) -> object:
+        shown = redact_obj(self.body)
+        if isinstance(self.body, dict) and isinstance(shown, dict):
+            for name in self.public:
+                value = self.body.get(name)
+                if isinstance(value, str) and not is_registered(value):
+                    shown[name] = value
+        return shown
+
     def render(self) -> str:
-        lines = ["About to send this WRITE request:",
-                 f"  {self.summary}",
-                 f"  {self.method} {self.url}"]
+        lines = [redact(line) for line in ("About to send this WRITE request:",
+                                           f"  {self.summary}",
+                                           f"  {self.method} {self.url}")]
         if self.body is None:
             lines.append("  (no request body)")
         else:
-            body = json.dumps(redact_obj(self.body), indent=2, ensure_ascii=False)
+            shown = self._shown_body()
+            keep = set()
+            if isinstance(shown, dict):
+                keep = {f"{json.dumps(n)}: {json.dumps(shown[n], ensure_ascii=False)}"
+                        for n in self.public if n in shown and shown[n] == self.body.get(n)
+                        and isinstance(shown[n], str)}
             lines.append("  body:")
-            lines.extend("    " + line for line in body.splitlines())
+            for line in json.dumps(shown, indent=2, ensure_ascii=False).splitlines():
+                core = line.strip().rstrip(",")
+                lines.append("    " + (line if core in keep else redact(line)))
+            masked = _masked_count(self.body, shown)
+            if masked:
+                lines.append(f"  note: {masked} value(s) are masked in this display because "
+                             "they look like secrets (for example URL query values); they "
+                             "are sent unmasked, exactly as given.")
         if self.scopes:
-            lines.append(f"  OAuth scope needed: {', '.join(self.scopes)}")
-        return redact("\n".join(lines))
+            lines.append(redact(f"  OAuth scope needed: {', '.join(self.scopes)}"))
+        return "\n".join(lines)
+
+
+def _masked_count(original: object, shown: object) -> int:
+    if isinstance(original, dict) and isinstance(shown, dict):
+        return sum(_masked_count(v, shown.get(k)) for k, v in original.items())
+    if isinstance(original, list | tuple) and isinstance(shown, list):
+        return sum(_masked_count(a, b) for a, b in zip(original, shown, strict=False))
+    if isinstance(original, str):
+        return int(original != shown or redact(original) != original)
+    return 0
 
 
 def state_dir(root: str | Path, *, create: bool = True) -> Path:

@@ -52,11 +52,11 @@ MAX_FIELD = 500
 QUOTA_FILE = "connect-quota.json"
 QUOTA_LOCK = "connect-quota.lock"
 MAX_ROWS_HARD = 1_000_000          # hard cap on --max-rows (40 full pages)
-_DOMAIN = re.compile(r"^[^\s/:@?#\\]{1,253}$")
-_FILE_TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,199}$")
-_VALUE_TOKEN = re.compile(r"^[A-Za-z0-9_\-]{1,200}$")
+_DOMAIN = re.compile(r"^[^\s/:@?#\\]{1,253}\Z")
+_FILE_TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,199}\Z")
+_VALUE_TOKEN = re.compile(r"^[A-Za-z0-9_\-]{1,200}\Z")
 _META_TAG = re.compile(r'^<meta name="google-site-verification" content="([A-Za-z0-9_\-]{1,200})"'
-                       r"\s{0,3}/?>$")
+                       r"\s{0,3}/?>\Z")
 DNS_PREFIX = "google-site-verification="
 
 
