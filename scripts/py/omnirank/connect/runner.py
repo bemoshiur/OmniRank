@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from .. import __version__
-from . import cloud_setup, doctor, google_auth, runner_more
+from . import cloud_setup, doctor, google_auth, runner_more, runner_regional
 from .confirm import ActionLog, ConfirmError, confirm_and_run
 from .constants import (
     GOOGLE_API_HOSTS,
@@ -340,12 +340,14 @@ def run_connect(args: argparse.Namespace) -> int:
             raise UsageError(f"--root {root} is not a directory")
         if args.connect_command in ("ga4", "bing", "indexnow"):
             return runner_more.dispatch(args, root)
+        if args.connect_command in ("yandex", "naver"):
+            return runner_regional.dispatch(args, root)
         return GSC[args.gsc_command](args, root)
     except IndexingApiRefused as exc:
         _err(exc)
         return 2
     except (UsageError, GscError, google_auth.AuthError, ApiError, ConfirmError,
-            *runner_more.ERRORS) as exc:
+            *runner_more.ERRORS, *runner_regional.ERRORS) as exc:
         _err(exc)
         return 2
     except KeyboardInterrupt:
@@ -391,7 +393,8 @@ def run_doctor(args: argparse.Namespace) -> int:
 
 def add_parsers(sub) -> None:
     connect = sub.add_parser(
-        "connect", help="Connectors: Google Search Console, GA4, Bing Webmaster, IndexNow "
+        "connect", help="Connectors: Google Search Console, GA4, Bing Webmaster, IndexNow, "
+                        "Yandex Webmaster, Naver checklist "
                         "(read-only by default; writes are dry runs unless --send, and need "
                         "y/N or --yes)")
     csub = connect.add_subparsers(dest="connect_command", required=True)
@@ -496,6 +499,7 @@ def add_parsers(sub) -> None:
     ix.add_argument("--content-type", required=True, metavar="TYPE")
 
     runner_more.add_parsers(csub)
+    runner_regional.add_parsers(csub)
 
     doc = sub.add_parser("doctor", help="Check Python, dependencies, config, credentials and "
                                         "connector access. Never prints a secret")

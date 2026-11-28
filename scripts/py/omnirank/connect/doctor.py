@@ -9,6 +9,8 @@ Every check reports one status:
 Network calls happen only when a connector has credentials and ``--offline`` is not set,
 and only the cheapest read endpoint is called (Search Console: ``sites.list``; Bing:
 ``GetUserSites``). GA4 is not called (it needs a property ID); IndexNow has no credential.
+The Yandex token is checked for presence only (no call, never its value); Naver has no
+credential and no API.
 """
 from __future__ import annotations
 
@@ -19,7 +21,7 @@ from importlib import metadata
 from pathlib import Path
 
 from ..config import ConfigError, load_config
-from . import bing, google_auth
+from . import bing, google_auth, yandex
 from .confirm import ConfirmError, WriteAction
 from .constants import GOOGLE_API_HOSTS, SCOPE_GA4_READONLY, SCOPE_GSC_READONLY
 from .gsc import GscClient, GscError
@@ -181,7 +183,8 @@ def other_credential_checks() -> list[dict]:
     """Presence only: the values are never read into the report."""
     out = []
     for var, what in ((bing.ENV_BING_KEY, "Bing Webmaster API key"),
-                      (ENV_INDEXNOW_KEY, "IndexNow key (public by design)")):
+                      (ENV_INDEXNOW_KEY, "IndexNow key (public by design)"),
+                      (yandex.ENV_YANDEX_TOKEN, "Yandex Webmaster OAuth token")):
         present = bool(os.environ.get(var, "").strip())
         out.append(_check(f"credential env:{var}", "present" if present else "absent",
                           f"{what}; value not shown"))

@@ -54,7 +54,13 @@ generated from `.agents/skills/`. Do not hand-edit them: edit `AGENTS.md` or
    `connect indexnow key-file` are writes with the same dry-run and `y/N` rules. Submit to
    IndexNow only URLs that really changed (`--changed-since REF --sitemap PATH`); never
    pass `--all-confirmed` unless the user confirmed every URL changed. Google does not use
-   IndexNow.
+   IndexNow. `omnirank connect yandex hosts|summary|sitemaps|verification` read Yandex Webmaster
+   with `OMNIRANK_YANDEX_TOKEN` (never print or ask for its value); `verification` prints
+   placement instructions and never means the site is verified. `connect yandex
+   add-host|verify|add-sitemap` are writes with the same dry-run and `y/N` rules.
+   `omnirank connect naver checklist|check` have no API and send nothing: they print console
+   steps and report on local files; report what `check` says, never tell the user to allow or
+   block Naver's crawler.
 
 `audit` and `fix` are deprecated aliases of `sweep` and `prescribe`.
 
