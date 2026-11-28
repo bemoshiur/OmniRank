@@ -11,7 +11,8 @@ The contract (spec 10, plan Global Constraints):
 4. Every decision except a dry run is appended to ``<root>/.omnirank/connect-log.jsonl``
    (redacted, no secrets): ``approved`` is written BEFORE the request leaves, so an
    unwritable log stops the write; then ``sent`` or ``failed``; ``declined``/``refused``
-   when nothing was sent.
+   when nothing was sent. If the write succeeded but the ``sent`` line cannot be appended,
+   the command says "THE WRITE WAS SENT" on stderr and exits 1 (not 2: it did happen).
 """
 from __future__ import annotations
 
@@ -30,6 +31,7 @@ LOG_DIR = ".omnirank"
 LOG_NAME = "connect-log.jsonl"
 
 EXIT_OK, EXIT_DECLINED, EXIT_REFUSED = 0, 1, 2
+EXIT_SENT_UNLOGGED = 1             # the write happened; only the log line is missing
 
 
 class ConfirmError(Exception):
@@ -72,7 +74,13 @@ def state_dir(root: str | Path, *, create: bool = True) -> Path:
     if not d.exists():
         if not create:
             return d
-        d.mkdir(mode=0o700)
+        try:
+            d.mkdir(mode=0o700)
+        except FileExistsError:            # a concurrent run created it first
+            pass
+        if d.is_symlink() or not d.is_dir():
+            raise ConfirmError(f"{d} is a symlink or not a directory; refusing to write "
+                               "through it")
     if not d.resolve().is_relative_to(root.resolve()):
         raise ConfirmError(f"{d} resolves outside the project root")
     return d
@@ -149,7 +157,14 @@ def confirm_and_run(action: WriteAction, *, send: bool, yes: bool, log: ActionLo
         log.append(entry("failed", status=status, error=redact(exc)[:500]))
         print(f"omnirank: the request failed: {redact(exc)}", file=err)
         return EXIT_REFUSED
-    log.append(entry("sent", status="ok"))
+    try:
+        log.append(entry("sent", status="ok"))
+    except ConfirmError as exc:
+        print("Sent.", file=out)
+        print(f"omnirank: THE WRITE WAS SENT, but appending 'sent' to the action log failed "
+              f"({redact(exc)}). The log ends at 'approved' for this request; it did go out. "
+              "Fix the log location before the next write.", file=err)
+        return EXIT_SENT_UNLOGGED
     print("Sent.", file=out)
     if result:
         print(json.dumps(redact_obj(result), indent=2, ensure_ascii=False), file=out)

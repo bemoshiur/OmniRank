@@ -107,12 +107,12 @@ def test_garbage_retry_after_falls_back_to_backoff():
 @respx.mock
 def test_retry_after_beyond_the_cap_stops_instead_of_waiting():
     respx.get(URL).mock(return_value=httpx.Response(429, headers={"Retry-After": "86400"}))
-    client, sleep = make(max_retry_after=300.0)
+    client, sleep = make(max_retry_after=300.0, max_total=1e9)   # isolate from the budget
     with pytest.raises(ApiError) as exc:
         client.request("GET", URL)
     assert sleep.calls == []
     assert exc.value.status == 429
-    assert "86400" in str(exc.value)
+    assert "86400" in str(exc.value) and "Retry-After" in str(exc.value)
 
 
 @respx.mock

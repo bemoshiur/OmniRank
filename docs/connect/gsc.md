@@ -23,7 +23,7 @@ OmniRank does not add a missing slash: a different string is a different propert
 | `connect gsc query --site P --start D --end D [--dimensions ...] [--type web] [--data-state final\|all] [--max-rows N] [--json]` | Search Analytics, paginated with `startRow` | no |
 | `connect gsc inspect --site P (--url URL ... \| --urls-file PATH) [--max N] [--json]` | URL Inspection with a local daily quota count | no (counts locally) |
 | `connect gsc report --rows PATH [--inspections PATH] [--json]` | Derived reports, offline, from saved JSON | no |
-| `connect gsc verify-token --site P --method FILE\|META\|DNS_TXT` | Gets a verification token from Google and prints exact placement instructions | no |
+| `connect gsc verify-token --site P --method FILE\|META\|DNS_TXT\|ANALYTICS\|TAG_MANAGER` | FILE/META/DNS_TXT: gets a verification token from Google and prints exact placement instructions. ANALYTICS/TAG_MANAGER: printed guidance only | no |
 | `connect gsc indexing-api --content-type TYPE` | Checks the Indexing API rule (below); never sends anything | no |
 
 All of them take `--root` (default `.`): the action log and the quota count live in
@@ -43,7 +43,7 @@ is no default date range, an end date in the future is refused, and so is a dime
 twice.
 
 Rows are requested 25,000 at a time (Google's maximum `rowLimit`), advancing `startRow`
-until a page comes back short. `--max-rows` (default 100,000) stops earlier, and the output
+until a page comes back short. `--max-rows` (default 100,000, at most 1,000,000) stops earlier, and the output
 then says `TRUNCATED` (`"truncated": true` in JSON): more rows may exist. Every row is
 validated (key count matches the dimensions, numbers are finite and non-negative, CTR at
 most 1); a malformed row is skipped and counted (`skippedRows`), never repaired.
@@ -61,16 +61,20 @@ the page shows no last-updated date). OmniRank:
   per line; blank lines and lines starting with `#` are ignored; put the most important
   first), drops duplicates,
   and skips URLs that are not under the property (listed as `outside_property`, never sent);
-- inspects at most `--max` URLs per run (default 20);
+- inspects at most `--max` URLs per run (default 20, at most 2,000);
 - counts every request in `<root>/.omnirank/connect-quota.json` per property per day (the
   Pacific-time date; Google's page does not state the time zone, so that is an assumption),
   and stops before the count reaches 2,000 — the rest are listed as `not_inspected`;
 - spaces requests so no more than 600 go out in any 60 seconds;
-- stops at the first 401, 403 or 429 (or a network failure after retries) rather than
-  repeating a request that will fail the same way; a 400 for one URL is recorded and the
+- never retries an inspection (a retry would use Google's quota without the local count
+  seeing it) and stops at the first 401, 403, 429 or network failure rather than repeating a
+  request that will fail the same way; a 400 for one URL is recorded and the
   batch continues;
 - refuses to inspect if the quota file is unreadable or malformed, because today's count
-  would be unknown.
+  would be unknown;
+- updates the count under an exclusive lock (`connect-quota.lock`, POSIX `flock`; no lock on
+  Windows) and writes it to a fresh temp file moved into place atomically, never through a
+  symlink, so two runs at once cannot lose counts.
 
 The local count only sees requests OmniRank made from this project directory. Other tools
 using the same property share Google's quota, so Google may still answer 429 first.
@@ -108,6 +112,13 @@ Verification API's `getToken` and prints exact instructions:
   Search Console's "HTML file" method; the commonly observed content is shown and marked
   UNVERIFIED;
 - `DNS_TXT` (Domain properties): a TXT record `google-site-verification=...` on `@`.
+
+- `ANALYTICS` / `TAG_MANAGER` (URL-prefix properties only; refused for `sc-domain:`):
+  printed **guidance** only, from Google's help page (checked 2026-11-29) — the analytics.js
+  or gtag.js snippet in the home page `<head>` with "edit" rights on the Analytics account,
+  or the unmodified Tag Manager container snippet with its `<noscript>` part right after
+  `<body>` and Publish or Admin permission on the container. No API call is made, and the
+  output says OmniRank cannot confirm it.
 
 A token with an unexpected shape (path separators, `..`, markup) is refused rather than
 turned into a path or a tag. The output always says **NOT VERIFIED YET**: OmniRank does not

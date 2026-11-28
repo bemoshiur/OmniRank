@@ -194,6 +194,7 @@ def test_doctor_flags_an_insecure_token_cache(env, capsys):
 
 
 def test_doctor_flags_missing_gitignore_entry(env, capsys):
+    (env["root"] / ".git").mkdir()          # a problem only in a git repo with a .gitignore
     (env["root"] / ".gitignore").write_text("node_modules/\n")
     code, out, _ = run(capsys, "doctor", "--offline")
     assert code == 1 and ".omnirank/" in out

@@ -109,6 +109,21 @@ All notable changes to this project are documented here. The format follows
   from (never its value) and, only with credentials and without `--offline`, a
   `sites.list` call to report whether the Search Console API works. Exit 1 when a check
   finds a problem.
+- `omnirank doctor --fix-gitignore [--yes]` appends the single line `.omnirank/` to
+  `.gitignore` (newline and CRLF preserved) only after printing the change and a `y/N`
+  (refused on a non-interactive stdin without `--yes`), logged to the connect log. A missing
+  entry is a warning, not a failure, outside a git repository or without a `.gitignore`.
+- Connector hardening after a security review: redirects are never followed (tested), the
+  OAuth `state` must match exactly (prefix, empty and missing are refused), the loopback
+  login handler never logs and has a socket timeout, one request including retries has a
+  120 s budget, URL Inspection is never retried and stops at the first 429, redaction also
+  covers `Authorization:`/`Proxy-Authorization:`/`Cookie:` headers of any scheme,
+  URL-encoded, escaped-JSON and Python-repr values and encrypted PEM keys, a
+  `GOOGLE_APPLICATION_CREDENTIALS` value that is not an absolute path is refused and shown as
+  `<set, not a path>`, a write that was sent but could not be logged says so and exits 1,
+  the quota count is written atomically under a lock, `--max-rows` is capped at 1,000,000,
+  `--max` at 2,000 and a negative `--top` is refused. `verify-token --method
+  ANALYTICS|TAG_MANAGER` prints Google's requirements as guidance only.
 - Google endpoints, scopes and quotas the connectors rely on are in
   `scripts/py/omnirank/connect/constants.py` with source URLs and a `checked_on` date
   (2026-11-29). No connector was run against a real Google account; each doc page has a

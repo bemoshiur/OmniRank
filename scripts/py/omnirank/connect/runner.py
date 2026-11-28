@@ -15,7 +15,12 @@ from pathlib import Path
 from .. import __version__
 from . import cloud_setup, doctor, google_auth
 from .confirm import ActionLog, ConfirmError, confirm_and_run
-from .constants import SCOPE_GSC_READONLY, SCOPE_GSC_WRITE, SCOPE_SITE_VERIFICATION
+from .constants import (
+    SCOPE_GSC_READONLY,
+    SCOPE_GSC_WRITE,
+    SCOPE_SITE_VERIFICATION,
+    URL_INSPECTION_DAILY_LIMIT_PER_SITE,
+)
 from .gsc import (
     GscClient,
     GscError,
@@ -25,6 +30,7 @@ from .gsc import (
     inspect_batch,
     normalize_rows,
     validate_property,
+    verification_guidance,
     verification_instructions,
 )
 from .gsc_reports import build_report
@@ -150,6 +156,8 @@ def _print_sitemaps(maps: list[dict]) -> None:
 
 def _query(args, root: Path) -> int:
     validate_property(args.site)
+    if args.top < 0:
+        raise UsageError("--top must be 0 or more")
     client = _api(root, [SCOPE_GSC_READONLY])
     res = client.query(args.site, args.start, args.end, args.dimensions,
                        search_type=args.type, max_rows=args.max_rows,
@@ -198,8 +206,8 @@ def _read_urls(args) -> list[str]:
 def _inspect(args, root: Path) -> int:
     validate_property(args.site)
     urls = _read_urls(args)
-    if args.max < 1:
-        raise UsageError("--max must be at least 1")
+    if not 1 <= args.max <= URL_INSPECTION_DAILY_LIMIT_PER_SITE:
+        raise UsageError(f"--max must be 1..{URL_INSPECTION_DAILY_LIMIT_PER_SITE}")
     quota = InspectionQuota(root)
     quota.remaining(args.site)               # fail closed on an unreadable quota file first
     client = _api(root, [SCOPE_GSC_READONLY])
@@ -296,6 +304,9 @@ def _print_report(rep: dict) -> None:
 
 def _verify_token(args, root: Path) -> int:
     validate_property(args.site)
+    if args.method in ("ANALYTICS", "TAG_MANAGER"):
+        print(verification_guidance(args.site, args.method))
+        return 0
     client = _api(root, [SCOPE_SITE_VERIFICATION])
     token = client.verification_token(args.site, args.method)
     print(scrub_registered(verification_instructions(args.site, args.method, token)))
@@ -338,7 +349,25 @@ def run_connect(args: argparse.Namespace) -> int:
         return 2
 
 
+def _fix_gitignore(args) -> int:
+    root = Path(args.root)
+    if doctor.gitignore_has_entry(root):
+        print(f"{root / '.gitignore'} already ignores .omnirank/; nothing to change.")
+        return 0
+    action, addition = doctor.gitignore_fix_action(root)
+    # --fix-gitignore is the explicit request to write; the y/N (or --yes) still applies.
+    return confirm_and_run(action, send=True, yes=args.yes, log=ActionLog(root),
+                           execute=lambda: doctor.append_gitignore(root, addition))
+
+
 def run_doctor(args: argparse.Namespace) -> int:
+    fix_code = 0
+    if args.fix_gitignore:
+        try:
+            fix_code = _fix_gitignore(args)
+        except (ConfirmError, OSError) as exc:
+            _err(exc)
+            return 2
     try:
         result = doctor.run(args.root, config_path=args.config, offline=args.offline)
     except Exception as exc:  # noqa: BLE001
@@ -348,6 +377,8 @@ def run_doctor(args: argparse.Namespace) -> int:
         print(json.dumps(redact_obj(result), indent=2, ensure_ascii=False))
     else:
         print(doctor.format_text(result, __version__))
+    if fix_code:
+        return fix_code
     return 1 if result["problems"] else 0
 
 
@@ -445,7 +476,10 @@ def add_parsers(sub) -> None:
     v = p("verify-token", "Get a verification token from Google and print exact placement "
                           "instructions (does not verify)")
     v.add_argument("--site", required=True)
-    v.add_argument("--method", required=True, choices=["FILE", "META", "DNS_TXT"])
+    v.add_argument("--method", required=True,
+                   choices=["FILE", "META", "DNS_TXT", "ANALYTICS", "TAG_MANAGER"],
+                   help="FILE, META (URL-prefix) or DNS_TXT (sc-domain:) get a token from "
+                        "Google; ANALYTICS and TAG_MANAGER print guidance only (URL-prefix)")
 
     ix = p("indexing-api", "Check whether a content type may use the Google Indexing API "
                            "(only JobPosting and BroadcastEvent; nothing is sent)")
@@ -458,3 +492,8 @@ def add_parsers(sub) -> None:
     doc.add_argument("--offline", action="store_true",
                      help="Make no network request, even when credentials exist")
     doc.add_argument("--json", action="store_true")
+    doc.add_argument("--fix-gitignore", action="store_true",
+                     help="Append the line `.omnirank/` to <root>/.gitignore after printing "
+                          "the change and asking y/N (logged to .omnirank/connect-log.jsonl)")
+    doc.add_argument("--yes", action="store_true",
+                     help="With --fix-gitignore: confirm in advance (non-interactive)")

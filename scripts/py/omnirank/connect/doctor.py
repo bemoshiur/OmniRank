@@ -11,6 +11,7 @@ and only the cheapest read endpoint is called (Search Console: ``sites.list``).
 """
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Callable
 from importlib import metadata
@@ -18,6 +19,7 @@ from pathlib import Path
 
 from ..config import ConfigError, load_config
 from . import google_auth
+from .confirm import ConfirmError, WriteAction
 from .constants import SCOPE_GSC_READONLY
 from .gsc import GscClient, GscError
 from .http import ApiClient, ApiError
@@ -69,15 +71,61 @@ def config_check(root: Path, config_path: str | None) -> dict:
     return _check("config", "ok", str(path))
 
 
-def gitignore_check(root: Path) -> dict:
+GITIGNORE_ENTRY = ".omnirank/"
+_ENTRY_FORMS = (".omnirank", ".omnirank/", "/.omnirank", "/.omnirank/")
+
+
+def gitignore_has_entry(root: Path) -> bool:
     gi = root / ".gitignore"
-    lines = gi.read_text(encoding="utf-8", errors="replace").splitlines() if gi.exists() else []
-    if any(line.strip() in (".omnirank", ".omnirank/", "/.omnirank", "/.omnirank/")
-           for line in lines):
-        return _check(".omnirank ignored by git", "ok", str(gi))
-    return _check(".omnirank ignored by git", "problem",
-                  "add `.omnirank/` to .gitignore: connector logs and quota counts live there "
-                  "(they hold no secrets, but are per-machine)")
+    if not gi.is_file():
+        return False
+    lines = gi.read_text(encoding="utf-8", errors="replace").splitlines()
+    return any(line.strip() in _ENTRY_FORMS for line in lines)
+
+
+def gitignore_check(root: Path) -> dict:
+    """A problem only in a git repository whose .gitignore lacks the entry; a warning when
+    the project is not a git repository or has no .gitignore (nothing would be committed by
+    accident there, or the owner has not set ignores up at all)."""
+    name = ".omnirank ignored by git"
+    gi = root / ".gitignore"
+    if gitignore_has_entry(root):
+        return _check(name, "ok", str(gi))
+    hint = ("add `.omnirank/` to .gitignore (or run `omnirank doctor --fix-gitignore`): "
+            "connector logs and quota counts live there; they hold no secrets but are "
+            "per-machine")
+    if google_auth._git_work_tree(root) is None:
+        return _check(name, "warning", "not a git repository; " + hint)
+    if not gi.exists():
+        return _check(name, "warning", "no .gitignore; " + hint)
+    return _check(name, "problem", hint)
+
+
+def gitignore_fix_action(root: Path) -> tuple[WriteAction, bytes]:
+    gi = root / ".gitignore"
+    if gi.is_symlink():
+        raise ConfirmError(f"{gi} is a symlink; refusing to append through it")
+    data = gi.read_bytes() if gi.exists() else b""
+    newline = b"\r\n" if b"\r\n" in data else b"\n"
+    prefix = newline if data and not data.endswith(b"\n") else b""
+    addition = prefix + GITIGNORE_ENTRY.encode() + newline
+    action = WriteAction(
+        connector="doctor", action="gitignore.append", method="APPEND", url=str(gi),
+        summary=(f"Append the line {GITIGNORE_ENTRY} to {gi}"
+                 + ("" if gi.exists() else " (creates the file)")),
+        body={"append": addition.decode()})
+    return action, addition
+
+
+def append_gitignore(root: Path, addition: bytes) -> dict:
+    gi = root / ".gitignore"
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(gi, flags, 0o644)
+    try:
+        os.write(fd, addition)
+    finally:
+        os.close(fd)
+    return {}
 
 
 def credential_checks(root: Path) -> tuple[list[dict], bool]:
@@ -140,11 +188,12 @@ def run(root: str | Path, *, config_path: str | None = None, offline: bool = Fal
 
 def format_text(result: dict, version: str) -> str:
     lines = [f"OmniRank {version} — doctor"]
+    warnings = sum(1 for c in result["checks"] if c["status"] == "warning")
     width = max(len(c["check"]) for c in result["checks"])
     for c in result["checks"]:
         detail = f"  {c['detail']}" if c["detail"] else ""
         lines.append(f"  {c['check']:<{width}}  {c['status']}{detail}")
     lines.append("")
-    lines.append(f"  {result['problems']} problem(s). Secrets are never printed: only where a "
+    lines.append(f"  {result['problems']} problem(s), {warnings} warning(s). Secrets are never printed: only where a "
                  "credential comes from.")
     return redact("\n".join(lines))

@@ -12,6 +12,7 @@ import json
 import math
 import os
 import re
+import secrets
 import time
 from collections import deque
 from collections.abc import Callable, Iterable, Sequence
@@ -21,6 +22,11 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from .. import clock
+
+try:
+    import fcntl
+except ImportError:          # Windows: no flock; the replace is still atomic
+    fcntl = None
 from .confirm import ConfirmError, WriteAction, state_dir
 from .constants import (
     INDEXING_API_ALLOWED_TYPES,
@@ -44,6 +50,8 @@ MAX_PROPERTY = 2048
 MAX_KEY = 4096
 MAX_FIELD = 500
 QUOTA_FILE = "connect-quota.json"
+QUOTA_LOCK = "connect-quota.lock"
+MAX_ROWS_HARD = 1_000_000          # hard cap on --max-rows (40 full pages)
 _DOMAIN = re.compile(r"^[^\s/:@?#\\]{1,253}$")
 _FILE_TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,199}$")
 _VALUE_TOKEN = re.compile(r"^[A-Za-z0-9_\-]{1,200}$")
@@ -291,8 +299,8 @@ class GscClient:
                            f"{', '.join(SEARCH_ANALYTICS_TYPES)}")
         if isinstance(row_limit, bool) or not 1 <= row_limit <= SEARCH_ANALYTICS_MAX_ROW_LIMIT:
             raise GscError(f"row limit must be 1..{SEARCH_ANALYTICS_MAX_ROW_LIMIT}")
-        if isinstance(max_rows, bool) or max_rows < 1:
-            raise GscError("max_rows must be at least 1")
+        if isinstance(max_rows, bool) or not 1 <= max_rows <= MAX_ROWS_HARD:
+            raise GscError(f"max_rows must be 1..{MAX_ROWS_HARD}")
         if data_state not in (None, "final", "all"):
             raise GscError("data state must be 'final' or 'all'")
         body: dict = {"startDate": start, "endDate": end, "dimensions": dims,
@@ -327,7 +335,9 @@ class GscClient:
         body = {"inspectionUrl": url, "siteUrl": site}
         if language:
             body["languageCode"] = language
-        data = self.api.request("POST", URL_INSPECTION_ENDPOINT, json_body=body)
+        # max_retries=0: a retried inspection would spend Google's daily quota without the
+        # local count seeing it; a 429 or 5xx stops or records the URL instead.
+        data = self.api.request("POST", URL_INSPECTION_ENDPOINT, json_body=body, max_retries=0)
         res = data.get("inspectionResult")
         if not isinstance(res, dict):
             raise GscError("the URL Inspection response has no 'inspectionResult' object")
@@ -418,6 +428,40 @@ def verification_instructions(site: str, method: str, token: str) -> str:
     raise GscError(f"unknown verification method {method[:20]!r}; use FILE, META or DNS_TXT")
 
 
+GUIDANCE_SOURCE = "https://support.google.com/webmasters/answer/9008080"
+
+
+def verification_guidance(site: str, method: str) -> str:
+    """GA / GTM verification: printed guidance only. No token exists for these methods, and
+    OmniRank cannot see your Analytics or Tag Manager account, so it cannot confirm them."""
+    validate_property(site)
+    method = (method or "").upper()
+    if site.startswith("sc-domain:"):
+        raise GscError("Google Analytics and Google Tag Manager verification are not available "
+                       "for Domain properties (sc-domain:); use DNS_TXT")
+    tail = ("NOT VERIFIED YET. This is guidance only: OmniRank cannot confirm it, because it "
+            "cannot see your Analytics or Tag Manager account. Choose this method in Search "
+            "Console (https://search.google.com/search-console) and press Verify there. "
+            f"Requirements as Google's help page states them ({GUIDANCE_SOURCE}, checked "
+            "2026-11-29).")
+    if method == "ANALYTICS":
+        return "\n".join([
+            f"Method: Google Analytics tracking code (guidance), property {site}",
+            "  - The non-logged-in home page must contain the analytics.js or gtag.js snippet.",
+            "  - The snippet must be in the <head> section, not <body>.",
+            "  - You need \"edit\" rights on the Google Analytics account used by that page.",
+            "  " + tail])
+    if method == "TAG_MANAGER":
+        return "\n".join([
+            f"Method: Google Tag Manager container snippet (guidance), property {site}",
+            "  - Use the Tag Manager container snippet exactly as provided; do not modify it.",
+            "  - The <noscript> part goes immediately after the opening <body> tag (only HTML",
+            "    comments may sit between them).",
+            "  - You need Publish or Admin permission on that container.",
+            "  " + tail])
+    raise GscError(f"unknown guidance method {method[:20]!r}; use ANALYTICS or TAG_MANAGER")
+
+
 # --- URL Inspection quota --------------------------------------------------------------------------
 
 def quota_day() -> str:
@@ -481,19 +525,40 @@ class InspectionQuota:
         return max(0, self.limit - self.used(site))
 
     def consume(self, site: str) -> None:
-        data = self._load() or {"url-inspection": {}}
-        table = data.setdefault("url-inspection", {})
-        today = quota_day()
-        entry = table.get(site)
-        count = entry["count"] if entry and entry["date"] == today else 0
-        table[site] = {"date": today, "count": count + 1}
+        """Count one request. Read-modify-write runs under an exclusive lock (POSIX
+        ``flock``; no lock on platforms without ``fcntl``), and the new file is written to a
+        fresh O_EXCL temp file and moved into place with ``os.replace`` (atomic; never
+        through a symlink)."""
         try:
             d = state_dir(self.root)
         except ConfirmError as exc:
             raise GscError(f"quota file: {exc}") from None
-        tmp = d / f".{QUOTA_FILE}.tmp"
-        tmp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
-        os.replace(tmp, d / QUOTA_FILE)
+        nofollow = getattr(os, "O_NOFOLLOW", 0)
+        try:
+            lock = os.open(d / QUOTA_LOCK, os.O_RDWR | os.O_CREAT | nofollow, 0o600)
+        except OSError as exc:
+            raise GscError(f"cannot open the quota lock in {d}: {exc.strerror or exc}") from None
+        try:
+            if fcntl is not None:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            data = self._load() or {"url-inspection": {}}
+            table = data.setdefault("url-inspection", {})
+            today = quota_day()
+            entry = table.get(site)
+            count = entry["count"] if entry and entry["date"] == today else 0
+            table[site] = {"date": today, "count": count + 1}
+            tmp = d / f".{QUOTA_FILE}.{secrets.token_hex(8)}.tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow, 0o600)
+            try:
+                os.write(fd, json.dumps(data, indent=2, sort_keys=True).encode("utf-8"))
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            os.replace(tmp, d / QUOTA_FILE)
+        finally:
+            if fcntl is not None:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+            os.close(lock)
 
 
 class MinuteLimiter:
