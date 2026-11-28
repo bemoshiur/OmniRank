@@ -251,12 +251,10 @@ def _fix_json(config: Config, detection: Detection,
     }
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="omnirank")
-    parser.add_argument("--version", action="version", version=f"omnirank {__version__}")
-    sub = parser.add_subparsers(dest="command", required=True)
+DEPRECATED_ALIASES = {"audit": "sweep", "fix": "prescribe"}
 
-    audit = sub.add_parser("audit", help="Score a site across SEO/AEO/GEO gates")
+
+def _add_sweep_args(audit: argparse.ArgumentParser) -> None:
     audit.add_argument("url", nargs="?", help="Site root. Omit when using --config.")
     audit.add_argument("--config", help="Path to omnirank.config.json")
     audit.add_argument("--out", help="Report path (default .omnirank/reports/<date>-audit.json)")
@@ -269,13 +267,8 @@ def _build_parser() -> argparse.ArgumentParser:
                        help="Limit the grouped summary to the top N groups "
                             "(default: all). Ignored with --detail.")
 
-    geo = sub.add_parser("geo", help="Generate llms.txt, llms-full.txt and facts.json")
-    geo.add_argument("url", nargs="?", help="Site root. Omit when using --config.")
-    geo.add_argument("--config", help="Path to omnirank.config.json")
-    geo.add_argument("--out", default="public", help="Output directory (default: public)")
 
-    fix = sub.add_parser(
-        "fix", help="Show the diffs OmniRank could apply. Writes nothing.")
+def _add_prescribe_args(fix: argparse.ArgumentParser) -> None:
     fix.add_argument("url", nargs="?", help="Site root. Omit when using --config.")
     fix.add_argument("--config", help="Path to omnirank.config.json")
     fix.add_argument("--root", default=".",
@@ -288,18 +281,47 @@ def _build_parser() -> argparse.ArgumentParser:
     fix.add_argument("--write", action="store_true",
                      help="Not available: exits 2 with an explanation. This "
                           "release previews diffs and modifies nothing.")
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="omnirank")
+    parser.add_argument("--version", action="version", version=f"omnirank {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    # sweep/prescribe are the primary names; audit/fix stay as deprecated aliases
+    # that share the same arguments (registered once, by the helpers below).
+    _add_sweep_args(sub.add_parser(
+        "sweep", help="Score a site across SEO/AEO/GEO gates"))
+    _add_sweep_args(sub.add_parser("audit", help='Deprecated alias of "sweep"'))
+
+    geo = sub.add_parser("geo", help="Generate llms.txt, llms-full.txt and facts.json")
+    geo.add_argument("url", nargs="?", help="Site root. Omit when using --config.")
+    geo.add_argument("--config", help="Path to omnirank.config.json")
+    geo.add_argument("--out", default="public", help="Output directory (default: public)")
+
+    _add_prescribe_args(sub.add_parser(
+        "prescribe", help="Show the diffs OmniRank could apply. Writes nothing."))
+    _add_prescribe_args(sub.add_parser("fix", help='Deprecated alias of "prescribe"'))
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
 
-    if args.command not in {"audit", "geo", "fix"}:
+    # One dispatch path: normalise the deprecated names to the primary ones. The
+    # notice goes to stderr first, so stdout and the exit code are untouched.
+    if args.command in DEPRECATED_ALIASES:
+        new = DEPRECATED_ALIASES[args.command]
+        print(f'omnirank: "{args.command}" is now "{new}"; '
+              "the old name still works for one more release.", file=sys.stderr)
+        args.command = new
+
+    if args.command not in {"sweep", "geo", "prescribe"}:
         return 2
 
     # Before load_config and before any network call, so the refusal is instant
     # and cannot be mistaken for a failure part-way through a run.
-    if args.command == "fix" and args.write:
+    if args.command == "prescribe" and args.write:
         print(f"omnirank: {WRITE_UNAVAILABLE}", file=sys.stderr)
         return 2
 
@@ -335,7 +357,7 @@ def main(argv: list[str] | None = None) -> int:
         print("  These must be physical files. Never serve them from a dynamic route.")
         return 0
 
-    if args.command == "fix":
+    if args.command == "prescribe":
         detection, outcomes = fix_plan(config, args.root)
         if args.json:
             print(json.dumps(_fix_json(config, detection, outcomes), indent=2))
