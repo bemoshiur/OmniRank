@@ -77,6 +77,42 @@ All notable changes to this project are documented here. The format follows
   search vs user-triggered fetch that shows the tradeoff and never recommends blocking or
   allowing. The minimal crawler token table is marked unverified. Any robots.txt snippet is
   printed to stdout only. See [docs/ai-product-pack.md](docs/ai-product-pack.md).
+- `omnirank connect gsc ...`: a Google Search Console connector over the REST API (httpx,
+  no new dependency). Reads: `sites`, `sitemaps list|get`, `query` (Search Analytics with
+  query/page/country/device/date/searchAppearance dimensions, paginated with `startRow`,
+  malformed rows skipped and counted), `inspect` (URL Inspection with a local per-property
+  daily count that stops before Google's documented 2,000/day and paces 600/minute), offline
+  `report` over saved rows (striking distance at position 8-20, low CTR against the
+  property's own position-band median `[heuristic]`, several pages per query via the blog
+  pack's analysis, top countries/devices, index coverage by URL template) and `verify-token`
+  (exact DNS TXT / HTML file / meta tag instructions from a Google-issued token; it never
+  reports a property as verified). Writes: `sitemaps submit|delete` are dry runs unless
+  `--send`, print the exact request first, need `y/N` or `--yes`, refuse with exit 2 on a
+  non-interactive stdin without `--yes`, and are logged to `.omnirank/connect-log.jsonl`
+  without secrets. `connect gsc indexing-api` refuses every content type except JobPosting
+  and BroadcastEvent (exit 2), and Indexing API publishing is not built. See
+  [docs/connect/gsc.md](docs/connect/gsc.md).
+- `omnirank connect gsc login|logout`: Desktop-app OAuth login (loopback redirect on
+  127.0.0.1, PKCE, state check) that saves the refresh token outside the project
+  (`~/.config/omnirank/google-oauth.json`, mode 0600; refused inside the project or any git
+  work tree). Other credential sources: `OMNIRANK_GOOGLE_ACCESS_TOKEN`,
+  `GOOGLE_APPLICATION_CREDENTIALS` (`authorized_user`, or `service_account` with the optional
+  `cryptography` package) and an opt-in OS keychain read. The OAuth device flow is
+  implemented but refused for Search Console, because Google's device flow does not accept
+  its scopes. One `redact()` covers every message, log and report. See
+  [docs/connect/README.md](docs/connect/README.md).
+- `omnirank connect google-cloud` prints the guided Google Cloud setup (APIs to enable,
+  Desktop OAuth client or service account, credentials outside the repository); see
+  [docs/connect/google-cloud.md](docs/connect/google-cloud.md).
+- `omnirank doctor [--root .] [--config PATH] [--offline] [--json]`: Python and dependency
+  versions, config validity, `.omnirank/` in `.gitignore`, where each credential would come
+  from (never its value) and, only with credentials and without `--offline`, a
+  `sites.list` call to report whether the Search Console API works. Exit 1 when a check
+  finds a problem.
+- Google endpoints, scopes and quotas the connectors rely on are in
+  `scripts/py/omnirank/connect/constants.py` with source URLs and a `checked_on` date
+  (2026-11-29). No connector was run against a real Google account; each doc page has a
+  manual smoke test marked "not run".
 - `omnirank apply [url] [--config PATH] [--root .] [--only ID ...] [--write]
   [--allow-inferred] [--force]` writes the `mechanical` fixes `prescribe` previews. It is a
   dry run by default (prints the diff, exits 1 when there is one); `--write` writes only
