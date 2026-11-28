@@ -261,7 +261,9 @@ def _run_apply(args: argparse.Namespace, config: Config) -> int:
     nothing to write). Exit 1: work left undone -- a dry run with a diff, a
     write that was refused or aborted, or any fix the engine refused or
     deferred (dirty file, unsafe path, ambiguity, overlap). Exit 2: usage or
-    config error, or a failure after files were written. Exit 130: interrupted.
+    config error, a page that could not be fetched (the audit is incomplete) with
+    nothing else to write, or a failure after files were written. Exit 130:
+    interrupted.
     """
     from .apply import engine
 
@@ -274,9 +276,18 @@ def _run_apply(args: argparse.Namespace, config: Config) -> int:
         print(f"omnirank: {refusal}", file=sys.stderr)
         return 1
 
+    audited: list = []
+
+    def audit(cfg):
+        report = audit_site(cfg)
+        audited.append(report)
+        return report
+
     detection, candidates = engine.plan(
-        config, args.root, audit=audit_site, only=args.only,
+        config, args.root, audit=audit, only=args.only,
         allow_inferred=args.allow_inferred)
+    unreachable = sorted({f.url for r in audited for f in r.findings
+                          if f.id == "seo.page.unreachable" and f.url})
     decision = engine.decide(root, candidates, force=args.force,
                              allow_inferred=args.allow_inferred)
     blocked = any(skip.blocked for skip in decision.skipped)
@@ -299,6 +310,10 @@ def _run_apply(args: argparse.Namespace, config: Config) -> int:
         for group in groups:
             lines.extend(_format_skipped_group(group))
     lines.append("")
+    if unreachable:
+        shown = ", ".join(unreachable[:5]) + (" ..." if len(unreachable) > 5 else "")
+        lines.append(f"  note: {len(unreachable)} page(s) could not be fetched, so they were "
+                     f"not audited and nothing was planned for them: {shown}")
     targets = [change.path for change in decision.changes] + [
         skip.path for skip in decision.skipped if skip.path]
     if engine.dirty_elsewhere(root, targets):
@@ -306,6 +321,11 @@ def _run_apply(args: argparse.Namespace, config: Config) -> int:
                      "apply leaves them alone")
 
     if not decision.changes:
+        if unreachable:
+            lines.append("  Nothing to write, but the audit is incomplete: it is not a clean "
+                         "result.")
+            print("\n".join(lines))
+            return 2
         lines.append("  Nothing to write.")
         print("\n".join(lines))
         return 1 if blocked else 0

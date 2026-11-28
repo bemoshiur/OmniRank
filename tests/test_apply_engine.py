@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -32,6 +33,8 @@ from omnirank.locator import Location
 from omnirank.report import Finding, Report
 
 from tests._patch import git_apply
+
+pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
 
 SITE = "https://x.example"
 
@@ -570,6 +573,17 @@ def test_journal_ids_are_unique_and_sortable(tmp_path):
 
 
 # --- the CLI ------------------------------------------------------------------
+
+
+def test_cli_unreachable_page_is_not_reported_as_a_clean_nothing_to_write(
+        tmp_path, monkeypatch, capsys):
+    root = git_repo(tmp_path / "p", {"index.html": PAGE, ".gitignore": "x\n"})
+    mock_audit(monkeypatch, [finding(fid="seo.page.unreachable",
+                                     observed="could not fetch (connection refused)")])
+    code, out, _ = run(["apply", SITE, "--root", str(root)], capsys)
+    assert code == 2, out
+    assert "could not be fetched" in out and f"{SITE}/" in out
+    assert "audit is incomplete" in out
 
 
 def test_cli_dry_run_writes_nothing_and_exits_one(tmp_path, monkeypatch, capsys):

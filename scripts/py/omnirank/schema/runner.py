@@ -1,7 +1,7 @@
 """Implementation of ``omnirank schema generate`` and ``omnirank schema validate``.
 
-Exit codes: 0 ok; 1 required gaps remain / markup invalid / page could not be fetched;
-2 usage error. Nothing here writes a file.
+Exit codes: 0 ok; 1 required gaps remain / markup invalid;
+2 usage error or a page that could not be fetched. Nothing here writes a file.
 """
 from __future__ import annotations
 
@@ -94,7 +94,7 @@ def run_generate(args) -> int:
             got = fetch(client, args.page)
         if not got.ok:
             _err(_fetch_failure(args.page, got))
-            return 1
+            return 2
         page_layers.append(facts_from_html(got.text, args.page))
         html_text = got.text
 
@@ -178,7 +178,7 @@ def run_validate(args) -> int:
             got = fetch(client, target)
         if not got.ok:
             _err(_fetch_failure(target, got))
-            return 1
+            return 2
         extracted = extract_jsonld(got.text)
         blocks, errors = extracted.blocks, extracted.errors
     else:

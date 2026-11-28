@@ -8,6 +8,51 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `omnirank sweep` — the new primary name for the site-scoring command (formerly `audit`).
+  Same flags, same output, same exit codes.
+- `omnirank prescribe` — the new primary name for the diff-preview command (formerly
+  `fix`). Same flags, same output, same exit codes. It still writes nothing.
+- `omnirank sweep --sarif PATH` and `--junit PATH` (also accepted by the deprecated
+  `audit`) write the report as SARIF 2.1.0 and JUnit XML after the normal output. Without
+  the flags nothing changes.
+- A composite GitHub Action (`action.yml`, name `OmniRank Sweep`) that installs OmniRank
+  from the action's own checkout, runs `sweep` and exposes `sarif-path` and `junit-path`.
+  See [docs/github-action.md](docs/github-action.md). It is not published to the GitHub
+  Marketplace, and the SARIF display in the GitHub Security tab has not been verified on a
+  real repository.
+- `omnirank schema generate <type>` and `omnirank schema validate <path|url>`: a
+  no-fabrication Schema.org JSON-LD generator and validator. Generators cover Organization
+  (Corporation, NGO), WebSite, WebPage (About, Contact, Collection, Profile), Article
+  (BlogPosting, NewsArticle), Person and BreadcrumbList, built as one linked `@graph` with
+  stable `@id`s. A value is emitted only when it has a recorded source (page HTML,
+  `omnirank.config.json` or markdown frontmatter); anything else is listed as a gap. The
+  validator separates `invalid` from `valid but not eligible`; its eligibility tables are
+  hand-transcribed and dated, not checked live. Neither command writes files. See
+  [docs/schema-generator.md](docs/schema-generator.md).
+- The schema generator now covers the rest of the catalog: Product (Offer, AggregateRating and
+  Review only from real data), SoftwareApplication/WebApplication/MobileApplication/
+  SoftwareSourceCode, LocalBusiness and subtypes (OpeningHoursSpecification, GeoCoordinates),
+  Service/ProfessionalService, Event, VideoObject/ImageObject/AudioObject/PodcastSeries/
+  PodcastEpisode, Course/EducationalOrganization/Quiz, JobPosting, Recipe, Book, Movie,
+  Dataset, FAQPage, HowTo, QAPage, DiscussionForumPosting, Review, TechArticle/APIReference/
+  WebAPI and Speakable (`[experimental]`). `schema generate` gains `--data PATH` (a JSON file
+  of real records) and `schema list` prints the catalog with an evidence tag and eligibility
+  status per type. Content that users cannot see is refused (checked against the page's
+  visible text), FAQPage and HowTo results carry a fixed note that their rich results ended,
+  and the validator gained dated eligibility tables for the types Google documents.
+- The SoftwareApplication generator now also accepts `license` (a URL), `featureList` and
+  `releaseNotes` (a URL) from real sources.
+- `omnirank aeo <url|--file PATH> [--root .] [--json]`: checks one page against the twelve
+  on-page answer-engine rules (answer first under the H1 and question headings, question
+  headings that are never all of them, self-contained passages, sourced facts, real
+  lists and tables, definition sentences, entity consistency, freshness, author and
+  provenance, semantic HTML, quote-ability, language incl. mixed Bengali/English). Each
+  finding has `file:line` (via the locator when `--root` is given), before/after text and
+  an evidence tag; the edits it can make safely are one unified diff in the format
+  `omnirank apply` parses. It never invents copy or statistics: rewrites only move, trim
+  or restate text already on the page, and a missing fact becomes an
+  `<!-- OMNIRANK-TODO: ... -->` block. It writes nothing; applying the diff through
+  `omnirank apply` is not built. See [docs/aeo-onpage.md](docs/aeo-onpage.md).
 - `omnirank pack blog [--root .] [--gsc-csv PATH] [--gsc-prev-csv PATH] [--no-git] [--json]`:
   read-only checks for a blog content directory: frontmatter validation by a small safe
   YAML-subset reader (hostile or unterminated frontmatter becomes a finding), ISO date rules,
@@ -32,53 +77,6 @@ All notable changes to this project are documented here. The format follows
   search vs user-triggered fetch that shows the tradeoff and never recommends blocking or
   allowing. The minimal crawler token table is marked unverified. Any robots.txt snippet is
   printed to stdout only. See [docs/ai-product-pack.md](docs/ai-product-pack.md).
-- The SoftwareApplication generator now also accepts `license` (a URL), `featureList` and
-  `releaseNotes` (a URL) from real sources.
-- `omnirank aeo <url|--file PATH> [--root .] [--json]`: checks one page against the twelve
-  on-page answer-engine rules (answer first under the H1 and question headings, question
-  headings that are never all of them, self-contained passages, sourced facts, real
-  lists and tables, definition sentences, entity consistency, freshness, author and
-  provenance, semantic HTML, quote-ability, language incl. mixed Bengali/English). Each
-  finding has `file:line` (via the locator when `--root` is given), before/after text and
-  an evidence tag; the edits it can make safely are one unified diff in the format
-  `omnirank apply` parses. It never invents copy or statistics: rewrites only move, trim
-  or restate text already on the page, and a missing fact becomes an
-  `<!-- OMNIRANK-TODO: ... -->` block. It writes nothing; applying the diff through
-  `omnirank apply` is not built. See [docs/aeo-onpage.md](docs/aeo-onpage.md).
-- `omnirank sweep` — the new primary name for the site-scoring command (formerly `audit`).
-  Same flags, same output, same exit codes.
-- `omnirank prescribe` — the new primary name for the diff-preview command (formerly
-  `fix`). Same flags, same output, same exit codes. It still writes nothing.
-- `omnirank sweep --sarif PATH` and `--junit PATH` (also accepted by the deprecated
-  `audit`) write the report as SARIF 2.1.0 and JUnit XML after the normal output. Without
-  the flags nothing changes.
-- A composite GitHub Action (`action.yml`, name `OmniRank Sweep`) that installs OmniRank
-  from the action's own checkout, runs `sweep` and exposes `sarif-path` and `junit-path`.
-  See [docs/github-action.md](docs/github-action.md). It is not published to the GitHub
-  Marketplace, and the SARIF display in the GitHub Security tab has not been verified on a
-  real repository.
-
-- `omnirank schema generate <type>` and `omnirank schema validate <path|url>`: a
-  no-fabrication Schema.org JSON-LD generator and validator. Generators cover Organization
-  (Corporation, NGO), WebSite, WebPage (About, Contact, Collection, Profile), Article
-  (BlogPosting, NewsArticle), Person and BreadcrumbList, built as one linked `@graph` with
-  stable `@id`s. A value is emitted only when it has a recorded source (page HTML,
-  `omnirank.config.json` or markdown frontmatter); anything else is listed as a gap. The
-  validator separates `invalid` from `valid but not eligible`; its eligibility tables are
-  hand-transcribed and dated, not checked live. Neither command writes files. See
-  [docs/schema-generator.md](docs/schema-generator.md).
-- The schema generator now covers the rest of the catalog: Product (Offer, AggregateRating and
-  Review only from real data), SoftwareApplication/WebApplication/MobileApplication/
-  SoftwareSourceCode, LocalBusiness and subtypes (OpeningHoursSpecification, GeoCoordinates),
-  Service/ProfessionalService, Event, VideoObject/ImageObject/AudioObject/PodcastSeries/
-  PodcastEpisode, Course/EducationalOrganization/Quiz, JobPosting, Recipe, Book, Movie,
-  Dataset, FAQPage, HowTo, QAPage, DiscussionForumPosting, Review, TechArticle/APIReference/
-  WebAPI and Speakable (`[experimental]`). `schema generate` gains `--data PATH` (a JSON file
-  of real records) and `schema list` prints the catalog with an evidence tag and eligibility
-  status per type. Content that users cannot see is refused (checked against the page's
-  visible text), FAQPage and HowTo results carry a fixed note that their rich results ended,
-  and the validator gained dated eligibility tables for the types Google documents.
-
 - `omnirank apply [url] [--config PATH] [--root .] [--only ID ...] [--write]
   [--allow-inferred] [--force]` writes the `mechanical` fixes `prescribe` previews. It is a
   dry run by default (prints the diff, exits 1 when there is one); `--write` writes only
@@ -112,9 +110,17 @@ All notable changes to this project are documented here. The format follows
   Astro sites changes accordingly: the canonical fixes are declined with Astro-specific
   wording that points at `apply`, instead of being unlocated. Dynamic routes and configs
   with `base`, `i18n`, `redirects` or `srcDir` stay unlocated.
+- `OMNIRANK_AS_OF=YYYY-MM-DD` pins the date used by the date-dependent checks (`aeo` stale
+  content, `pack blog` future dates). It is a testing aid for reproducible runs; a malformed
+  value exits 2 instead of falling back to the system clock.
 
 ### Changed
 
+- `schema generate --page` and `schema validate <url>` now exit 2, not 1, when the page cannot
+  be fetched (1 stays "required gaps remain" / "invalid"), matching `aeo`. `aeo` now names the
+  fetch error instead of printing "status 0".
+- `apply` exits 2 and says so when the audit could not fetch a page and there is nothing else
+  to write; it no longer reports a bare "Nothing to write" with exit 0.
 - `prescribe --write` (and `fix --write`) still exits 2 and writes nothing; its message now
   ends by pointing at `omnirank apply --write`.
 

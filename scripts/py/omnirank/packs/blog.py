@@ -20,6 +20,7 @@ from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from ..clock import today as clock_today
 from . import feeds as feedmod
 from .frontmatter import Frontmatter, split
 from .mdscan import (
@@ -529,7 +530,10 @@ def run_blog(root: str | Path, *, gsc_csv: str | Path | None = None,
     root = Path(root)
     if not root.is_dir():
         raise PackError(f"--root {root} is not a directory")
-    run = _Run(root, today or date.today())
+    try:
+        run = _Run(root, today or clock_today())
+    except ValueError as exc:
+        raise PackError(str(exc)) from None
     md, html, xmls = _walk(root, run.rep.notes)
     run.load_posts(md)
     for p in run.posts:

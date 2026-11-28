@@ -22,6 +22,13 @@ def _err(message: str) -> None:
     print(f"omnirank: {message}", file=sys.stderr)
 
 
+def _why(got) -> str:
+    """Why a fetch failed: the transport error when there was no response, else the status."""
+    if got.status == 0:
+        return got.text.strip() or "no response"
+    return f"status {got.status}"
+
+
 def _label(path: Path, root: Path | None) -> str:
     if root is not None:
         try:
@@ -68,7 +75,7 @@ def _resolve_source(args) -> tuple[str, str | None, str, list[str]] | None:
     with make_client() as client:
         got = fetch(client, url)
     if not got.ok:
-        _err(f"could not fetch {url} (status {got.status})")
+        _err(f"could not fetch {url} ({_why(got)})")
         return None
     return got.text, None, url, notes
 
@@ -129,7 +136,11 @@ def run_aeo(args) -> int:
     if resolved is None:
         return 2
     text, source_path, label, notes = resolved
-    result = analyse(text, source_path=source_path)
+    try:
+        result = analyse(text, source_path=source_path)
+    except ValueError as exc:   # a malformed OMNIRANK_AS_OF
+        _err(str(exc))
+        return 2
     if args.json:
         print(json.dumps(to_dict(result, label, notes), indent=2, ensure_ascii=False))
     else:
