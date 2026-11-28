@@ -1,6 +1,6 @@
 ---
 name: audit
-description: Use when asked to audit a site's SEO, check AEO or answer-engine readiness, diagnose why a page is not ranking or not being cited by AI, verify structured data, or run pre-deploy discoverability checks on built HTML.
+description: Use when asked to audit a site's SEO, check AEO or answer-engine readiness, diagnose why a page is not ranking or not being cited by AI, verify structured data, or run pre-deploy discoverability checks on built HTML (SEO, AEO, GEO, schema.org, JSON-LD, sitemap, robots, hreflang).
 ---
 
 # Audit

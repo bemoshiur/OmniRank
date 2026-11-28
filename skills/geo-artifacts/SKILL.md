@@ -1,6 +1,6 @@
 ---
 name: geo-artifacts
-description: Use when asked to generate or fix llms.txt, llms-full.txt or facts.json, make a site citable or ingestible by ChatGPT, Claude, Perplexity or Gemini, or publish machine-readable ground truth for AI crawlers.
+description: Use when asked to generate or fix llms.txt, llms-full.txt or facts.json, make a site citable or ingestible by ChatGPT, Claude, Perplexity or Gemini, or publish machine-readable ground truth for AI crawlers (GEO, AEO, schema.org, JSON-LD, robots).
 ---
 
 # GEO artifacts

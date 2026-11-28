@@ -1,7 +1,7 @@
 # Installing as a Claude Code plugin
 
 OmniRank ships as a Claude Code plugin: a `.claude-plugin/plugin.json` manifest plus two
-skills under `skills/`. This page covers the two ways to install it and how to confirm
+skills under `skills/` (a generated mirror of the canonical `.agents/skills/`; edit there and run `python scripts/sync-skills.py`). This page covers the two ways to install it and how to confirm
 the skills actually registered, verified against `.claude-plugin/plugin.json`,
 `scripts/build-skill-zip.sh`, and the two `SKILL.md` files.
 

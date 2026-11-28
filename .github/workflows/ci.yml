@@ -34,6 +34,9 @@ jobs:
       - name: Test
         run: python -m pytest tests -v
 
+      - name: Skill mirrors in sync
+        run: python scripts/sync-skills.py --check
+
   node:
     name: Node
     runs-on: ubuntu-latest
