@@ -32,7 +32,14 @@ from .catalog_specs import (
     P,
     Spec,
 )
-from .extract import _absolute, _clean, _visible, parse_frontmatter
+from .extract import (
+    HIDDEN_CLASSES,
+    OPACITY0,
+    _absolute,
+    _clean,
+    _visible,
+    parse_frontmatter,
+)
 from .gate import Fact, Gap, Gate
 from .vocab import is_http_url, is_subtype, rating_problem
 
@@ -103,15 +110,12 @@ def merge_rec(*recs: Mapping) -> dict:
 # --- html ------------------------------------------------------------------------------
 
 
-_OPACITY0 = re.compile(r"opacity:0(?:;|!|$)")
-
-
 def _hidden(el: Tag) -> bool:
     style = (el.get("style") or "").replace(" ", "").lower()
-    classes = " ".join(el.get("class") or []).lower().split()
+    classes = set(" ".join(el.get("class") or []).lower().split())
     return (el.has_attr("hidden") or el.get("aria-hidden") == "true"
             or "display:none" in style or "visibility:hidden" in style
-            or bool(_OPACITY0.search(style)) or "sr-only" in classes)
+            or bool(OPACITY0.search(style)) or bool(HIDDEN_CLASSES & classes))
 
 
 def _clean_soup(html: str) -> BeautifulSoup:
@@ -216,8 +220,10 @@ def _micro(scope_el: Tag, members: tuple, label: str, order: dict, base: str | N
                          el, m, f"html:microdata {label}.{m.name}@{order.get(id(el), 0)}"))]
             if m.kind in ("texts", "urls") and facts:
                 vals = [f.value for f in facts]
-                rec[m.name] = Fact(vals, facts[0].where if len(facts) == 1
-                                   else facts[0].where + "+" + str(len(facts) - 1) + " more")
+                rec[m.name] = Fact(
+                    vals, facts[0].where if len(facts) == 1
+                    else facts[0].where + "+" + str(len(facts) - 1) + " more",
+                    "|".join(f.claim for f in facts))
             elif facts:
                 rec[m.name] = facts[0]
         else:

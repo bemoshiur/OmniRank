@@ -871,3 +871,47 @@ def test_cli_generate_markdown_frontmatter_for_catalog_types(tmp_path, capsys):
 def test_core_generate_dispatches_catalog_types_without_a_record():
     result = generate("Service", {})
     assert result.jsonld["@graph"] == [] and result.required_gaps
+
+
+def test_list_valued_multi_token_itemprops_fill_one_property():
+    recipe = generate_from_sources("Recipe", html=_micro_page(
+        "Recipe", '<h1 itemprop="name">Bread</h1>'
+        '<span itemprop="recipeIngredient recipeCategory">flour</span>'
+        '<span itemprop="recipeIngredient">water</span>'),
+        data={"image": "https://acme.example/b.jpg"})
+    node = recipe.jsonld["@graph"][0]
+    assert ("recipeCategory" in node) != ("recipeIngredient" in node)
+    lost = "recipeIngredient" if "recipeCategory" in node else "recipeCategory"
+    assert any(g.property == f"Recipe.{lost}" and "already supplies" in g.reason
+               for g in recipe.omitted)
+    dataset = generate_from_sources("Dataset", html=_micro_page(
+        "Dataset", '<h1 itemprop="name">Readings</h1>'
+        '<a itemprop="sameAs variableMeasured" href="https://acme.example/d">d</a>'),
+        data={"description": "Hourly readings."})
+    node = dataset.jsonld["@graph"][0]
+    assert ("sameAs" in node) != ("variableMeasured" in node)
+    # a list fact made of two elements claims both
+    two = generate_from_sources("Recipe", html=_micro_page(
+        "Recipe", '<h1 itemprop="name">Bread</h1><span itemprop="recipeIngredient">a</span>'
+        '<span itemprop="recipeIngredient recipeCategory">b</span>'))
+    node = two.jsonld["@graph"][0]
+    # recipeCategory is first in the spec and takes element b, so the two-element list that
+    # includes b is refused whole rather than quietly losing an item
+    assert node["recipeCategory"] == "b" and "recipeIngredient" not in node
+    assert any(g.property == "Recipe.recipeIngredient" and "already supplies" in g.reason
+               for g in two.omitted)
+
+
+def test_more_ways_of_hiding_text():
+    html = ("<body><p>shown</p><p style='opacity:0.0'>a</p><p style='opacity: 0.00'>b</p>"
+            "<p class='visually-hidden'>c</p><p class='screen-reader-text'>d</p>"
+            "<p class='x sr-only'>e</p><p style='opacity:0.3'>f</p></body>")
+    text = visible_text(html)
+    assert "shown" in text and "f" in text.split()
+    for word in "abcde":
+        assert word not in text.split()
+    from omnirank.schema.extract import _visible
+    soup = BeautifulSoup(html, "lxml")
+    flags = {p.get_text(): _visible(p) for p in soup.find_all("p")}
+    assert flags["shown"] and flags["f"]
+    assert not any(flags[k] for k in "abcde")
