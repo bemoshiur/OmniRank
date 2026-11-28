@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -35,3 +36,44 @@ def test_security_policy_names_a_contact():
 def test_contributing_forbids_fabricated_data():
     body = (GH / "CONTRIBUTING.md").read_text()
     assert "fabricat" in body.lower()
+
+
+def test_new_community_files_exist_and_have_content():
+    for rel in ["GOVERNANCE.md", "ROADMAP.md", "docs/good-first-issues.md", ".github/labels.yml"]:
+        path = ROOT / rel
+        assert path.exists(), f"{rel} missing"
+        assert len(path.read_text()) > 500, f"{rel} is trivial"
+
+
+def test_labels_yml_parses_with_unique_names():
+    yaml = pytest.importorskip("yaml")
+    labels = yaml.safe_load((GH / "labels.yml").read_text())
+    names = [label["name"] for label in labels]
+    assert len(names) == len(set(names))
+    for label in labels:
+        assert set(label) == {"name", "color", "description"}
+        assert len(label["color"]) == 6
+    required = {"bug", "enhancement", "good first issue", "help wanted", "documentation",
+                "adapter", "schema", "aeo", "connectors", "ci", "security", "breaking",
+                "wontfix", "question"}
+    assert required <= set(names)
+
+
+def test_good_first_issues_has_exactly_ten_drafts():
+    body = (ROOT / "docs" / "good-first-issues.md").read_text()
+    entries = re.findall(r"^### \d+\. ", body, flags=re.MULTILINE)
+    assert len(entries) == 10
+    assert body.count("**Files:**") == 10
+    assert body.count("**Acceptance check:**") == 10
+    assert "drafts" in body
+
+
+def test_roadmap_states_no_guarantee_and_governance_makes_no_promises():
+    roadmap = (ROOT / "ROADMAP.md").read_text()
+    assert "Nothing here is a guarantee" in roadmap
+    for tag in ["[standard]", "[guideline]", "[correlational]", "[experimental]"]:
+        assert tag in roadmap
+    governance = (ROOT / "GOVERNANCE.md").read_text()
+    assert "guarantee" not in governance.lower()
+    assert "guarantee" not in roadmap.replace("Nothing here is a guarantee", "").lower()
+    assert "ticonsys.com" in governance

@@ -1,0 +1,44 @@
+# Label set for OmniRank issues and pull requests.
+# GitHub does not read this file by itself; apply it with a label-sync tool or `gh label create`.
+- name: bug
+  color: d73a4a
+  description: Something is not working as documented
+- name: enhancement
+  color: a2eeef
+  description: New feature or improvement
+- name: good first issue
+  color: 7057ff
+  description: Small, well-scoped task suited to a first contribution
+- name: help wanted
+  color: 008672
+  description: The maintainer would welcome a contribution
+- name: documentation
+  color: 0075ca
+  description: Docs, README or guide changes
+- name: adapter
+  color: fbca04
+  description: Framework or CMS adapter work
+- name: schema
+  color: c5def5
+  description: JSON-LD or config schema
+- name: aeo
+  color: bfdadc
+  description: Answer-engine optimisation gates and guidance
+- name: connectors
+  color: 5319e7
+  description: Search Console, GA4 and other data connectors
+- name: ci
+  color: ededed
+  description: Continuous integration and the GitHub Action
+- name: security
+  color: b60205
+  description: Security-related change (report vulnerabilities privately, see SECURITY.md)
+- name: breaking
+  color: e99695
+  description: Changes visible behaviour; needs a CHANGELOG entry
+- name: wontfix
+  color: ffffff
+  description: Out of scope or will not be addressed
+- name: question
+  color: d876e3
+  description: Further information is requested

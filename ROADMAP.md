@@ -1,0 +1,59 @@
+# Roadmap
+
+This is a plan, not a promise. Nothing here is a guarantee of what will ship, in which
+order, or when. There are no dates; items change or drop as evidence and capacity change.
+The status column reflects what the git history and tests in this repository currently
+show, nothing more.
+
+Status words: **done** (shipped and tested), **in progress** (partly shipped or being
+worked on), **planned** (not started).
+
+## Evidence tags
+
+Every finding OmniRank reports carries one tag:
+
+- `[standard]` required by a specification or search-engine documentation (robots, sitemap,
+  canonical, valid JSON-LD).
+- `[guideline]` stated in official documentation but advisory.
+- `[correlational]` studies show an association only (freshness, semantic HTML, brand
+  mentions).
+- `[experimental]` no solid evidence (for example llms.txt as a citation lever).
+
+`[correlational]` and `[experimental]` items are never presented as causes of ranking or
+citation.
+
+## Backlog
+
+| # | Item | Status | What the repository shows |
+|---|---|---|---|
+| 0 | Baseline recorded in `docs/BASELINE.md` | in progress | Baseline committed; the demo-site audit is unmeasured |
+| 1 | Command renames (sweep, prescribe, then others) | in progress | `sweep` and `prescribe` exist, `audit` and `fix` are deprecated aliases; the other names are not implemented |
+| 2 | Package metadata for `uvx omnirank` | in progress | Package metadata complete; not published to PyPI; clean-machine install not verified |
+| 3 | `AGENTS.md`, mirrored skills, sync script | done | `AGENTS.md`, `.agents/skills/` and `scripts/sync-skills.py` with a drift check |
+| 4 | Community files, labels, starter issues | in progress | Governance, roadmap, labels and starter-issue drafts; issues are not yet created on GitHub |
+| 5 | GitHub Action, SARIF and JUnit output | in progress | Scheduled in the current slice; no code committed yet |
+| 6 | Schema generator suite and validators | planned | |
+| 7 | `apply --write` with undo, framework adapters | planned | `prescribe --write` is unavailable today |
+| 8 | AEO on-page rewriter | planned | |
+| 9 | Blog and AI-product packs | planned | |
+| 10 | Connect: Search Console, setup helper, `doctor` | planned | |
+| 11 | Connect: GA4, Bing, IndexNow, Yandex, Naver | planned | |
+| 12 | Track: Search Console history, BYOK AI tracking | planned | |
+| 13 | MCP server | planned | |
+| 14 | Crawler-taxonomy guardrail, llms.txt reframed | planned | |
+| 15 | Pages site, comparison page | planned | |
+| 16 | Launch checklist | planned | |
+| 17 | Consulting call-to-action in reports | planned | |
+| 18 | No-install web scanner | planned | |
+| 19 | Crawler parity (large crawls, optional JS render) | planned | |
+| 20 | AI-bot log analyzer, GA4 AI-referral attribution | planned | |
+| 21 | First-party keyword engine from Search Console | planned | |
+| 22 | Tracker upgrades, cost estimator | planned | |
+| 23 | Content brief and scoring | planned | |
+| 24 | Reports, weekly monitor Action, portfolio mode | planned | |
+| 25 | Backlink and entity helper, local pack | planned | |
+| 26 | First CMS connector | planned | |
+| 27 | "State of GEO" benchmark | planned | |
+
+Want to help? See [docs/good-first-issues.md](docs/good-first-issues.md) and
+[CONTRIBUTING.md](.github/CONTRIBUTING.md). Decisions follow [GOVERNANCE.md](GOVERNANCE.md).
