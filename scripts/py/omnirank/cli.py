@@ -9,7 +9,7 @@ from pathlib import Path
 from . import __version__
 from .audit import audit_site, default_config
 from .config import Config, ConfigError, load_config
-from .fixes import FixOutcome, generate
+from .fixes import GENERATORS, FixOutcome, generate
 from .framework import Detection, detect
 from .locator import blast_radius, locate
 from .report import Report
@@ -26,6 +26,8 @@ WRITE_UNAVAILABLE = (
     "docs/research/2026-08-04-automation-architecture.md section 2.5 are "
     "implemented and tested -- not on a release number. Shipping --write as a "
     "no-op, or before those guarantees exist, would be worse than not shipping it."
+    " To write fixes, use `omnirank apply --write` (see docs/apply.md); "
+    "prescribe stays preview-only."
 )
 NOTHING_WRITTEN = "This release writes nothing; --write is not available."
 
@@ -252,6 +254,103 @@ def _fix_json(config: Config, detection: Detection,
     }
 
 
+def _run_apply(args: argparse.Namespace, config: Config) -> int:
+    """`omnirank apply`: dry run by default, journaled write behind --write.
+
+    Exit 0: nothing outstanding (written, or nothing to write). Exit 1: there
+    are changes that are NOT on disk (a dry run with a diff, or a write that
+    was refused or aborted). Exit 2: usage or config error.
+    """
+    from .apply import engine
+
+    root = Path(args.root)
+    if not root.is_dir():
+        print(f"omnirank: --root {args.root} is not a directory", file=sys.stderr)
+        return 2
+    refusal = engine.preflight(root, force=args.force)
+    if args.write and refusal is not None:
+        print(f"omnirank: {refusal}", file=sys.stderr)
+        return 1
+
+    detection, candidates = engine.plan(
+        config, args.root, audit=audit_site, only=args.only,
+        allow_inferred=args.allow_inferred)
+    decision = engine.decide(root, candidates, force=args.force,
+                             allow_inferred=args.allow_inferred)
+    mode = "write" if args.write else "dry run: writes nothing; pass --write to apply"
+    lines = [
+        f"OmniRank {__version__} — apply ({mode})",
+        (f"  framework: {detection.framework} (confidence {detection.confidence}; "
+         f"evidence: {', '.join(detection.evidence)})"),
+        (f"  {len(decision.changes)} file(s) to change · "
+         f"{len(decision.skipped)} finding(s) skipped"),
+    ]
+    for change in decision.changes:
+        lines.append("")
+        lines.append(change.diff.rstrip("\n"))
+    if decision.skipped:
+        groups = _group_skipped(decision.skipped)
+        lines.append("")
+        lines.append(f"  SKIPPED ({len(decision.skipped)} finding(s) in "
+                     f"{len(groups)} group(s))")
+        for group in groups:
+            lines.extend(_format_skipped_group(group))
+    lines.append("")
+
+    if not decision.changes:
+        lines.append("  Nothing to write.")
+        print("\n".join(lines))
+        return 0
+    if not args.write:
+        if refusal is not None:
+            lines.append(f"  note: --write would be {refusal}")
+        lines.append("  Dry run: nothing was written. Re-run with --write to apply.")
+        print("\n".join(lines))
+        return 1
+
+    print("\n".join(lines))
+    try:
+        result = engine.write(root, decision.changes, site=config.site_url)
+    except engine.ApplyAborted as exc:
+        print(f"omnirank: apply aborted: {exc}", file=sys.stderr)
+        return 1
+    by_path = {change.path: change for change in decision.changes}
+    for rel in result.files:
+        ids = ", ".join(fid for fid, _ in by_path[rel].fixes)
+        print(f"  wrote {rel} ({ids})")
+    for note in result.notes:
+        print(f"  {note}")
+    print(f"  journal: {result.journal_path}")
+    print(f"  undo: omnirank undo {result.journal_id} --root {args.root}")
+    print("  Applied is not verified: rebuild/deploy, then re-run `omnirank sweep` "
+          "to confirm the rendered page.")
+    return 0
+
+
+def _run_undo(args: argparse.Namespace) -> int:
+    from .apply import engine
+
+    if (args.journal_id is None) == (not args.last):
+        print("omnirank: undo needs exactly one of --last or a JOURNAL_ID",
+              file=sys.stderr)
+        return 2
+    root = Path(args.root)
+    if not root.is_dir():
+        print(f"omnirank: --root {args.root} is not a directory", file=sys.stderr)
+        return 2
+    try:
+        result = engine.undo(root, args.journal_id, last=args.last, force=args.force)
+    except engine.UndoRefused as exc:
+        print(f"omnirank: {exc}", file=sys.stderr)
+        return 1
+    print(f"OmniRank {__version__} — undo {result.journal_id}")
+    for rel in result.restored:
+        print(f"  restored {rel}")
+    for rel in result.already:
+        print(f"  {rel} already matches its pre-apply content")
+    return 0
+
+
 DEPRECATED_ALIASES = {"audit": "sweep", "fix": "prescribe"}
 
 
@@ -314,6 +413,37 @@ def _build_parser() -> argparse.ArgumentParser:
         "prescribe", help="Show the diffs OmniRank could apply. Writes nothing."))
     _add_prescribe_args(sub.add_parser("fix", help='Deprecated alias of "prescribe"'))
 
+    apply = sub.add_parser(
+        "apply", help="Write the fixes prescribe previews. Dry run unless --write.")
+    apply.add_argument("url", nargs="?", help="Site root. Omit when using --config.")
+    apply.add_argument("--config", help="Path to omnirank.config.json")
+    apply.add_argument("--root", default=".",
+                       help="Project root to locate and edit files in (default: .)")
+    apply.add_argument("--only", nargs="+", action="extend", metavar="ID",
+                       help="Only apply fixes for these finding ids "
+                            "(e.g. seo.canonical.missing)")
+    apply.add_argument("--write", action="store_true",
+                       help="Write the changes (journaled; undo with `omnirank undo`). "
+                            "Without it, apply prints the diff and writes nothing.")
+    apply.add_argument("--allow-inferred", action="store_true",
+                       help="Also write fixes whose file was located with "
+                            "`inferred` (not `exact`) confidence")
+    apply.add_argument("--force", action="store_true",
+                       help="Write files with uncommitted changes, and write in a "
+                            "project that is not a git repository")
+
+    undo = sub.add_parser(
+        "undo", help="Restore the files an `apply --write` changed, from its journal")
+    which = undo.add_mutually_exclusive_group()
+    which.add_argument("journal_id", nargs="?", metavar="JOURNAL_ID",
+                       help="The journal to undo (a file name under .omnirank/journal)")
+    which.add_argument("--last", action="store_true",
+                       help="Undo the most recent apply that is still applied")
+    undo.add_argument("--root", default=".", help="Project root (default: .)")
+    undo.add_argument("--force", action="store_true",
+                      help="Restore even files edited since apply wrote them, "
+                           "discarding those edits")
+
     schema = sub.add_parser(
         "schema", help="Generate and validate Schema.org JSON-LD. Writes nothing.")
     schema_sub = schema.add_subparsers(dest="schema_command", required=True)
@@ -359,7 +489,10 @@ def main(argv: list[str] | None = None) -> int:
         return {"generate": run_generate, "validate": run_validate,
                 "list": run_list}[args.schema_command](args)
 
-    if args.command not in {"sweep", "geo", "prescribe"}:
+    if args.command == "undo":
+        return _run_undo(args)
+
+    if args.command not in {"sweep", "geo", "prescribe", "apply"}:
         return 2
 
     # Before load_config and before any network call, so the refusal is instant
@@ -367,6 +500,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "prescribe" and args.write:
         print(f"omnirank: {WRITE_UNAVAILABLE}", file=sys.stderr)
         return 2
+    if args.command == "apply" and args.only:
+        unknown = sorted(set(args.only) - set(GENERATORS))
+        if unknown:
+            print(f"omnirank: --only: unknown fix id(s) {', '.join(unknown)}; "
+                  f"apply can write: {', '.join(sorted(GENERATORS))}", file=sys.stderr)
+            return 2
 
     try:
         config = load_config(args.config) if args.config else None
@@ -399,6 +538,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  wrote {path}")
         print("  These must be physical files. Never serve them from a dynamic route.")
         return 0
+
+    if args.command == "apply":
+        return _run_apply(args, config)
 
     if args.command == "prescribe":
         detection, outcomes = fix_plan(config, args.root)

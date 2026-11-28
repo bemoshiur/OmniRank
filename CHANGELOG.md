@@ -42,6 +42,25 @@ All notable changes to this project are documented here. The format follows
   visible text), FAQPage and HowTo results carry a fixed note that their rich results ended,
   and the validator gained dated eligibility tables for the types Google documents.
 
+- `omnirank apply [url] [--config PATH] [--root .] [--only ID ...] [--write]
+  [--allow-inferred] [--force]` writes the `mechanical` fixes `prescribe` previews. It is a
+  dry run by default (prints the diff, exits 1 when there is one); `--write` writes only
+  fixes located with `exact` confidence (`inferred` with `--allow-inferred`) whose
+  applicability allows it, into `.html`/`.htm` files. It refuses paths outside `--root` or
+  through any symlink, `.env*`, key files, lockfiles, files with uncommitted changes
+  (unless `--force`), non-git projects (unless `--force`) and any tree with a merge or
+  rebase in progress. Writes are hash-checked, atomic and all-or-nothing across files, keep
+  permission bits, line endings and UTF-8 text, and are recorded in
+  `.omnirank/journal/<id>.json` (added to `.gitignore` when missing). A second run writes
+  nothing. See [docs/apply.md](docs/apply.md).
+- `omnirank undo [--last | JOURNAL_ID] [--root .] [--force]` restores the files an apply
+  wrote, refusing when a file was edited since (unless `--force`).
+
+### Changed
+
+- `prescribe --write` (and `fix --write`) still exits 2 and writes nothing; its message now
+  ends by pointing at `omnirank apply --write`.
+
 ### Deprecated
 
 - `omnirank audit` and `omnirank fix` remain as aliases of `sweep` and `prescribe` for one

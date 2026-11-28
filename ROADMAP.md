@@ -27,13 +27,13 @@ citation.
 | # | Item | Status | What the repository shows |
 |---|---|---|---|
 | 0 | Baseline recorded in `docs/BASELINE.md` | in progress | Baseline committed; the demo-site audit is unmeasured |
-| 1 | Command renames (sweep, prescribe, then others) | in progress | `sweep` and `prescribe` exist, `audit` and `fix` are deprecated aliases; the other names are not implemented |
+| 1 | Command renames (sweep, prescribe, then others) | in progress | `sweep`, `prescribe` and `apply` exist, `audit` and `fix` are deprecated aliases; the other names are not implemented |
 | 2 | Package metadata for `uvx omnirank` | in progress | Package metadata and install docs committed (`pyproject.toml`, `tests/test_packaging.py`); not published to PyPI; clean-machine install not verified |
 | 3 | `AGENTS.md`, mirrored skills, sync script | done | `AGENTS.md`, `.agents/skills/` and `scripts/sync-skills.py` with a drift check |
 | 4 | Community files, labels, starter issues | in progress | Governance, this roadmap, `.github/labels.yml` and starter-issue drafts are committed; the labels and issues are not yet created on GitHub |
 | 5 | GitHub Action, SARIF and JUnit output | in progress | `sweep --sarif/--junit` and a composite `action.yml` are committed with tests; not published to the GitHub Marketplace; SARIF display in the Security tab not verified on a real repository |
 | 6 | Schema generator suite and validators | in progress | `omnirank schema generate/validate/list` cover the full catalog in the plan table (core types plus Product, software, LocalBusiness, Service, Event, media, Course, JobPosting, Recipe, Book, Movie, Dataset, FAQPage/HowTo as content structure, QAPage, DiscussionForumPosting, Review, TechArticle/APIReference/WebAPI, Speakable `[experimental]`) with tests; eligibility tables exist only for types Google documents; framework injection (writing markup into a site) is not built |
-| 7 | `apply --write` with undo, framework adapters | planned | `prescribe --write` is unavailable today |
+| 7 | `apply --write` with undo, framework adapters | in progress | `omnirank apply` (dry run by default, `--write` journaled, hash-checked and all-or-nothing) and `omnirank undo` exist with idempotency and round-trip tests; they write static HTML and Jekyll `.html` pages only; no Next.js or Astro adapter writes yet; `prescribe --write` still exits 2 |
 | 8 | AEO on-page rewriter | planned | |
 | 9 | Blog and AI-product packs | planned | |
 | 10 | Connect: Search Console, setup helper, `doctor` | planned | |

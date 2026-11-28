@@ -14,6 +14,9 @@ generated from `.agents/skills/`. Do not hand-edit them: edit `AGENTS.md` or
 3. Score a site: `omnirank sweep <url>` or `omnirank sweep --config omnirank.config.json`.
    Show the user the summary; do not paraphrase scores you did not see.
 4. Preview fixes: `omnirank prescribe <url> --root .` prints diffs and writes nothing.
+   `omnirank apply <url> --root .` prints the same diffs as a dry run; only
+   `omnirank apply <url> --root . --write` writes, journaled, and
+   `omnirank undo --last --root .` restores. Run `--write` only when the user asked for it.
 5. `omnirank geo` generates `llms.txt`, `llms-full.txt` and `facts.json`.
 6. `omnirank schema generate <type> [--page URL|--file PATH] [--config PATH] [--data PATH] [--json]`
    prints Schema.org JSON-LD built only from real page, config, frontmatter or `--data` values,
@@ -24,8 +27,9 @@ generated from `.agents/skills/`. Do not hand-edit them: edit `AGENTS.md` or
 
 ## Rules
 
-- Never apply changes silently. Writing is not implemented (`prescribe --write` exits 2),
-  so show every diff to the user and let them apply it.
+- Never apply changes silently. Show the dry-run diff from `omnirank apply` first and pass
+  `--write` only after the user agrees; never pass `--force` or `--allow-inferred` on your
+  own. `prescribe --write` still exits 2.
 - Never handle secrets in chat. Do not ask for, print or commit tokens, keys or `.env` files.
 - Never fabricate evidence. Report only what the tool output shows; no invented scores,
   facts, URLs or citations.

@@ -81,11 +81,12 @@ existing site source files.
 
 ### Will OmniRank edit my files?
 
-Not yet. `omnirank prescribe` locates each finding, prints the unified diff it would
-apply, and stops — there is no `--write` flag, and passing one exits `2`. File
-modification ships once the locator is proven against real repositories and the
-write guarantees it depends on are implemented and tested. See
-[fix-preview.md](fix-preview.md).
+Only when you ask. `omnirank prescribe` locates each finding, prints the unified diff it
+would apply, and stops — there is no `--write` flag, and passing one exits `2`. The
+unreleased `omnirank apply` is a dry run by default; with `--write` it writes the
+`mechanical` fixes into `.html` files, journaled and reversible with `omnirank undo`,
+and refuses secrets, lockfiles, symlinks and files with uncommitted changes. See
+[fix-preview.md](fix-preview.md) and [apply.md](apply.md).
 
 ### What's the difference between `audit` and `geo-artifacts`?
 

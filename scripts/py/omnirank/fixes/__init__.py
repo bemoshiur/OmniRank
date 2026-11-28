@@ -1,9 +1,9 @@
 """Fix generators for the MECHANICAL tier.
 
-This release PREVIEWS fixes: every generator returns a unified diff and nothing
-in this package opens a file for writing. Actual modification ships in a later
-release, and the split is deliberate -- the locator is the riskiest component in
-the product, so it ships and gets proven before anything gains write access.
+Every generator returns a unified diff and nothing in this package opens a
+file for writing. Writing lives in `omnirank.apply` (`omnirank apply --write`),
+which re-checks every diff against the file's hash before writing it; the split
+is deliberate, so the generators can never be the thing that writes.
 
 `generate()` is the ONLY entry point, and it is where applicability is
 enforced. A generator is never called for an instance that is not `safe`, so
@@ -39,8 +39,15 @@ __all__ = ["GENERATORS", "FixOutcome", "Generator", "generate", "outcome",
 
 def generate(finding: Finding, location: Location, *, root: str | Path,
              routes_served: int | None,
-             findings: Sequence[Finding]) -> FixOutcome:
-    """The diff for one finding, or the reason there isn't one. Writes nothing."""
+             findings: Sequence[Finding],
+             allow_inferred: bool = False) -> FixOutcome:
+    """The diff for one finding, or the reason there isn't one. Writes nothing.
+
+    `allow_inferred` (only `omnirank apply --allow-inferred` sets it) lifts
+    exactly one ceiling: an `inferred` locator is treated like `exact` for the
+    gate below. Tier, blast radius and protected surfaces still apply, and the
+    outcome is labelled with its REAL applicability (`unsafe`), never `safe`.
+    """
     generator = GENERATORS.get(finding.id)
     if generator is None:
         return outcome(finding, location, verdict="display-only", reason=(
@@ -50,10 +57,19 @@ def generate(finding: Finding, location: Location, *, root: str | Path,
     verdict = compute_applicability(
         finding.id, locator_confidence=location.confidence,
         routes_served=routes_served)
-    if verdict != "safe":
+    lifted = allow_inferred and location.confidence == "inferred"
+    gate = compute_applicability(
+        finding.id, locator_confidence="exact",
+        routes_served=routes_served) if lifted else verdict
+    if gate != "safe":
         seen = "unknown" if routes_served is None else str(routes_served)
         return outcome(finding, location, verdict=verdict, reason=(
-            f"applicability is {verdict}, not safe (locator confidence: "
+            f"applicability is {gate}, not safe (locator confidence: "
             f"{location.confidence}; routes served: {seen})"))
 
-    return generator(finding, location, Path(root), routes_served, findings)
+    made = generator(finding, location, Path(root), routes_served, findings)
+    if not lifted:
+        return made
+    return FixOutcome(finding_id=made.finding_id, url=made.url,
+                      fix_tier=made.fix_tier, applicability=verdict,
+                      path=made.path, diff=made.diff, reason=made.reason)

@@ -24,7 +24,9 @@ Audit only diagnoses. It never edits the site.
 
 `omnirank prescribe` shows the diff it would apply for the four `mechanical` findings and
 writes nothing — there is no `--write` flag. Run it to answer "which file is
-wrong?", then hand the diff to a human.
+wrong?", then hand the diff to a human. `omnirank apply` shows the same diffs as a dry
+run and writes them only with `--write`, which needs the user's go-ahead; see
+`docs/apply.md` in the repository.
 
 `audit` and `fix` are the former names of `sweep` and `prescribe`; `omnirank audit` and `omnirank fix` still work for one more release.
 
