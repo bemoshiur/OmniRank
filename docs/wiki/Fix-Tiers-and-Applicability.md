@@ -143,7 +143,7 @@ a generator for a `templated`, `drafted`, `advisory` or `infrastructure` id woul
 an outcome that could never rise above `unsafe` or `display-only` no matter how well the
 generator was written — the tier ceiling caps it before the generator's own quality even
 enters the calculation. Shipping such a generator would add code and false confidence
-with no corresponding gain in what `omnirank fix` can actually apply unattended.
+with no corresponding gain in what `omnirank prescribe` can actually apply unattended.
 
 This is a direct, deliberate reading of prior art surveyed in
 `docs/research/2026-08-04-automation-architecture.md`: OpenRewrite's stated first
@@ -154,7 +154,7 @@ would rather under-ship than guess.
 
 ## See also
 
-- [[Fix-Preview]] — what `omnirank fix` actually prints, and its worked example
+- [[Fix-Preview]] — what `omnirank prescribe` actually prints, and its worked example
 - [[The-Locator]] — how `confidence_ceiling`'s three values are actually determined
 - [[Finding-Reference]] — every finding id's `fixTier`, generated from the registry
 - [[Report-Schema]] — where `fixTier` and `applicability` appear in the JSON output

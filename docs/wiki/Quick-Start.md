@@ -1,8 +1,10 @@
 # Quick Start
 
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+
 This page takes a fresh checkout of OmniRank from zero to a first audit report in seven
 numbered steps: clone the repository, create a virtual environment, install the CLI, run
-`omnirank audit` against a live URL, read the score and findings, locate the JSON report
+`omnirank sweep` against a live URL, read the score and findings, locate the JSON report
 OmniRank writes to disk, and preview a mechanical fix available today.
 
 Every command below was actually run against the real repository at v0.4.0, and the
@@ -60,7 +62,7 @@ omnirank 0.4.0
 No configuration file is required to audit a live site — a bare URL is enough:
 
 ```bash
-python3 -m omnirank.cli audit https://example.com
+python3 -m omnirank.cli sweep https://example.com
 ```
 
 Real output, captured on this machine against `https://example.com`:
@@ -154,7 +156,7 @@ By default: `.omnirank/reports/<UTC-date>-audit.json`, relative to your current 
 directory. Override with `--out`:
 
 ```bash
-python3 -m omnirank.cli audit https://example.com --out /tmp/report.json
+python3 -m omnirank.cli sweep https://example.com --out /tmp/report.json
 ```
 
 The JSON holds every finding, not just the terminal's summary, validated against
@@ -163,11 +165,11 @@ The JSON holds every finding, not just the terminal's summary, validated against
 
 ## 7. Preview a fix — without writing anything
 
-`omnirank fix` audits the site, locates each finding's source file, and prints the diff
+`omnirank prescribe` audits the site, locates each finding's source file, and prints the diff
 it would apply for the four `mechanical` findings. It never writes:
 
 ```bash
-python3 -m omnirank.cli fix https://example.com --root .
+python3 -m omnirank.cli prescribe https://example.com --root .
 ```
 
 Full model and worked example: [[Fix-Preview]].
@@ -186,7 +188,7 @@ The run above returned `0` because no `--fail-on` gates were specified.
 
 ```bash
 cp templates/omnirank.config.example.json omnirank.config.json
-python3 -m omnirank.cli audit --config omnirank.config.json --fail-on h1 canonical schema
+python3 -m omnirank.cli sweep --config omnirank.config.json --fail-on h1 canonical schema
 python3 -m omnirank.cli geo   --config omnirank.config.json --out public
 ```
 

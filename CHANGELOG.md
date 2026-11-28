@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `omnirank sweep` — the new primary name for the site-scoring command (formerly `audit`).
+  Same flags, same output, same exit codes.
+- `omnirank prescribe` — the new primary name for the diff-preview command (formerly
+  `fix`). Same flags, same output, same exit codes. It still writes nothing.
+
+### Deprecated
+
+- `omnirank audit` and `omnirank fix` remain as aliases of `sweep` and `prescribe` for one
+  more release, and print `omnirank: "audit" is now "sweep"; the old name still works for
+  one more release.` (likewise `fix` to `prescribe`) to stderr.
+
 ## [0.4.0] - 2026-08-04
 
 **"OmniRank finds where your site contradicts itself."** 19 new finding ids, a new

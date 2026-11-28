@@ -4,7 +4,7 @@ The audit skill scores a site across **five** content layers — SEO, AEO, GEO, 
 security — plus a site-level cross-URL pass, an indexability-contradictions pass, and one
 sitemap-hygiene check, returning findings that carry an observed value, an expected
 value, a fix and a `fixTier`. It never edits the site; it only diagnoses, then hands the
-list to a human, CI job, or `omnirank fix`.
+list to a human, CI job, or `omnirank prescribe`.
 
 Everything on this page is verified against `scripts/py/omnirank/audit.py`,
 `scripts/py/omnirank/gates/`, `scripts/py/omnirank/report.py`, and `skills/audit/`.
@@ -416,7 +416,7 @@ registry. See [[Security-Layer#a-scoring-bug-worth-knowing-about]] for the full 
 **`layers_run`.** `seo` and `geo` are marked run unconditionally at the start of
 `audit_site()`. `aeo`, `perf` and `security` are only marked run **after** at least one
 page was actually fetched — if zero pages parse, all three are absent from the score map
-entirely, never a fabricated `100`. A plain `omnirank audit` against a reachable site
+entirely, never a fabricated `100`. A plain `omnirank sweep` against a reachable site
 reports all **five** layers; an `overall` divisor other than 5 is the signal at least one
 layer never ran.
 
@@ -477,7 +477,7 @@ carry roughly 3x the score weight of warnings per gate, and reference `id`, not 
 ## Using `--fail-on` as a CI gate
 
 ```bash
-python3 -m omnirank.cli audit --config omnirank.config.json --fail-on h1 canonical schema
+python3 -m omnirank.cli sweep --config omnirank.config.json --fail-on h1 canonical schema
 ```
 
 Exit code becomes `1` if any of `h1`, `canonical`, or `schema` has an error-severity

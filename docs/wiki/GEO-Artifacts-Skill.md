@@ -100,7 +100,7 @@ exist, and S3 returns 403 rather than 404 for a missing key under this setup.
 **The fix: write physical files, always.** Generate `llms.txt`, `llms-full.txt`, and
 `facts.json` as real files inside your `publicDir` (`public/` in most frameworks) at
 build time, so S3 has an actual object to serve. **Never route them through a Next.js App
-Router `page.tsx`/route handler** — `omnirank fix`'s locator will name that file if it
+Router `page.tsx`/route handler** — `omnirank prescribe`'s locator will name that file if it
 finds one, but declines to edit it: see [[The-Locator#what-does-the-locator-refuse-to-do]].
 
 **Detection.** `audit`'s `geo` layer distinguishes this specific failure: a 403 on
@@ -160,7 +160,7 @@ curl -sI https://<your-site>/facts.json    | head -1
 
 All three must print `HTTP/2 200`. A `404` means the file genuinely is not there. A `403`
 on `.txt`/`.json` specifically, on a CDN-fronted Next.js deploy, is the OpenNext/CloudFront
-trap above. `omnirank audit`'s `geo` layer runs exactly this class of check as part of a
+trap above. `omnirank sweep`'s `geo` layer runs exactly this class of check as part of a
 normal audit, so a CI job with `--fail-on llms-txt llms-full facts-json` catches a
 regression here automatically — see [[CI-Recipes]].
 
@@ -170,6 +170,6 @@ regression here automatically — see [[CI-Recipes]].
   `geo.answerBlockSelector`, and the `nap` / `identifiers` / `sameAs` / `statistics`
   fields that feed `facts.json`
 - [[Audit-Skill]] — the gates that verify these files are served correctly
-- [[Fix-Preview]] — why `omnirank fix` names but never edits a dynamic route serving these paths
+- [[Fix-Preview]] — why `omnirank prescribe` names but never edits a dynamic route serving these paths
 - [[Troubleshooting]] — the 403 trap and other failure modes with their exact error text
 - [[Glossary]] — definitions of `llms.txt`, `llms-full.txt`, `facts.json`, and `@graph`

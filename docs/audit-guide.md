@@ -1,5 +1,7 @@
 # Audit guide
 
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+
 `audit` scores a site across five content layers — SEO, AEO, GEO, perf and security —
 plus a site-level cross-URL pass, an indexability-contradictions pass, and one
 sitemap-hygiene check, and produces a prioritised, actionable fix list. It never edits
@@ -540,7 +542,7 @@ scored `100`. Before this was fixed (final review, S5), `security` was also admi
 a successful `https-redirect` probe *alone*, so `mixed-content` — one of only two
 `security` scoring gates — was silently counted clean on a zero-page audit; verified
 against a real report, `rust-lang.org` showed `security: 100` with `urlsChecked: 1` and 0
-pages parsed while `aeo`/`perf` were correctly absent. A plain `omnirank audit` against a
+pages parsed while `aeo`/`perf` were correctly absent. A plain `omnirank sweep` against a
 reachable site still reports all five layers; an `overall` divisor of anything other
 than 5 is the signal that at least one layer never ran.
 
@@ -643,7 +645,7 @@ successive runs, since a gate can emit several distinct ids.
 ## `--fail-on` as a CI gate
 
 ```bash
-python3 -m omnirank.cli audit --config omnirank.config.json --fail-on h1 canonical schema
+python3 -m omnirank.cli sweep --config omnirank.config.json --fail-on h1 canonical schema
 ```
 
 Exit code becomes `1` if any of `h1`, `canonical`, or `schema` has an error-severity

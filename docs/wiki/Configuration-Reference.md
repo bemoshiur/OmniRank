@@ -1,7 +1,7 @@
 # Configuration Reference
 
-`omnirank.config.json` is optional: `omnirank audit <url>`, `omnirank geo <url>` and
-`omnirank fix <url>` all work with zero configuration. This page lists every field the
+`omnirank.config.json` is optional: `omnirank sweep <url>`, `omnirank geo <url>` and
+`omnirank prescribe <url>` all work with zero configuration. This page lists every field the
 schema accepts, generated directly from `schemas/omnirank.config.schema.json`, split by
 top-level section, each marked **Consumed** (a shipped code path reads it) or
 **Schema-only** (validated and stored, not yet read).
@@ -78,7 +78,7 @@ skill will eventually read. See [[Glossary#sameas]].
 | `publicDir` | string | Static-asset output directory |
 | `builtHtml` | string | Path to server-rendered HTML output |
 
-**Schema-only for `audit` and `geo-artifacts`** — neither reads it. **`omnirank fix` does
+**Schema-only for `audit` and `geo-artifacts`** — neither reads it. **`omnirank prescribe` does
 NOT read `stack.framework` either**: as of v0.3.0, framework detection
 (`omnirank.framework.detect()`) always re-derives the framework from files on disk and
 ignores this config field entirely — see [[The-Locator]]. `next-pages` remains the
@@ -184,7 +184,7 @@ Free-form string map. **Schema-only** — validated, not read.
 | Field | Type | Required | Default (in code) | Description |
 |---|---|---|---|---|
 | `sampleSize` | integer, minimum `0` | no | `200` | Maximum URLs pulled from the sitemap for a crawl. `0` means no limit. |
-| `failOn` | array of gate-name enum values | no | `[]` | Gate names that make `omnirank audit` exit `1` when they carry an error-severity finding. Overridden by `--fail-on` whenever that flag is present at all, even with zero names. |
+| `failOn` | array of gate-name enum values | no | `[]` | Gate names that make `omnirank sweep` exit `1` when they carry an error-severity finding. Overridden by `--fail-on` whenever that flag is present at all, even with zero names. |
 
 `failOn`'s allowed values grew to **42 gate names** as of v0.4.0 (up from 28 at
 v0.2.0/v0.2.1): `h1`, `canonical`, `title-length`, `description-length`, `hreflang`, `og`,
@@ -205,7 +205,7 @@ can never fail a build under any circumstance, and one (`link-text`) mixes warni
 info. Full breakdown: [[CI-Recipes#which-gates-can-actually-fail-a-build-with---fail-on]].
 
 **`crawl-hygiene` was removed from this enum in v0.2.1** — it validated successfully but
-matched no finding a plain `omnirank audit` run could ever produce, since the check that
+matched no finding a plain `omnirank sweep` run could ever produce, since the check that
 would emit it needs an explicit removed-URL list no config field supplies. `sitemap-health`
 is not inert: `hygiene.check_sitemap()` is wired in as of v0.2.1, distinguishing a
 redirecting sitemap entry (warning) from a dead one (error).
@@ -299,7 +299,7 @@ cp templates/omnirank.config.example.json omnirank.config.json
 
 ## How do I validate my config before running?
 
-`omnirank audit --config ...`, `omnirank geo --config ...`, and `omnirank fix --config
+`omnirank sweep --config ...`, `omnirank geo --config ...`, and `omnirank prescribe --config
 ...` all validate on load and refuse to proceed on failure (exit code `2`), so the
 fastest check is simply running one of them. To validate without auditing anything:
 

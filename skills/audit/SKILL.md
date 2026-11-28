@@ -22,18 +22,20 @@ pre-deploy verification, or "why doesn't ChatGPT cite us?"
 
 Audit only diagnoses. It never edits the site.
 
-`omnirank fix` shows the diff it would apply for the four `mechanical` findings and
+`omnirank prescribe` shows the diff it would apply for the four `mechanical` findings and
 writes nothing — there is no `--write` flag. Run it to answer "which file is
 wrong?", then hand the diff to a human.
+
+`audit` and `fix` are the former names of `sweep` and `prescribe`; `omnirank audit` and `omnirank fix` still work for one more release.
 
 ## How to run it
 
 ```bash
 # Zero-config, any live site
-python3 -m omnirank.cli audit https://example.com
+python3 -m omnirank.cli sweep https://example.com
 
 # Configured repo, CI-ready
-python3 -m omnirank.cli audit --config omnirank.config.json --fail-on h1 canonical schema
+python3 -m omnirank.cli sweep --config omnirank.config.json --fail-on h1 canonical schema
 ```
 
 Exit codes: `0` clean, `1` a configured gate failed, `2` usage or config error.

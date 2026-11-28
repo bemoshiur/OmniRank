@@ -108,7 +108,7 @@ miss in review — a finding that costs nothing looking obviously harmless to ad
 40,000-trial randomised property test now asserts the promise holds for any finding drawn
 from the real registry, and it fails against the pre-fix code within its first 400 trials.
 
-Reproduce it yourself: `python3 -m omnirank.cli audit https://danluu.com` against v0.4.0
+Reproduce it yourself: `python3 -m omnirank.cli sweep https://danluu.com` against v0.4.0
 reports `security 67`, driven by `security.https-redirect.missing` — danluu.com's plain
 `http://` origin does not redirect to `https://` — while its `hsts`, `nosniff`, `csp` and
 `referrer-policy` findings all fire too and change nothing, exactly as designed.

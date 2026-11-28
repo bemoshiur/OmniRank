@@ -11,7 +11,7 @@ datasets, and several results come from models that have since been replaced. A 
 cited these figures as guarantees would be doing exactly what OmniRank refuses to do
 elsewhere.
 
-**A note on what "uses it" means.** OmniRank *acts* on some findings — `omnirank fix`
+**A note on what "uses it" means.** OmniRank *acts* on some findings — `omnirank prescribe`
 prints a real diff for 4 mechanical finding ids out of 67 total (see [[Fix-Preview]]) —
 but every citation on this page still describes research the *content* of a page needs to
 satisfy (statistics, quotations, primary-source citations, entity mentions), not the
@@ -33,7 +33,7 @@ largest gains in how often a page was surfaced and quoted. Reported lift reached
 
 **How OmniRank uses it:** the `aeo-onpage` skill (planned) will treat those three
 elements as required when drafting, not optional polish. The shipped `audit` skill does not
-yet check for them, and `omnirank fix` does not draft content of any kind.
+yet check for them, and `omnirank prescribe` does not draft content of any kind.
 
 **Limits:** a single benchmark, on 2023-era models, in English. Whether the effect
 transfers to Bengali news content or Bangladeshi commercial queries is untested by anyone.
@@ -96,7 +96,7 @@ They move independently.
 | "A 40% lift is what you will get" | **Misreading.** That figure is one benchmark under one set of conditions, not a forecast for your site. |
 | "Brand mentions cause citations" | **Not established.** The correlation is real; the causal direction is not demonstrated and brand size confounds it. |
 | "This works the same in every language" | **Untested.** No study in this list covered non-English content. |
-| "`omnirank fix` applies this research automatically" | **False.** `fix` splices constants and resolves existing values for 4 mechanical finding ids; it drafts no prose and adds no statistics, quotations or citations. |
+| "`omnirank prescribe` applies this research automatically" | **False.** `fix` splices constants and resolves existing values for 4 mechanical finding ids; it drafts no prose and adds no statistics, quotations or citations. |
 
 ## Measuring it yourself
 
