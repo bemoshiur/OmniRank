@@ -63,8 +63,8 @@ uvx --from "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/p
 
 From a source checkout, as described below, `make install` gives an editable install.
 
-OmniRank is not published to PyPI, npm or a container registry — install it from source
-into a virtual environment. Homebrew and other PEP 668-managed Python installs refuse a
+To develop OmniRank or get an editable install, use a source checkout. It is not published
+to PyPI, npm or a container registry — install it from source into a virtual environment. Homebrew and other PEP 668-managed Python installs refuse a
 bare `pip install`, so activate a venv first:
 
 ```bash
