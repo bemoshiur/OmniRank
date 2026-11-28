@@ -1,0 +1,2 @@
+{"linkset": [{"anchor": "https://acme.example/api",
+  "service-desc": [{"href": "https://acme.example/openapi.yaml", "type": "application/yaml"}]}]}

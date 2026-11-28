@@ -1,0 +1,5 @@
+Query,Page,Clicks,Impressions,CTR,Position
+install rust,https://example.com/blog/getting-started-with-rust/,300,5000,6%,3.0
+rust ownership,https://example.com/blog/rust-ownership-explained/,100,2100,4.7%,3.3
+rust vs go,https://example.com/blog/rust-vs-go/,50,800,6%,4.0
+best rust web framework,https://example.com/blog/rust-web-frameworks-compared/,10,300,3%,8

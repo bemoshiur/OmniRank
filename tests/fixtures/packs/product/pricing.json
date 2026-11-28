@@ -1,0 +1,5 @@
+{"plans": [
+  {"name": "Free", "price": 0, "currency": "USD", "period": "month"},
+  {"name": "Team", "price": 29, "currency": "USD", "period": "month"},
+  {"name": "Enterprise", "price": null}
+]}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://example.com/blog/getting-started-with-rust/</loc><lastmod>2026-02-01</lastmod></url>
+<url><loc>https://example.com/blog/date-mismatch/</loc><lastmod>2026-03-20</lastmod></url>
+<url><loc>https://example.com/blog/rust-vs-go/</loc><lastmod>2026-02-10</lastmod></url>
+</urlset>
