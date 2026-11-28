@@ -1,0 +1,40 @@
+# AGENTS.md
+
+Instructions for AI coding agents working with OmniRank, an SEO, AEO and GEO sweep tool.
+`CLAUDE.md` and `GEMINI.md` are generated copies of this file, and the skill mirrors in
+`skills/`, `.claude/skills/`, `.codex/skills/`, `.gemini/skills/` and `.github/skills/` are
+generated from `.agents/skills/`. Do not hand-edit them: edit `AGENTS.md` or
+`.agents/skills/`, then run `python scripts/sync-skills.py` (`--check` reports drift).
+
+## Use OmniRank
+
+1. Check it is installed: `omnirank --version`.
+2. If missing, install from git (OmniRank is not on PyPI); see the Install section of
+   `README.md`: `pip install "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"`.
+3. Score a site: `omnirank sweep <url>` or `omnirank sweep --config omnirank.config.json`.
+   Show the user the summary; do not paraphrase scores you did not see.
+4. Preview fixes: `omnirank prescribe <url> --root .` prints diffs and writes nothing.
+5. `omnirank geo` generates `llms.txt`, `llms-full.txt` and `facts.json`.
+
+`audit` and `fix` are deprecated aliases of `sweep` and `prescribe`.
+
+## Rules
+
+- Never apply changes silently. Writing is not implemented (`prescribe --write` exits 2),
+  so show every diff to the user and let them apply it.
+- Never handle secrets in chat. Do not ask for, print or commit tokens, keys or `.env` files.
+- Never fabricate evidence. Report only what the tool output shows; no invented scores,
+  facts, URLs or citations.
+- Never promise guaranteed rankings or guaranteed AI citations. Gates measure readiness.
+
+## Skills
+
+- `audit`: SEO, AEO, GEO and crawl-hygiene checks (schema.org, JSON-LD, sitemap, robots,
+  hreflang).
+- `geo-artifacts`: generate and fix `llms.txt`, `llms-full.txt` and `facts.json`.
+
+## Develop
+
+- Python package: `scripts/py/omnirank`. Tests: `python -m pytest tests -q`.
+  Lint: `python -m ruff check scripts/py`.
+- Never touch `.claude/skills/linkedin-post`.

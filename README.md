@@ -305,6 +305,14 @@ and lets you `git pull` to update instead of re-downloading a release archive. S
 [claude-code-setup.md](docs/claude-code-setup.md) for confirming the skills registered and
 the real trigger phrases for each.
 
+## For agents
+
+[`AGENTS.md`](AGENTS.md) tells coding agents how to run OmniRank safely (`CLAUDE.md` and
+`GEMINI.md` are generated copies). The skills live canonically in `.agents/skills/` and are
+mirrored to `skills/`, `.claude/skills/`, `.codex/skills/`, `.gemini/skills/` and
+`.github/skills/` by `python scripts/sync-skills.py`; CI runs it with `--check`, so edit
+only `.agents/skills/`.
+
 ## Use OmniRank as a CI gate
 
 `omnirank sweep --fail-on <gates>` exits `1` when a named gate has an error-severity
