@@ -93,8 +93,8 @@ decide that as a maintainer; do not add a `PYPI_API_TOKEN` secret to this workfl
 ### 6. GitHub Pages — NOT DONE
 
 - [ ] `python scripts/build-site.py --check` passes on the tag.
-- [ ] Enable Pages (Settings → Pages) for `docs/site/` or add a deploy workflow; whether
-      Pages is enabled is UNVERIFIED today.
+- [x] Pages is enabled (Settings → Pages → Source: GitHub Actions) and
+      `.github/workflows/pages.yml` deploys `docs/site/` on every change to it (done 2026-11-29).
 - [ ] Open the live site and check the install page names 0.5.0.
 
 ### 7. After publishing — NOT DONE

@@ -134,7 +134,11 @@ python scripts/render-terminal-animation.py --gif          # animated SVGs (+ GI
 offline by the same capture script, scores **95/100**
 ([capture](docs/assets/terminal/dogfood.txt)). The points it loses are `perf` (no
 compression), because the mock transport sends no `Content-Encoding` or security headers.
-It is not a measurement of a deployed site: the public site is not deployed yet.
+That offline score is not a measurement of a deployed site. The public site is live at
+<https://bemoshiur.github.io/OmniRank/> (deployed with GitHub Pages on 2026-11-29); sweeping it
+live gave **100/100** across 11 URLs, with only `info` findings left: GitHub Pages sends no
+`X-Content-Type-Options` or `Referrer-Policy` header, and no AI-crawler policy is chosen. One
+measurement on one day, not a promise about ranking or citation.
 
 ## Features
 
@@ -411,7 +415,7 @@ modules: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); how to report a vulnerabi
 | MCP server | Scripted client over pipes | Not run with a real MCP client | [item 13](ROADMAP.md#backlog) |
 | `crawl` | 55-page local fixture site | No real public site; `--render` NOT RUN | [item 19](ROADMAP.md#backlog) |
 | GitHub Action, SARIF | `action.yml` and SARIF output tested | Listed on the Marketplace (OmniRank Sweep, v0.5.0); Security-tab display not verified | [item 5](ROADMAP.md#backlog) |
-| Distribution | `pip install omnirank` (PyPI, v0.5.0); skill archive built by CI on tags | a clean-machine `pip install omnirank` has not been checked yet; project site not deployed; no public scanner | [items 2, 15, 18](ROADMAP.md#backlog) |
+| Distribution | `pip install omnirank` (PyPI, v0.5.0); skill archive built by CI on tags | a clean-machine `pip install omnirank` has not been checked yet; no public scanner | [items 2, 15, 18](ROADMAP.md#backlog) |
 
 The full plan, with a status for every item, is [ROADMAP.md](ROADMAP.md) (a plan, not a
 promise).

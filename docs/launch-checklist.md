@@ -32,10 +32,9 @@ comes from real mentions by real people; the plan's evidence tag for that is
 
 - [ ] NOT DONE: The repository is public with the description (350 characters or fewer) and
   topics from section 14 of the plan set by the owner.
-- [ ] NOT DONE: GitHub Pages is enabled for the repository and
-  <https://bemoshiur.github.io/OmniRank/> loads. **UNVERIFIED**: nobody has confirmed this.
-  Re-run `omnirank sweep https://bemoshiur.github.io/OmniRank/` against the live site and
-  record the result; the local score in the tests does not observe live headers.
+- [x] DONE (2026-11-29): GitHub Pages is enabled and <https://bemoshiur.github.io/OmniRank/>
+  loads: all 11 sitemap URLs return 200, and `omnirank sweep` of the live site scored 100/100
+  with `info` findings only (GitHub Pages sends no `nosniff` or `Referrer-Policy` header).
 - [ ] NOT DONE: A tagged release (the plan names `v1.0.0`) with human-readable notes, and the
   skill archive attached if the release workflow produces one.
 - [ ] NOT DONE: The README, the demo recording and the social preview image match the

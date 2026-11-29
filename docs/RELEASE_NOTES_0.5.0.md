@@ -90,7 +90,8 @@ against fixtures, mocks, fakes or a scripted client:
 - **Crawler taxonomy:** Bingbot is UNVERIFIED; Google's statement about llms.txt [experimental] (not a
   ranking or citation lever) is attributed
   to the owner's notes, not read on Google's page.
-- **Pages site:** GitHub Pages deployment UNVERIFIED (not known to be enabled).
+- **Pages site:** was UNVERIFIED when these notes were written; deployed afterwards on
+  2026-11-29 (see the launch checklist).
 - **Launch checklist:** every off-repo launch item is NOT DONE.
 
 ## Locally built artifacts (not published)

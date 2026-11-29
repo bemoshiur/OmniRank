@@ -15,10 +15,8 @@ Recommended description (289 characters, under GitHub's 350 limit):
 Open-source CLI that checks a site's real HTML for SEO, AEO and GEO signals, previews each fix as a diff, applies it only with --write (journaled, undoable), and validates schema.org JSON-LD. Read-only MCP server and Claude Code skills included. Dry run by default; no ranking is promised.
 ```
 
-Website field: `https://bemoshiur.github.io/OmniRank/`, but only once GitHub Pages actually
-serves `docs/site/` (see [integration/pages.md](integration/pages.md) and
-[launch-checklist.md](launch-checklist.md); the address is UNVERIFIED until then). Until
-Pages is live, leave the field empty rather than point it at a 404.
+Website field: `https://bemoshiur.github.io/OmniRank/`. GitHub Pages has served `docs/site/` since 2026-11-29
+(workflow `.github/workflows/pages.yml`; see [integration/pages.md](integration/pages.md)).
 
 ## 2. Topics
 

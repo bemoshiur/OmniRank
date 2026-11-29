@@ -27,8 +27,9 @@ def test_launch_checklist_items_are_honest_about_their_state():
             assert re.search(r"DONE \(\d{4}-\d{2}-\d{2}\)", ln), f"checked item without a date: {ln}"
             assert "NOT DONE" not in ln, f"checked item that says NOT DONE: {ln}"
             done += 1
-    # Only the two items that really happened on 2026-11-29: the PyPI and Marketplace releases.
-    assert done <= 2, "more items checked than were actually done"
+    # Only the three items that really happened on 2026-11-29: the PyPI release, the
+    # Marketplace listing and the GitHub Pages deployment.
+    assert done <= 3, "more items checked than were actually done"
 
 
 def test_launch_checklist_covers_the_spec_section_14_off_repo_items():
