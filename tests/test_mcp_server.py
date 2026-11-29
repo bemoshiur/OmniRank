@@ -32,6 +32,8 @@ META = {"io.modelcontextprotocol/protocolVersion": MODERN,
 EXPECTED_TOOLS = {
     "sweep", "prescribe", "schema_generate", "schema_validate", "schema_list", "aeo",
     "pack_blog", "pack_product", "apply_preview", "doctor", "track_estimate", "naver_check",
+    # slice 5: offline, read-only, root-confined (tests/test_mcp_slice5_tools.py)
+    "keywords", "logs", "report", "backlinks_import", "pack_entity", "pack_local",
 }
 
 PAGE = """<!doctype html><html lang="en"><head><title>Widget guide</title>

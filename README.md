@@ -515,7 +515,11 @@ omnirank mcp --root /path/to/project    # read-only MCP server over stdio
 Unreleased. A stdlib-only MCP server exposing read-only tools: `sweep`, `prescribe`,
 `apply_preview` (always a dry run), `schema_generate`, `schema_validate`, `schema_list`,
 `aeo`, `pack_blog`, `pack_product`, an offline presence-only `doctor`, `track_estimate`
-(never spends) and `naver_check`. It cannot write files, undo, log in, call the connectors
+(never spends), `naver_check`, and offline tools over files inside the root: `keywords`
+(Search Console CSV only), `logs`, `report` (returns the rendered text, never writes a file),
+`backlinks_import`, `pack_entity` and `pack_local`. `brief`, `track discover`, `cms`,
+`monitor`, `portfolio`, `scanner` and `connect ga4 ai-referrals` are deliberately not exposed
+(see [docs/mcp.md](docs/mcp.md)). It cannot write files, undo, log in, call the connectors
 or run paid tracking. Paths are confined to `--root`; URLs to private, loopback and metadata
 addresses are refused (`--allow-private-network` for local development). Tested with a
 scripted client only, not with a real MCP client; the client setup snippets in

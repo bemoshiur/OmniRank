@@ -35,6 +35,12 @@ error (`-32602 Unknown tool`) and nothing is run.
 | `doctor` | `omnirank doctor --offline` (reduced) | Offline only. Reports whether each credential is **present**; it never reads a credential file, the token cache or the keychain, and never calls a connector API. `--fix-gitignore` is not available. |
 | `track_estimate` | `omnirank track ai --estimate --json` | `prompts`, `runs`, `allow_few_runs`, `engines`, `max_output_tokens`, `config`. Needs no key and never sends a request. |
 | `naver_check` | `omnirank connect naver check --confine --json` | `root`, `sitemap`, `robots`, `files`; confinement is always on. |
+| `keywords` | `omnirank keywords --gsc-csv FILE --format json` | `gsc_csv` (required), `gsc_prev_csv`, `volumes` (all `.csv`), `modes`, `min_impressions`, `limit`, `max_queries`, `decay_window`. CSV only: `--property` (the Search Console API with stored credentials) is not offered. Clusters, questions and intent are `[experimental]`; no volume is invented. |
+| `logs` | `omnirank logs FILE... --root ROOT --json` | `files` (1 to 20; `.log`, `.txt`, `.json`, `.ndjson`, `.jsonl`, `.gz`), `format`, `ip_ranges` (`[{"file": …, "token": …}]`, `.json`/`.txt`), `keep_query`, `top`. The root is always the server root. Budgets are smaller than the CLI's: 256 MiB inflated and 2,000,000 lines per file, at most 60 s (or half the call timeout, if less); a file cut by a budget is reported TRUNCATED and the exit code is 1. Counts are claimed by user-agent; IP addresses are never returned. |
+| `report` | `omnirank report --out - --input FILE` | `current` (required) and `previous` (sweep report `.json`), `format` (`html`, `md` or `csv`; no `pdf`), `white_label`, `no_branding`, `no_cta`. The rendered text is RETURNED in the result; no file is ever written and there is no `out` argument. Reads `report.cta` from `<root>/omnirank.config.json` when present, like the CLI. Report files under `.omnirank/` cannot be named (the denylist covers `.omnirank`); copy them elsewhere in the root first. |
+| `backlinks_import` | `omnirank backlinks import FILE --json` | `file` (required; `.csv`, `.tsv`, `.txt`), `format`, `brand`, `top`. No link index and no network. |
+| `pack_entity` | `omnirank pack entity --json` | `root`, `backlinks` (`.csv`, `.tsv`, `.txt`), `backlinks_format`. Offline; the outreach list is part of the JSON (no `--outreach-csv`). |
+| `pack_local` | `omnirank pack local --json` | `root`. Offline; the LocalBusiness proposal is returned, never written. |
 
 Not exposed, on purpose, and there is no flag that adds them:
 
@@ -46,6 +52,18 @@ Not exposed, on purpose, and there is no flag that adds them:
 - `track` (Search Console pulls need credentials) and real `track ai` runs, `--resume`
   and `--report` (a run spends money);
 - `doctor --fix-gitignore` and the online `doctor` connector checks.
+- `brief` (a SERP-provider call is a paid request, and its page fetches go to third-party
+  result URLs);
+- `track discover` (it can write a prompt file) and `track ai --budget` (part of the
+  spending command; `track_estimate` already covers the estimate);
+- `cms wordpress read|plan|apply|undo` (`apply`/`undo` write to a live site, `plan` writes a
+  plan file, and all of them need WordPress credentials from the environment);
+- `monitor` (with `--send` it opens a GitHub issue or posts to Slack; `--issue-body` writes a
+  file) and `portfolio` (a config file runs a sweep against every listed site and keeps
+  history on disk; the private-address check there is literal only, with no DNS check);
+- `scanner serve|badge-url` (a network service for anyone who can reach it, not a tool);
+- `connect ga4 ai-referrals` (needs Google credentials, like every `connect` command);
+- `crawl` (not merged).
 
 A person runs those from a terminal.
 
@@ -101,7 +119,11 @@ On top of that, each file argument accepts only the file types its command reads
 (`.html`, `.htm`, `.xhtml`) for `aeo` and `naver_check` files; HTML, `.md`, `.markdown`,
 `.mdx` for `schema_generate`; HTML, `.json`, `.jsonld` for `schema_validate`; `.json` for
 configs, prompt sets and `data`; `.csv` for Search Console exports; `.xml` for a sitemap and
-`.txt` for robots.txt. Anything else is refused whatever its name.
+`.txt` for robots.txt; `.csv` for `keywords` inputs; `.csv`, `.tsv`, `.txt` for link
+exports; `.log`, `.txt`, `.json`, `.ndjson`, `.jsonl`, `.gz` for access logs (rotated names
+such as `access.log.1` are refused: copy or rename them); `.json`, `.txt` for IP-range files
+(a path containing `=` is refused there, because `=` separates the token). Anything else is
+refused whatever its name.
 
 **URLs** must be `http://` or `https://`, without userinfo (`user@`), with a valid host and
 port. By default these are refused: loopback (`127.0.0.0/8`, `::1`), private
@@ -127,7 +149,13 @@ Redirects are never followed (as in the CLI). In this mode environment proxies
 Every response body is bounded: at most 5 MiB (`MAX_RESPONSE_BYTES`; a larger
 `Content-Length` is refused before reading) and at most 30 s from request to last byte
 (the fetch deadline). Either limit fails that request with a clear error; the tool reports
-the page as not fetched.
+the page as not fetched. The limits count **decoded** bytes: the guard (shared with the
+scanner in `omnirank/netguard.py`) offers only `Accept-Encoding: gzip, deflate`, decodes
+compressed bodies in bounded steps as they download and cuts them at the limit
+(decompression bombs), and refuses any other `Content-Encoding` (`br`, `zstd`, stacked
+encodings) without decoding it. Bodiless responses (HEAD, 1xx, 204, 304, and
+`Content-Length: 0` when it is the only framing header) are not refused for their
+`Content-Encoding` header.
 
 `--allow-private-network` turns the address and local-name checks off for local development
 (`http://localhost:3000`). The scheme, userinfo and syntax checks stay on. It is off by
@@ -186,7 +214,7 @@ tools pages) and the `2025-11-25` lifecycle and schema pages. The server is "dua
   `isError: true`, as the spec asks.
 - Not implemented: resources, prompts, logging, completion, subscriptions, progress,
   cancellation (`notifications/cancelled` is accepted and ignored), pagination of
-  `tools/list` (twelve tools, the twelfth being `naver_check`), the Tasks extension and multi round-trip requests.
+  `tools/list` (eighteen tools), the Tasks extension and multi round-trip requests.
 
 Not verified: the behaviour of real clients (whether a given client speaks the legacy or the
 modern era, how it displays `structuredContent`, and whether it honours `readOnlyHint`).
@@ -253,6 +281,14 @@ Without an installed `omnirank` command, use `python -m omnirank mcp --root …`
 - `pack_blog` with `use_git: true` and `apply_preview` run read-only `git` commands in the
   project, so the repository's own git configuration applies (`core.fsmonitor` and
   `log.showSignature` are disabled, `git show` runs with `--no-textconv`, stdin is `/dev/null`).
+- `pack_entity` and `pack_local`, like `pack_blog`, walk the directory you pass and read
+  its HTML and Markdown files (dot-directories and symlinks are skipped, file size and count
+  are capped); the per-argument extension allow-list applies to the paths you pass, not to
+  every file the walker opens.
+- `keywords`, `logs` and `report` are pure computation once the files are read: a call that
+  is still computing at its time limit cannot be interrupted (see Limits). Their inputs are
+  bounded (500,000 CSV rows, clustering capped at 50,000 queries and 3,000,000 comparisons,
+  20 MB per report JSON, the `logs` budgets above).
 - `redact()` is pattern-based defence in depth; the server never reads credentials, but a
   secret that is already in a project file you point a tool at, with no known shape, could
   appear in the output.
