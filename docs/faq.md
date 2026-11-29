@@ -1,6 +1,6 @@
 # FAQ
 
-> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new in v0.5.0; `audit` and `fix` were the only names up to v0.4.0. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
 
 Direct answers, verified against the source in `scripts/py/omnirank/` and `schemas/`.
 See [troubleshooting.md](troubleshooting.md) for error text and
@@ -83,7 +83,7 @@ existing site source files.
 
 Only when you ask. `omnirank prescribe` locates each finding, prints the unified diff it
 would apply, and stops — there is no `--write` flag, and passing one exits `2`. The
-unreleased `omnirank apply` is a dry run by default; with `--write` it writes the
+v0.5.0 `omnirank apply` is a dry run by default; with `--write` it writes the
 `mechanical` fixes into `.html` files (and, through a framework adapter, Next.js App Router
 and Astro `.tsx`/`.jsx`/`.astro` pages, canonical only from the CLI), journaled and reversible with `omnirank undo`,
 and refuses secrets, lockfiles, symlinks and files with uncommitted changes. See

@@ -6,55 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Changed
+## [0.5.0] - 2026-11-29
 
-- **Scoring: scores can shift (sites missing only llms.txt score HIGHER).** `llms.txt` and
-  `llms-full.txt` are an `[experimental]` agent/developer-convenience interface and not a
-  ranking or citation lever (Google has said it does not use them; attributed to the owner's
-  notes, Google's page not read: unverified), so `geo.llms.missing`, `geo.llms-full.missing`,
-  `geo.llms-full.forbidden` and `geo.citation-licence.missing` are now `info` (were
-  `error`, `error`, `error`, `warning`), and a missing `llms.txt` costs 0 `geo` points (it
-  cost 13, or 13 more with `llms-full.txt`). `geo.ai-allowlist.missing` and
-  `geo.ai-allowlist.blocked` are `info` too (were `error`) and no longer tell you to allow AI
-  crawlers: blocking is a legitimate owner choice, see `crawler-policy`. The four gates
-  (`llms-txt`, `llms-full`, `citation-licence`, `ai-allowlist`) deliberately KEEP their slot
-  in the `geo` divisor (5 gates), so every remaining gate keeps exactly its old weight: a
-  missing `facts.json` still costs 13 `geo` points. The `crawler-policy` gate is not in the
-  divisor; a configured-policy mismatch is a warning of 3 raw points, i.e. 4 `geo` points
-  (3 over the divisor of 75). The gate names stay in the `failOn` enum, so existing configs
-  validate, but `llms-txt`, `llms-full` and `ai-allowlist` can no longer fail a build (18 of
-  43 gate names can). Every doc, gate message and skill that mentions llms.txt now says
-  `[experimental]` and "not a ranking or citation lever"; tests enforce it. The files
-  `omnirank geo` writes are unchanged.
-
-### Fixed
-
-- Fetch deadlines: netguard caps a request's socket timeouts by the time left and checks the
-  deadline and cancel flag when headers arrive (bodiless responses too); the connect API
-  client enforces its 120 s budget while a body streams. Naver findings use only the four
-  evidence tags. `track ai` no longer claims the batch "stops before exceeding" `--max-cost`
-  (one call can overshoot its estimate).
-- The crawler-policy report no longer depends on the Python version: the root path is judged per
-  group by a pure-Python RFC 9309 matcher (longest match, Allow wins ties, `*` and `$`), so
-  results are identical on 3.11 to 3.14; "not evaluated" is now only for a file that is clearly
-  not a robots.txt (reason printed). `Crawl-delay`/`Sitemap` lines no longer split a group, group
-  tokens match exactly, vendor fallbacks (Applebot, Amzn-SearchBot) are labelled, and the byte
-  cap (500 KiB) is stated when it fires.
-- An `allow` snippet can no longer emit `Disallow: /`: a `*` rule that disallows the whole site
-  is not copied (the header says so), the group ends with `Allow: /`, and the header warns that
-  existing groups for the same tokens MERGE (naming them).
-- llms.txt [experimental] (not a ranking or citation lever) / llms-full.txt / facts.json wording no longer pitches citations or ranking anywhere
-  (README, docs, wiki, skills, gate messages); `tests/test_llms_wording.py` now requires "not a
-  ranking or citation lever" in every paragraph that names the files and bans pitch phrases.
-- `crawlers.allowAI` is marked deprecated (never read); use `crawlerPolicy`.
-- `omnirank cms wordpress` journal states follow what happened on the site (security
-  review): a change is `unknown` until read back, then `applied`, `not-applied` or
-  `modified-unexpected` (stored value recorded); a 2xx answer followed by the old value is
-  `unknown`; a failed POST that leaves a third value is a non-undoable `conflict` (exit 2,
-  logged `failed`); a crash after the POST leaves an `in-progress` journal that undo accepts;
-  the precondition is checked again after confirmation, immediately before each POST, in
-  apply and undo; undo of a `modified-unexpected` change shows the stored value and needs
-  explicit confirmation; plan links are validated.
+Large feature release. `audit` and `fix` are renamed `sweep` and `prescribe` (old names
+kept as deprecated aliases for one more release), `apply` / `undo` write the `mechanical`
+fixes behind hash-checked, journaled, all-or-nothing writes, and many new read-only
+commands arrive (`schema`, `aeo`, the packs, `crawl`, `keywords`, `brief`, `logs`, `track`,
+`connect`, `mcp`). Scores can shift: the llms.txt [experimental] (not a ranking or citation lever) gates are now `info`. Several connectors
+and the `--render` path were tested only against mocks or fakes; see
+[docs/RELEASE_NOTES_0.5.0.md](docs/RELEASE_NOTES_0.5.0.md) for what is NOT verified and
+for upgrade notes.
 
 ### Added
 
@@ -588,6 +549,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Scoring: scores can shift (sites missing only llms.txt score HIGHER).** `llms.txt` and
+  `llms-full.txt` are an `[experimental]` agent/developer-convenience interface and not a
+  ranking or citation lever (Google has said it does not use them; attributed to the owner's
+  notes, Google's page not read: unverified), so `geo.llms.missing`, `geo.llms-full.missing`,
+  `geo.llms-full.forbidden` and `geo.citation-licence.missing` are now `info` (were
+  `error`, `error`, `error`, `warning`), and a missing `llms.txt` costs 0 `geo` points (it
+  cost 13, or 13 more with `llms-full.txt`). `geo.ai-allowlist.missing` and
+  `geo.ai-allowlist.blocked` are `info` too (were `error`) and no longer tell you to allow AI
+  crawlers: blocking is a legitimate owner choice, see `crawler-policy`. The four gates
+  (`llms-txt`, `llms-full`, `citation-licence`, `ai-allowlist`) deliberately KEEP their slot
+  in the `geo` divisor (5 gates), so every remaining gate keeps exactly its old weight: a
+  missing `facts.json` still costs 13 `geo` points. The `crawler-policy` gate is not in the
+  divisor; a configured-policy mismatch is a warning of 3 raw points, i.e. 4 `geo` points
+  (3 over the divisor of 75). The gate names stay in the `failOn` enum, so existing configs
+  validate, but `llms-txt`, `llms-full` and `ai-allowlist` can no longer fail a build (18 of
+  43 gate names can). Every doc, gate message and skill that mentions llms.txt now says
+  `[experimental]` and "not a ranking or citation lever"; tests enforce it. The files
+  `omnirank geo` writes are unchanged.
 - Git child processes (blog pack history, `apply`, `connect indexnow`) get stdin from
   `/dev/null`; the blog pack and `apply` set `core.fsmonitor=false` and
   `log.showSignature=false`, and the blog pack reads old versions with `git show
@@ -605,6 +584,7 @@ All notable changes to this project are documented here. The format follows
 - `omnirank audit` and `omnirank fix` remain as aliases of `sweep` and `prescribe` for one
   more release, and print `omnirank: "audit" is now "sweep"; the old name still works for
   one more release.` (likewise `fix` to `prescribe`) to stderr.
+- The config key `crawlers.allowAI` is deprecated: it was never read. Use `crawlerPolicy`.
 
 ### Security
 
@@ -629,6 +609,34 @@ All notable changes to this project are documented here. The format follows
   characters (`connect/confirm.py`). They appear as `?` in summaries and URLs and as `\uXXXX`
   escapes in JSON bodies and log lines. This applies to all connectors. ZWNJ, ZWJ and U+FE0F
   are kept (Bengali and emoji need them).
+
+### Fixed
+
+- Fetch deadlines: netguard caps a request's socket timeouts by the time left and checks the
+  deadline and cancel flag when headers arrive (bodiless responses too); the connect API
+  client enforces its 120 s budget while a body streams. Naver findings use only the four
+  evidence tags. `track ai` no longer claims the batch "stops before exceeding" `--max-cost`
+  (one call can overshoot its estimate).
+- The crawler-policy report no longer depends on the Python version: the root path is judged per
+  group by a pure-Python RFC 9309 matcher (longest match, Allow wins ties, `*` and `$`), so
+  results are identical on 3.11 to 3.14; "not evaluated" is now only for a file that is clearly
+  not a robots.txt (reason printed). `Crawl-delay`/`Sitemap` lines no longer split a group, group
+  tokens match exactly, vendor fallbacks (Applebot, Amzn-SearchBot) are labelled, and the byte
+  cap (500 KiB) is stated when it fires.
+- An `allow` snippet can no longer emit `Disallow: /`: a `*` rule that disallows the whole site
+  is not copied (the header says so), the group ends with `Allow: /`, and the header warns that
+  existing groups for the same tokens MERGE (naming them).
+- llms.txt [experimental] (not a ranking or citation lever) / llms-full.txt / facts.json wording no longer pitches citations or ranking anywhere
+  (README, docs, wiki, skills, gate messages); `tests/test_llms_wording.py` now requires "not a
+  ranking or citation lever" in every paragraph that names the files and bans pitch phrases.
+- `omnirank cms wordpress` journal states follow what happened on the site (security
+  review): a change is `unknown` until read back, then `applied`, `not-applied` or
+  `modified-unexpected` (stored value recorded); a 2xx answer followed by the old value is
+  `unknown`; a failed POST that leaves a third value is a non-undoable `conflict` (exit 2,
+  logged `failed`); a crash after the POST leaves an `in-progress` journal that undo accepts;
+  the precondition is checked again after confirmation, immediately before each POST, in
+  apply and undo; undo of a `modified-unexpected` change shows the stored value and needs
+  explicit confirmation; plan links are validated.
 
 ## [0.4.0] - 2026-08-04
 
@@ -933,7 +941,8 @@ against a real 57-URL site.
   path and a Node in-repo path producing identical output.
 - `omnirank` CLI with a zero-config URL mode and CI-usable exit codes.
 
-[Unreleased]: https://github.com/bemoshiur/OmniRank/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/bemoshiur/OmniRank/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/bemoshiur/OmniRank/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/bemoshiur/OmniRank/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/bemoshiur/OmniRank/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/bemoshiur/OmniRank/compare/v0.2.0...v0.2.1

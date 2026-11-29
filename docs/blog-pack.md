@@ -7,7 +7,7 @@ omnirank pack blog --root . --gsc-csv gsc/now.csv --gsc-prev-csv gsc/before.csv
 omnirank pack blog --root . --no-git                     # skip the git-history refresh check
 ```
 
-Unreleased. The pack reads a directory of markdown posts (`.md`, `.mdx`, `.markdown`) plus the
+New in v0.5.0. The pack reads a directory of markdown posts (`.md`, `.mdx`, `.markdown`) plus the
 feeds, sitemaps and HTML archive pages it finds under `--root`, and reports findings with
 `file:line`, an evidence tag (`[standard]`, `[guideline]`, `[correlational]`,
 `[experimental]`) and a severity. **It writes no file and makes no network call.**

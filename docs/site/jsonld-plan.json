@@ -4,7 +4,7 @@
   "answerSelector": ".answer-block",
   "software": {
     "applicationCategory": "DeveloperApplication",
-    "softwareVersion": "0.4.0",
+    "softwareVersion": "0.5.0",
     "license": "https://opensource.org/licenses/MIT",
     "url": "https://bemoshiur.github.io/OmniRank/",
     "downloadUrl": "https://github.com/bemoshiur/OmniRank"
@@ -13,7 +13,7 @@
     "codeRepository": "https://github.com/bemoshiur/OmniRank",
     "programmingLanguage": "Python",
     "license": "https://opensource.org/licenses/MIT",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "pages": {
     "index.html": [

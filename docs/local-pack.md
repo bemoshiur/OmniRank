@@ -5,7 +5,7 @@ omnirank pack local --root ./site
 omnirank pack local --root ./site --json
 ```
 
-Unreleased. Offline, read-only. Reads pages and `omnirank.config.json` (`site`, `nap`).
+New in v0.5.0. Offline, read-only. Reads pages and `omnirank.config.json` (`site`, `nap`).
 
 - **NAP consistency** `[correlational]`: name, phone and address gathered from config,
   LocalBusiness JSON-LD, `tel:` links, `<address>` elements and footers, compared after

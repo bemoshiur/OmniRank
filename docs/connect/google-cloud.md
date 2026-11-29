@@ -1,6 +1,6 @@
 # Google Cloud setup for connectors
 
-Unreleased. `omnirank connect google-cloud` prints these steps; it changes nothing in your
+New in v0.5.0. `omnirank connect google-cloud` prints these steps; it changes nothing in your
 Google Cloud project. `omnirank doctor` then checks what you set up.
 
 ## Steps

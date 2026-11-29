@@ -1,6 +1,6 @@
 # Connectors (`omnirank connect`) and `omnirank doctor`
 
-Unreleased (newer than v0.4.0). Connectors: **Google Search Console** ([gsc.md](gsc.md)),
+New in v0.5.0. Connectors: **Google Search Console** ([gsc.md](gsc.md)),
 **Google Analytics 4** ([ga4.md](ga4.md), read-only), **Bing Webmaster Tools**
 ([bing.md](bing.md)), **IndexNow** ([indexnow.md](indexnow.md)) and **Yandex Webmaster**
 ([yandex.md](yandex.md)), a **Naver** guided checklist with an offline readiness report

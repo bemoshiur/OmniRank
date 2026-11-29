@@ -10,7 +10,7 @@ omnirank apply https://example.com --root . --write    # writes, journaled
 omnirank undo --last --root .                          # puts the files back
 ```
 
-Unreleased: `apply` and `undo` are newer than release 0.4.0.
+New in v0.5.0: `apply` and `undo` did not exist in 0.4.0.
 
 ## What it writes
 

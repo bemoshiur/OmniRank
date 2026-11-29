@@ -1,6 +1,6 @@
 # Google Analytics 4 connector (`omnirank connect ga4`)
 
-Unreleased. Read [README.md](README.md) first for the safety rules and
+New in v0.5.0. Read [README.md](README.md) first for the safety rules and
 [google-cloud.md](google-cloud.md) for credentials (enable the **Google Analytics Data API**
 and **Google Analytics Admin API** in the same Cloud project).
 
