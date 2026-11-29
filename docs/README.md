@@ -3,8 +3,11 @@
 Every page here is verified against the v0.1.1 source in `scripts/py/omnirank/`,
 `schemas/`, and `skills/` — flags, gate ids, severities, and defaults are transcribed from
 code and JSON Schema, not recalled from memory, and every command shown was actually run.
-Where a claim could not be verified, it was left out rather than guessed; see
-`/tmp/docs-report.md` for the list of what was deliberately omitted and why.
+Where a claim could not be verified, it was left out rather than guessed.
+
+New here? Start with the [project README](../README.md) (what OmniRank is and is not,
+quickstart, safety rails, verified-vs-not status), then
+[getting-started.md](getting-started.md).
 
 ## Pages
 
@@ -53,6 +56,15 @@ Where a claim could not be verified, it was left out rather than guessed; see
 | [state-of-geo/README.md](state-of-geo/README.md) | State of GEO benchmark: method, dataset schema, aggregator (no data collected) |
 | [site/](site/) | Source of the static project site (`python scripts/build-site.py`; GitHub Pages deployment UNVERIFIED) |
 
+## Project assets
+
+| Path | What it is |
+|---|---|
+| [assets/logo.svg](assets/logo.svg), [logo-dark.svg](assets/logo-dark.svg), [logo-light.svg](assets/logo-light.svg), [logo-mark.svg](assets/logo-mark.svg), [favicon.svg](assets/favicon.svg) | Logo mark and wordmark (adaptive, dark-background and light-background variants) and the favicon |
+| [assets/terminal/](assets/terminal/) | Real CLI captures (`scripts/capture-terminal.py`) and the static SVGs drawn from them (`scripts/render-terminal-svg.py`) |
+| [assets/demo-sweep.svg](assets/demo-sweep.svg), [demo-prescribe-apply.svg](assets/demo-prescribe-apply.svg), [demo-geo.svg](assets/demo-geo.svg) (+ `.gif`) | Animated replays of those captures (`scripts/render-terminal-animation.py`) |
+| [assets/hero.svg](assets/hero.svg), [assets/social-preview.svg](assets/social-preview.svg) | Banner and the social-preview source; upload steps in [GITHUB_SETUP.md](GITHUB_SETUP.md) |
+
 ## Reading order, by what you're doing
 
 **Auditing a site once, no CI, no repo integration:**
@@ -69,7 +81,7 @@ Where a claim could not be verified, it was left out rather than guessed; see
 6. [troubleshooting.md](troubleshooting.md) — keep this open for the first few red builds
 
 **Contributing to OmniRank itself:**
-1. `../.github/CONTRIBUTING.md` (repository root) — the non-negotiables: real-only data,
+1. [CONTRIBUTING.md](../.github/CONTRIBUTING.md) — dev setup, the checks CI runs, and the non-negotiables: real-only data,
    no claiming an unevaluated gate passed, `env:` secrets only, permanent finding ids,
    test-driven development
 2. [audit-guide.md](audit-guide.md) and [geo-artifacts-guide.md](geo-artifacts-guide.md) —
@@ -82,8 +94,8 @@ Where a claim could not be verified, it was left out rather than guessed; see
 
 ## What this documentation is not
 
-It is not marketing copy. Every "does not do" statement in `README.md`'s "What this does
-not do" section is upheld here too — nothing in these pages claims OmniRank forces
+It is not marketing copy. Every "is not" statement in `README.md`'s "What it is, and what
+it is not" section is upheld here too — nothing in these pages claims OmniRank forces
 rankings, sends outreach, submits to indexing APIs beyond their real scope, or generates
 unreviewed content. Where the code has a gap — a gate that's schema-validated but not yet
 wired in, a config field that's accepted but not yet consumed — these pages say so

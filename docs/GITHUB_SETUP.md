@@ -92,19 +92,35 @@ gh repo view bemoshiur/OmniRank --json description,homepageUrl,repositoryTopics,
 Labels already defined in [`.github/labels.yml`](../.github/labels.yml) can be created with
 `gh label create <name> --color <hex> --description "<text>"` for each entry.
 
-## 4. Social preview
+## 4. Social preview, logo and README assets
 
 GitHub has no API for the social preview image; it is uploaded by hand.
 
-1. Export [`docs/assets/social-preview.svg`](assets/social-preview.svg) to a 1280x640 PNG
-   under 1 MB, for example `rsvg-convert -w 1280 -h 640 docs/assets/social-preview.svg -o
-   social-preview.png` (from `brew install librsvg`), or open the SVG in a browser at
-   1280x640 and take a screenshot. No PNG of this new design is committed: no SVG renderer
-   was available where it was made.
+1. Export [`docs/assets/social-preview.svg`](assets/social-preview.svg) (fixed dark
+   palette, now with the logo mark on the right) to a 1280x640 PNG under 1 MB, for example
+   `rsvg-convert -w 1280 -h 640 docs/assets/social-preview.svg -o social-preview.png` (from
+   `brew install librsvg`), or open the SVG in a browser at 1280x640 and take a screenshot.
+   No PNG of this design is committed: no SVG renderer was available where it was made.
 2. Repository **Settings → General → Social preview → Edit → Upload an image**.
+3. Check it by pasting the repository URL into a chat app and looking at the unfurl.
 
 The older [`.github/assets/og.png`](../.github/assets/og.png) (rendered from
 `og-template.svg`) also names the roadmap SMM layer; the new design names only what ships.
+
+Brand and README assets, all committed under [`docs/assets/`](assets/):
+
+| Asset | Use |
+|---|---|
+| `logo-light.svg` / `logo-dark.svg` | README header, through `<picture>` with `prefers-color-scheme` (light text on dark backgrounds and the reverse) |
+| `logo.svg` | Adaptive wordmark for places that render one SVG for both themes |
+| `logo-mark.svg`, `favicon.svg` | Square mark; the project site in `docs/site/assets/` uses copies of both |
+| `demo-*.svg`, `demo-*.gif` | Animated README demos replaying real captures; regenerate with `python scripts/render-terminal-animation.py --gif` after `scripts/capture-terminal.py` |
+| `terminal/*.txt`, `terminal/*.svg` | The real captures and their static renders |
+
+If you change the mark, update `docs/site/assets/logo-mark.svg` and
+`docs/site/assets/favicon.svg` too, then run `python scripts/build-site.py --check`.
+GitHub's own avatar for the organisation or user is separate and is not changed by any of
+this.
 
 ## 5. Discussions and Issues
 

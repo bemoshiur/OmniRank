@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="sp-title sp-desc">
 <title id="sp-title">OmniRank: One page. Every engine.</title>
-<desc id="sp-desc">Social preview for the OmniRank repository: an open-source CLI that checks a page's HTML for SEO, AEO and GEO signals, with the pipeline sweep, prescribe, apply, track.</desc>
+<desc id="sp-desc">Social preview for the OmniRank repository: an open-source CLI that checks a page's HTML for SEO, AEO and GEO signals, with the pipeline sweep, prescribe, apply, track, and the OmniRank logo mark.</desc>
 <style>
 text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
 .mono{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
@@ -26,6 +26,16 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,san
 <g class="mono" font-size="24" font-weight="600" fill="#e6edf3">
   <rect x="96" y="488" width="1088" height="64" rx="12" fill="#0d1117" stroke="#30363d"/>
   <text x="128" y="529"><tspan fill="#7ee787">$</tspan> omnirank sweep <tspan fill="#8b949e">→</tspan> prescribe <tspan fill="#8b949e">→</tspan> apply <tspan fill="#8b949e">→</tspan> track</text>
+</g>
+<g transform="translate(936 128) scale(3.75)">
+<path stroke="#79c0ff" d="M34.80 9.17A23 23 0 0 1 53.17 40.99" fill="none" stroke-width="6.5" stroke-linecap="round"/>
+<path stroke="#7ee787" d="M50.37 45.84A23 23 0 0 1 13.63 45.84" fill="none" stroke-width="6.5" stroke-linecap="round"/>
+<path stroke="#d2a8ff" d="M10.83 40.99A23 23 0 0 1 29.20 9.17" fill="none" stroke-width="6.5" stroke-linecap="round"/>
+<path fill="#e6edf3" d="M23 19h12l7 7v17a2 2 0 0 1-2 2H23a2 2 0 0 1-2-2V21a2 2 0 0 1 2-2z"/>
+<path fill="#0d1117" d="M35 19v5a2 2 0 0 0 2 2h5z" opacity=".55"/>
+<rect fill="#0d1117" x="25" y="30" width="13" height="2.6" rx="1.3"/>
+<rect fill="#0d1117" x="25" y="35" width="9" height="2.6" rx="1.3"/>
+<rect fill="#0d1117" x="25" y="40" width="11" height="2.6" rx="1.3"/>
 </g>
 <text x="1184" y="110" font-size="20" text-anchor="end" fill="#8b949e" class="mono">MIT · Python 3.11+</text>
 </svg>
