@@ -15,6 +15,7 @@ GA4); server-side events are an owner-approved future item, not built.
 | `connect ga4 login --client-file PATH [--open-browser]` | Desktop OAuth login with `analytics.readonly` and `webmasters.readonly`; replaces the saved login (also usable for `connect gsc` reads) | Google OAuth |
 | `connect ga4 tags [--root .] [--file PATH ...] [--expect-id G-...] [--json]` | Offline check of the gtag.js / Tag Manager snippets in your HTML files | **none** |
 | `connect ga4 report --property ID --start D --end D --preset NAME [--max-rows N] [--top N] [--json]` | Data API `runReport` preset | Data API |
+| `connect ga4 ai-referrals --property ID [--since 28d] [--json]` | AI-assistant referral sessions next to the Organic Search trend (two `runReport` calls; a LOWER BOUND) | Data API |
 | `connect ga4 streams --property ID [--json]` | Data streams and their measurement IDs (Admin API) | Admin API |
 | `connect ga4 key-events --property ID [--json]` | Key events configured (Admin API) | Admin API |
 | `connect ga4 search-console-link --property ID` | Where to check the linked Search Console property | **none** (guidance) |
@@ -105,6 +106,25 @@ whether a referrer is sent is UNVERIFIED. Many assistants and in-app browsers st
 referrer, so their visits land in Direct: the number printed is "at least N sessions",
 never a total.
 
+### AI referrals vs organic search (`ai-referrals`)
+
+`connect ga4 ai-referrals --property ID [--since Nd] [--json]` reads the last N days
+(`--since`, `1d`..`365d`, default `28d`) **ending yesterday**, because today's data is still
+coming in. It makes two read-only `runReport` calls with the documented names above:
+
+1. dimensions `date` + `sessionSource`, metrics `sessions`, `engagedSessions`, `keyEvents`,
+   filtered to the AI referrer list;
+2. dimension `date`, same metrics, filtered to the channel group `Organic Search`.
+
+It prints the AI totals and per assistant ("at least N"), the Organic Search totals,
+"at least N AI-referred sessions per 100 Organic Search sessions" (left out when there were
+no organic sessions), and the first half of the window against the second half for both.
+`--json` adds one entry per day. Rows with a malformed date, a date outside the window or a
+source that is not on the list are skipped and counted, never guessed. The same LOWER BOUND
+caveat applies; nothing about individual users is requested. Exit 1 when either report was
+TRUNCATED (100,000 rows), 2 on a bad `--since`/`--property` (checked before any credential is
+read) or an API error.
+
 ## Admin reads
 
 `streams` (`GET /v1beta/properties/{id}/dataStreams`) and `key-events`
@@ -138,3 +158,6 @@ Not run from this repository: there is no real Google account here.
 6. `omnirank connect ga4 report ... --preset ai-referrals` — check the caveat is printed and
    the numbers are "at least".
 7. `omnirank connect ga4 key-events --property <ID>` — matches Admin > Key events.
+8. `omnirank connect ga4 ai-referrals --property <ID> --since 28d` — the AI totals match
+   step 6 for the same 28 days ending yesterday; the Organic Search sessions match the
+   `Organic Search` row of step 5 for those dates.
