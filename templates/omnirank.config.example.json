@@ -30,7 +30,7 @@
     "publicDir": "public",
     "builtHtml": ".next/server/app"
   },
-  "crawlers": { "allowAI": true, "disallow": ["/manage", "/api/auth"] },
+  "crawlers": { "disallow": ["/manage", "/api/auth"] },
   "geo": {
     "license": "CC-BY-4.0",
     "attribution": "TICON System Limited",

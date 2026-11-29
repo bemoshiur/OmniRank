@@ -224,12 +224,25 @@ _SCORING_SEVERITIES: frozenset[str] = frozenset({"error", "warning"})
 # so every gate added made saturation cheaper, and v0.4.0 adds eight to `seo`.
 # Unreachable gates are excluded: a gate that can never fire must not inflate
 # every score by sitting in the denominator.
+# Gates that are informational but deliberately KEEP their slot in the divisor. When the
+# llms.txt / llms-full.txt / citation-licence / ai-allowlist findings became `info`, dropping
+# them from the denominator would have raised the weight of `facts-json` from 13 to 33
+# geo points: a missing facts.json must not cost more than it did, and a missing llms.txt
+# now costs 0. So `geo` keeps its previous divisor of 5.
+_INFO_BUT_COUNTED: dict[str, frozenset[str]] = {
+    "geo": frozenset({"llms-txt", "llms-full", "ai-allowlist", "citation-licence"}),
+}
+# Gates that never enter the surface even though one id is a warning: the crawler-policy
+# mismatch costs its 3 raw points against the existing divisor, nothing more.
+_NEVER_IN_SURFACE: frozenset[str] = frozenset({"crawler-policy"})
+
 SCORING_GATES_BY_LAYER: dict[str, frozenset[str]] = {
     layer: frozenset(
         entry.gate for entry in _ENTRIES
         if entry.layer == layer and entry.reachable
         and entry.severity in _SCORING_SEVERITIES
-    )
+        and entry.gate not in _NEVER_IN_SURFACE
+    ) | _INFO_BUT_COUNTED.get(layer, frozenset())
     for layer in sorted({entry.layer for entry in _ENTRIES})
 }
 

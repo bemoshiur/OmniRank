@@ -1,7 +1,7 @@
 # GEO artifacts guide
 
 `geo-artifacts` generates the three files that let generative engines ingest a site as
-ground truth: `llms.txt` [experimental], `llms-full.txt`, and `facts.json`, each carrying an explicit
+ground truth: `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt`, and `facts.json`, each carrying an explicit
 citation licence. This page covers what each file is for, the two ways to generate them,
 the OpenNext/CloudFront 403 trap that silently breaks this in production, and how to
 verify the files actually serve once deployed. Everything here is verified against
@@ -17,7 +17,7 @@ page.
 
 | File | Purpose | Format |
 |---|---|---|
-| `llms.txt` [experimental] | A curated index: site name, canonical URL, a linked list of every page with a one-line summary, and the citation licence block | Markdown-flavoured plain text |
+| `llms.txt` [experimental] (not a ranking or citation lever) | A curated index: site name, canonical URL, a linked list of every page with a one-line summary, and the citation licence block | Markdown-flavoured plain text |
 | `llms-full.txt` | The full corpus: every page's title, URL, description, and answer-block text, concatenated | Markdown-flavoured plain text |
 | `facts.json` | Structured ground truth for engines that prefer JSON over prose — name, url, entityType, licence, attribution, and whatever of `legalName` / `locales` / `nap` / `identifiers` / `sameAs` / `statistics` your config supplies | JSON |
 
@@ -30,8 +30,8 @@ does not block any of 19 named AI-crawler user-agents (`GPTBot`, `ClaudeBot`,
 [audit-guide.md](audit-guide.md#geo)) — those are the concrete, code-verified claims about
 what "AI engines read this" means in this project. Whether a given engine's crawler or
 retrieval pipeline actually fetches and uses `llms.txt` today is outside what this
-repository can verify; publishing it is a low-cost bet backed by the community
-convention, not a guarantee any specific engine consumes it.
+repository can verify. `llms.txt` is [experimental], an agent/developer convenience and not a
+ranking or citation lever; there is no evidence that publishing it changes either.
 
 ## Which path to take
 
@@ -67,7 +67,7 @@ $ python3 -m omnirank.cli geo https://example.com --out ./public
   llms.txt and llms-full.txt are [experimental] agent/developer-convenience files, not a ranking or citation lever.
 ```
 
-`example.com` has one page and no answer-block markup, so the generated `llms.txt` [experimental] is
+`example.com` has one page and no answer-block markup, so the generated `llms.txt` [experimental] (not a ranking or citation lever) is
 minimal but real:
 
 ```
@@ -123,7 +123,7 @@ from `facts.json`, matching the Python generator's behaviour exactly rather than
 
 ## The OpenNext/CloudFront 403 trap
 
-**Symptom:** `/llms.txt` [experimental] returns 200, but `/llms-full.txt` (or `/facts.json`) returns
+**Symptom:** `/llms.txt` [experimental] (not a ranking or citation lever) returns 200, but `/llms-full.txt` (or `/facts.json`) returns
 **403** — and it works perfectly in local development.
 
 **Why it happens.** On an OpenNext + CloudFront + S3 deployment, the CDN routes requests
@@ -137,16 +137,16 @@ a missing key under this setup.
 dynamic route serves the file correctly in local development every time. The failure
 exists only once the CDN is in the request path — i.e. only in production, and only after
 a deploy. This is a real production incident this project's own maintainer hit: on
-ticonsys.com, `/llms-full.txt` [experimental] was dead for weeks while every local check passed
+ticonsys.com, `/llms-full.txt` [experimental] (not a ranking or citation lever) was dead for weeks while every local check passed
 (recorded in `skills/geo-artifacts/references/serving-gotchas.md`).
 
-**The fix: write physical files, always.** Generate `llms.txt`, `llms-full.txt`, and
+**The fix: write physical files, always.** Generate `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt`, and
 `facts.json` as real files inside your `publicDir` (`public/` in most frameworks) at
 build time, so S3 has an actual object to serve. Never route them through server-side
 logic.
 
 **Detection.** `audit`'s `geo` layer distinguishes this specific failure: a 403 on
-`llms-full.txt` [experimental] or `facts.json` is reported as `geo.llms-full.forbidden` /
+`llms-full.txt` [experimental] (not a ranking or citation lever) or `facts.json` is reported as `geo.llms-full.forbidden` /
 `geo.facts.forbidden` — a different `id` from `geo.llms-full.missing` /
 `geo.facts.missing` (any other non-200 status), precisely because the cause and the fix
 differ. `llms.txt` has no distinguishable 403 variant — a 403 there reports as
@@ -176,7 +176,7 @@ nothing about a green build tells you that happened.
 
 ## The citation licence block
 
-Both generators append this block to `llms.txt` [experimental] and `llms-full.txt`, verbatim (from
+Both generators append this block to `llms.txt` [experimental] (not a ranking or citation lever) and `llms-full.txt`, verbatim (from
 `geo_artifacts.py`'s `_licence_block()` — the Node version emits functionally identical
 text):
 
@@ -205,10 +205,9 @@ fabricated licence identifier.
 is set; override with `geo.attribution`. `facts.json` carries the same `license` and
 `attribution` keys, always present.
 
-Without an explicit citation grant, a cautious model is likely to decline to quote your
-content even when it would otherwise be useful ground truth — this block exists to remove
-that ambiguity for sites that choose to grant one. `audit`'s `citation-licence` gate
-checks for one of several licence/attribution markers in `llms.txt` [experimental] (`cc by`, `cc-by`,
+The block records the reuse permissions you chose (a licence and an attribution string), so the
+files say plainly what you grant. It does not make any engine quote or cite you. `audit`'s `citation-licence` gate
+checks for one of several licence/attribution markers in `llms.txt` [experimental] (not a ranking or citation lever) (`cc by`, `cc-by`,
 `creative commons`, `licence`, `license`, `attribution`, `how to cite`,
 case-insensitively) and warns if none are found — this also fires for a deliberate
 `"none"` site, which is expected: the gate cannot distinguish "forgot to configure a
@@ -220,7 +219,7 @@ Generation succeeding locally proves nothing about what is actually reachable on
 deployed. After every deploy:
 
 ```bash
-# llms.txt and llms-full.txt are; the same check works for any artifact
+# llms.txt and llms-full.txt are [experimental] (not a ranking or citation lever); the same check works for any artifact
 [experimental] curl -sI https://<your-site>/llms.txt      | head -1
 curl -sI https://<your-site>/llms-full.txt | head -1
 curl -sI https://<your-site>/facts.json    | head -1
@@ -231,7 +230,7 @@ All three must print `HTTP/2 200` (or `HTTP/1.1 200`). Real output against
 like:
 
 ```
-$ curl -sI https://example.com/llms.txt | head -1   # [experimental] file
+$ curl -sI https://example.com/llms.txt | head -1   # [experimental] file, not a ranking or citation lever
 HTTP/2 404
 ```
 

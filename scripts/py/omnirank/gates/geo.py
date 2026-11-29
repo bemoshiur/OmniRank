@@ -22,9 +22,9 @@ LICENCE_MARKERS = ("cc by", "cc-by", "creative commons", "licence", "license",
 # Every user-facing llms.txt / llms-full.txt message carries this. Google's own statement was
 # NOT read as a primary page: it is attributed to the owner's notes and marked unverified.
 LLMS_NOTE = (
-    "[experimental] llms.txt is an agent/developer-convenience file, not a ranking or "
-    "citation lever; Google has said it does not use it (attributed to the owner's notes; "
-    "Google's own page was not read, so unverified here).")
+    "[experimental] llms.txt and llms-full.txt are agent/developer-convenience files, "
+    "not a ranking or citation lever; Google has said it does not use it "
+    "(attributed to the owner's notes; Google's own page was not read, so unverified here).")
 
 
 def _f(id_: str, gate: str, url: str, severity: str, observed: str,
@@ -54,8 +54,10 @@ def _artifact(client: httpx.Client, site_url: str, path: str, gate: str,
     return [_f(
         f"geo.{stem}.missing", gate, url, severity,
         f"HTTP {result.status} at {path}", "HTTP 200",
-        f"Optional: generate {path} at build time and serve it as a static file "
-        f"(`omnirank geo` writes one)." + note)], None
+        (f"Optional: generate {path} at build time and serve it as a static file "
+         if path.startswith("llms") else
+         f"Generate {path} at build time and serve it as a static file ")
+        + "(`omnirank geo` writes one)." + note)], None
 
 
 _TOTAL_DISALLOW = re.compile(r"^disallow:\s*/\s*(#.*)?$", re.IGNORECASE | re.MULTILINE)
@@ -109,8 +111,8 @@ def _citation_licence(text: str, site_url: str) -> list[Finding]:
     lowered = text.lower()
     if any(marker in lowered for marker in LICENCE_MARKERS):
         return []
-    # [experimental] llms.txt: this fires only when an llms.txt exists, is info-only, and
-    # says nothing about being cited or ranked.
+    # [experimental] llms.txt (not a ranking or citation lever): this fires only when an
+    # llms.txt exists, is info-only, and says nothing about being cited or ranked.
     return [_f("geo.citation-licence.missing", "citation-licence",
                f"{site_url}/llms.txt", "info",
                "no licence or attribution statement in llms.txt",
@@ -123,7 +125,7 @@ def run(client: httpx.Client, site_url: str) -> list[Finding]:
     site_url = site_url.rstrip("/")
     findings: list[Finding] = []
 
-    # [experimental] llms.txt / llms-full.txt are info-only: never a ranking or citation lever.
+    # [experimental] llms.txt / llms-full.txt: info-only, not a ranking or citation lever.
     llms_findings, llms_text = _artifact(client, site_url, "llms.txt", "llms-txt", False, "info")
     findings.extend(llms_findings)
 

@@ -24,7 +24,7 @@ it — but do not expect it to change behaviour today.
 
 | Field | Type | Required | Default | Status | Description |
 |---|---|---|---|---|---|
-| `name` | string (min length 1) | yes | — | Consumed | Site/brand display name. Used as the `llms.txt` [experimental] / `llms-full.txt` header and `facts.json`'s `name`. |
+| `name` | string (min length 1) | yes | — | Consumed | Site/brand display name. Used as the `llms.txt` [experimental] (not a ranking or citation lever) / `llms-full.txt` header and `facts.json`'s `name`. |
 | `legalName` | string | no | — | Consumed | Registered legal entity name. Adds a "Published by ..." line to `llms.txt`, and is the fallback `attribution` in the citation licence when `geo.attribution` is unset. |
 | `url` | string (`uri`, must match `^https?://`) | yes | — | Consumed | Site root. A trailing slash is stripped automatically. |
 | `entityType` | enum (see below) | yes | — | Consumed (partial) | Passed through into `facts.json`'s `entityType`. Does **not** yet drive JSON-LD emission — that is the unshipped `aeo-onpage` skill's job. |
@@ -89,11 +89,15 @@ resolve to the same detector output.
 
 | Field | Type | Description |
 |---|---|---|
-| `allowAI` | boolean | Declares intent to allow AI crawlers |
+| `allowAI` | boolean | **Deprecated, never read.** A single yes/no for every AI crawler; use `crawlerPolicy` instead |
 | `disallow` | array of strings | Paths intended to be disallowed |
 
-**Schema-only.** The `ai-allowlist` gate reads your site's actual published `/robots.txt`
+**Schema-only and deprecated** (use `crawlerPolicy`, see [[Configuration-Reference]] and docs/crawler-policy.md). The `ai-allowlist` gate reads your site's actual published `/robots.txt`
 over HTTP — it does not read this section at all.
+
+## `crawlerPolicy`
+
+Optional `training` / `search` / `userFetch`, each `"allow"` or `"block"`: your own per-category AI-crawler choice. `sweep` compares it with robots.txt (mismatch: one warning for that category, 4 `geo` points, never fails a build); `--crawler-snippet` prints a snippet to stdout. See the repo's `docs/crawler-policy.md`.
 
 ## `geo`
 
@@ -325,5 +329,5 @@ EOF
 - [[Quick-Start]] — install and run your first audit
 - [[Audit-Skill]] — every gate `audit.failOn` can reference
 - [[GEO-Artifacts-Skill]] — how `geo`, `nap`, `identifiers`, `sameAs`, and `statistics`
-  become `llms.txt` [experimental] / `llms-full.txt` / `facts.json`
+  become `llms.txt` [experimental] (not a ranking or citation lever) / `llms-full.txt` / `facts.json`
 - [[Fix-Tiers-and-Applicability]] — why `stack.framework` is unread by the locator

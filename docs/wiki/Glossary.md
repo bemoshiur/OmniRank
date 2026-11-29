@@ -2,7 +2,7 @@
 
 This glossary defines terms spanning search-engine optimisation, answer-engine
 optimisation, generative-engine optimisation, and OmniRank's own fix-safety vocabulary —
-from AnswerBlock and speakable markup to `llms.txt` [experimental], JSON-LD, `fixTier` and blast radius.
+from AnswerBlock and speakable markup to `llms.txt` [experimental] (not a ranking or citation lever), JSON-LD, `fixTier` and blast radius.
 Each entry stands alone as a short, quotable answer to "what does this term mean,"
 matching the same answer-first format OmniRank scores every audited page against.
 
@@ -32,11 +32,11 @@ speakable markup that resolves to real content on the page.
 
 ### GEO (Generative Engine Optimisation)
 
-GEO is the practice of making a site's content machine-ingestible ground truth that a
-generative AI system such as ChatGPT, Claude, Perplexity or Gemini can retrieve and cite
-in a generated answer. OmniRank's GEO layer checks that `llms.txt` [experimental], `llms-full.txt` and
-`facts.json` are published and reachable, and that `robots.txt` does not block named AI
-crawlers.
+GEO is the practice of making a site's content readable by generative AI systems such as
+ChatGPT, Claude, Perplexity or Gemini. OmniRank's GEO layer checks that `facts.json` (and the
+`[experimental]` `llms.txt` / `llms-full.txt`, which are not a ranking or citation lever) are
+reachable and describes what `robots.txt` does for named AI crawlers (informational: blocking is
+your choice).
 
 ### SMM (Social Media Marketing)
 
@@ -59,9 +59,9 @@ the top of the content, which is exactly what OmniRank's `answer-block` gate che
 
 A generative engine is a large-language-model-based system — ChatGPT, Claude,
 Perplexity, Gemini — that synthesises a response from retrieved content rather than
-simply linking to it. Generative engines need machine-readable ground truth and an
-explicit citation licence before they reliably quote a source, which is what `llms.txt` [experimental],
-`llms-full.txt` and `facts.json` exist to provide.
+simply linking to it. `facts.json` and the `[experimental]` `llms.txt` / `llms-full.txt`
+(not a ranking or citation lever) are agent/developer-convenience files that state a site's facts
+and reuse licence; no engine is known to rely on them.
 
 ### AI Overviews
 
@@ -76,15 +76,15 @@ gate.
 RAG is the technique behind most generative-engine answers: a system retrieves relevant
 passages from an external source at query time and feeds them into a language model's
 context before it generates a response, rather than relying solely on what the model
-memorised during training. `llms-full.txt` [experimental] and `facts.json` exist specifically to give a
-RAG pipeline clean, structured passages to retrieve.
+memorised during training. `llms-full.txt` [experimental] (not a ranking or citation lever) and
+`facts.json` offer clean, structured passages to tools that choose to read them.
 
 ### Citation
 
 In generative-engine terms, a citation is a generated answer that names or links its
 source rather than presenting synthesised text as if it had no origin. OmniRank cannot
-make any engine cite a source — no third party controls that — but an explicit citation
-licence in `llms.txt` [experimental] removes one concrete barrier.
+make any engine cite a source — no third party controls that — and a licence statement in
+`llms.txt` [experimental] (not a ranking or citation lever) only records your permissions.
 
 ## AEO-specific markup
 
@@ -108,7 +108,7 @@ and fails if any selector matches no element.
 
 ### llms.txt
 
-[experimental] `llms.txt` is a curated, Markdown-formatted index proposed by the community convention at
+[experimental] `llms.txt` (not a ranking or citation lever) is a curated, Markdown-formatted index proposed by the community convention at
 [llmstxt.org](https://llmstxt.org/): the site name, canonical URL, a linked list of every
 page with a one-line summary, and a citation licence block. OmniRank's `geo-artifacts`
 skill generates it, and the `llms-txt` gate checks that `/llms.txt` returns HTTP 200. It
@@ -116,13 +116,13 @@ is a proposal, not a ratified standard — see [[FAQ#is-llmstxt-a-real-establish
 
 ### llms-full.txt
 
-[experimental] `llms-full.txt` is the full-corpus companion to `llms.txt`: every page's title, URL,
+[experimental] `llms-full.txt` (not a ranking or citation lever) is the full-corpus companion to `llms.txt`: every page's title, URL,
 description and AnswerBlock text, concatenated into one Markdown file. It is the file
 most often broken in production by the OpenNext/CloudFront 403 trap.
 
 ### facts.json
 
-`facts.json` is the structured, JSON-formatted counterpart to `llms.txt` [experimental]. As of v0.2.1,
+`facts.json` is the structured, JSON-formatted counterpart to `llms.txt` [experimental] (not a ranking or citation lever). As of v0.2.1,
 its `license` field is no longer defaulted to `CC-BY-4.0` when unset — it states plainly
 that no reuse licence is granted, matching `geo.license`'s "grant nothing" default.
 
@@ -327,5 +327,5 @@ directly.
 - [[Audit-Skill]] — the gates that check many of these terms in practice
 - [[Security-Layer]] / [[Contradictions]] — the security and contradiction terms above, in full
 - [[Fix-Tiers-and-Applicability]] — the fix-safety terms defined above, explained in full
-- [[GEO-Artifacts-Skill]] — `llms.txt` [experimental], `llms-full.txt` and `facts.json` in full detail
+- [[GEO-Artifacts-Skill]] — `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt` and `facts.json` in full detail
 - [[Research-and-Evidence]] — the published research behind the GEO discipline

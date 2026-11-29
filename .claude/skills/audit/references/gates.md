@@ -36,7 +36,7 @@ too little to answer with, over 60 gets truncated or skipped. The selector defau
 
 | Gate | Rule | Severity |
 |---|---|---|
-| `llms-txt` | `/llms.txt` returns 200 — [experimental], informational: never costs score or fails a build | info |
+| `llms-txt` | `/llms.txt` (not a ranking or citation lever) returns 200 — [experimental], informational: never costs score or fails a build | info |
 | `llms-full` | `/llms-full.txt` returns 200 — [experimental], informational: never costs score or fails a build | info |
 | `facts-json` | `/facts.json` returns 200 and parses | error |
 | `ai-allowlist` | `robots.txt` does not `Disallow: /` any AI crawler — informational: a deliberate block is a legitimate choice; see `crawler-policy` | info |
@@ -46,17 +46,17 @@ too little to answer with, over 60 gets truncated or skipped. The selector defau
 **Finding ids are derived from the artifact's filename with its extension stripped, not
 from the gate name** — read the `id`, not the `gate`, when matching a specific check:
 
-`llms.txt` and `llms-full.txt` are [experimental] agent/developer conveniences, not ranking
+`llms.txt` (not a ranking or citation lever) and `llms-full.txt` are [experimental] agent/developer conveniences, not ranking
 or citation levers (Google has said it does not use them; owner's notes, unverified here):
 their findings are `info` and cost no score.
 
 | Path | Gate | Missing-artifact id | 403 id |
 |---|---|---|---|
-| `llms.txt` | `llms-txt` | `geo.llms.missing` | *(no 403 variant)* |
+| `llms.txt` (not a ranking or citation lever) | `llms-txt` | `geo.llms.missing` | *(no 403 variant)* |
 | `llms-full.txt` [experimental] | `llms-full` | `geo.llms-full.missing` | `geo.llms-full.forbidden` |
 | `facts.json` | `facts-json` | `geo.facts.missing` | `geo.facts.forbidden` |
 
-**Only `llms-full` and `facts` are checked for a distinguishable 403 — `llms.txt` is
+**Only `llms-full` and `facts` are checked for a distinguishable 403 — `llms.txt` [experimental] (not a ranking or citation lever) is
 not.** A 403 there is reported as `geo.llms.missing` like any other non-200. Where a
 403 variant exists, it matters because on OpenNext/CloudFront those paths route to the
 S3 origin, so a *dynamic* route 403s while looking fine in local dev. The fix is always

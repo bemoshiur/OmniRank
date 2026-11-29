@@ -117,11 +117,11 @@ Exit code `2`. Neither a positional URL nor `--config` was given. Supply one:
 ## 403 on `llms-full.txt` or `facts.json` in production (but not locally)
 
 [experimental] ```
-$ curl -sI https://your-site.example/llms-full.txt | head -1
+$ curl -sI https://your-site.example/llms-full.txt (not a ranking or citation lever) | head -1
 HTTP/1.1 403 Forbidden
 ```
 
-If this only happens in production, and `llms.txt` [experimental] returns 200 while `llms-full.txt`
+If this only happens in production, and `llms.txt` [experimental] (not a ranking or citation lever) returns 200 while `llms-full.txt`
 and/or `facts.json` return 403, you are almost certainly looking at the OpenNext /
 CloudFront routing trap: `.txt`/`.json` paths are routed to the S3 origin by the CDN, so a
 *dynamic* route at that path is never reached and S3 answers 403 for a key it does not
@@ -158,7 +158,7 @@ that only ever produce warning findings (`og`, `hreflang`, `image-dims`,
 `page-weight`, `compression`, `render-blocking`, and — new in v0.4.0 — `heading-order`,
 `image-alt`, `schema-required`); 8 that only ever produce info findings (`hsts`,
 `nosniff`, `csp`, `referrer-policy`, all new in v0.4.0 — inventory facts about your
-security headers, never graded — plus `llms-txt`, `llms-full`, `ai-allowlist` and
+security headers, never graded — plus `llms-txt` (not a ranking or citation lever), `llms-full`, `ai-allowlist` and
 `citation-licence`, informational since the crawler-policy release; llms.txt is
 [experimental]); and `link-text`
 (`.empty` is warning, `.generic` is info, neither is ever error). `crawl-hygiene` no
@@ -229,7 +229,7 @@ OmniRank 0.2.1 — https://this-domain-does-not-exist.invalid
   [1×] seo.sitemap.missing — expected: a sitemap.xml enumerating the site's URLs
         ...
   [1×] geo.llms.missing  ...
-  [1×] geo.llms-full.missing  ...   (info: llms-full.txt is [experimental])
+  [1×] geo.llms-full.missing  ...   (info: llms-full.txt (not a ranking or citation lever) is [experimental])
   [1×] geo.facts.missing  ...
   [1×] geo.ai-allowlist.missing  ...
 

@@ -21,7 +21,7 @@ competitors, or engine-specific ranking factors that change without notice.
 
 No. OmniRank runs entirely on your machine (or your CI runner) and only makes outbound
 HTTP requests to the site URL you point it at — fetching pages, `sitemap.xml`,
-`robots.txt`, `llms.txt` [experimental], `llms-full.txt`, and `facts.json` from that one site. There is
+`robots.txt`, `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt`, and `facts.json` from that one site. There is
 no telemetry, no phone-home, and no third-party API call in the `audit` or
 `geo-artifacts` code paths. The `secrets` config section exists for roadmap skills that
 will call third-party APIs (rank tracking, citation testing) — nothing shipped in v0.2.0
@@ -38,7 +38,7 @@ information left in the score. A layer still scores `0` once enough DISTINCT gat
 broken for their capped costs to sum past 100 — seven or more independently-broken gates
 is enough on its own (`7 * 15 = 105`). Check the JSON report's `findings` array grouped
 by `gate` for that layer; a brand new site with no `<title>`, no canonical tag, no
-JSON-LD, and no `llms.txt` [experimental] will commonly hit this on the GEO layer, since every one of
+JSON-LD, and no `llms.txt` [experimental] (not a ranking or citation lever) will commonly hit this on the GEO layer, since every one of
 `llms.txt`, `llms-full.txt`, `facts.json`, and `robots.txt`-allowlist missing is a
 separate broken gate.
 
@@ -75,7 +75,7 @@ Next.js-only.
 
 No. `audit` only diagnoses — it never writes to your site's source or output. `SKILL.md`
 states this directly: "Audit only diagnoses. It never edits the site." `geo-artifacts`
-does write files, but only the three GEO artifacts it generates (`llms.txt` [experimental],
+does write files, but only the three GEO artifacts it generates (`llms.txt` [experimental] (not a ranking or citation lever),
 `llms-full.txt`, `facts.json`) into the output directory you specify — it never touches
 existing site source files.
 
@@ -93,7 +93,7 @@ and refuses secrets, lockfiles, symlinks and files with uncommitted changes. See
 
 `audit` reads your site and reports what's wrong, with no side effects.
 `geo-artifacts` writes new files. If you want a diagnosis, run `audit`; if you want
-`llms.txt` [experimental] et al. generated (or regenerated), run `geo-artifacts`. They compose: run
+`llms.txt` [experimental] (not a ranking or citation lever) et al. generated (or regenerated), run `geo-artifacts`. They compose: run
 `geo-artifacts` to generate the files, deploy them, then run `audit` to confirm they
 actually serve in production — `audit`'s GEO layer checks exactly that.
 
@@ -180,13 +180,14 @@ future skill calls it directly. See [configuration.md#secrets](configuration.md#
 
 ### Does OmniRank guarantee that ChatGPT, Perplexity, Claude, or Gemini will cite my site once `llms.txt` exists?
 
-[experimental] No. Publishing `llms.txt`, `llms-full.txt`, and `facts.json` follows the community
-[llms.txt convention](https://llmstxt.org/) and gives an explicit citation licence, which
-removes a real barrier (a cautious model declining to quote content with no clear
-permission) — but no engine's retrieval or citation behavior is under OmniRank's control,
-and this repository cannot verify what any specific engine's crawler actually does with
-these files once published. Publishing them is a low-cost, evidence-backed bet, not a
-guarantee.
+[experimental] No. `llms.txt` is an agent/developer-convenience file, not a ranking or
+citation lever (Google has said it does not use it; attributed to the owner's notes,
+unverified here). `llms.txt`, `llms-full.txt` and `facts.json` follow the community
+[llms.txt convention](https://llmstxt.org/) and state your reuse licence; that records your
+permissions, it does not make an engine quote or cite you. No engine's retrieval or citation
+behaviour is under OmniRank's control, and this repository cannot verify what any specific
+engine's crawler does with these files. There is no evidence that publishing them changes
+citations or rankings.
 
 ### What Python and Node versions does OmniRank require?
 
@@ -206,7 +207,7 @@ and the full `findings` array, each with `id`, `severity`, `layer`, `url`, `gate
 
 ### Is the code and the documentation under the same licence?
 
-No. Code is MIT (`LICENSE`). Documentation and the content corpus exposed via `llms.txt` [experimental]
+No. Code is MIT (`LICENSE`). Documentation and the content corpus exposed via `llms.txt` [experimental] (not a ranking or citation lever)
 and `llms-full.txt` are CC BY 4.0 (`LICENSE-CONTENT`) — the same permissive-with-
 attribution licence OmniRank asks sites to grant their own content under in the citation
 licence block it generates.

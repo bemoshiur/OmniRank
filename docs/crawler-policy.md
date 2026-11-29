@@ -46,12 +46,18 @@ A text section "AI crawler policy" and, in the JSON report, a `crawlerPolicy` bl
 one `info` finding per category (`geo.crawler-policy.training|search|user-fetch`, gate
 `crawler-policy`). For each category robots.txt is described as **allowed**, **blocked**,
 **partially** (some tokens blocked, or some paths disallowed) or **not mentioned** (no group
-names those tokens, so the `*` group applies); a missing robots.txt, an unreadable one or rules
-the Python matcher cannot judge are stated as such, never guessed. Parsing follows RFC 9309:
+names those tokens, so the `*` group applies); a missing robots.txt is stated as such, and a
+file that is clearly not a robots.txt (for example an HTML page served with status 200) is
+"not evaluated" with the reason printed. Evaluation is pure Python and identical on Python
+3.11 to 3.14 (it does not use `urllib.robotparser`, whose behaviour changed in 3.14). Parsing
+follows RFC 9309:
 consecutive `User-agent` lines share a group, tokens match case-insensitively, a specific group
 replaces `*`, the longest matching rule wins and `Allow` wins ties, `*`/`$` wildcards, empty
-`Disallow` allows, BOM/CRLF are handled, and only the first 500 KiB / 3,000 lines are read
-(the report says when it was cut).
+`Disallow` allows, BOM/CRLF are handled, and only the first 500 KiB are read (the report
+says when that byte cap fired). `Crawl-delay`/`Sitemap` lines between `User-agent` lines do
+not split a group; a group token must match the crawler's token exactly (`Claude` does not
+match `ClaudeBot`). Vendor-documented fallbacks (Applebot to Googlebot rules, Amzn-SearchBot to
+other search bots) are labelled in the output ("evaluated against *, not applied"), not applied.
 
 Info findings cost no score and can never fail a build (only `error` findings can, and none of
 these is one). `crawler-policy` is in the `failOn` enum for completeness; listing it has no
@@ -65,13 +71,16 @@ effect.
 
 Keys are optional; set only the categories you have decided. When set, the sweep checks
 whether robots.txt matches: a mismatch is one `warning` finding
-(`geo.crawler-policy.mismatch`) **for that category only**. A warning costs 3 points on the
-`geo` layer and still cannot fail a build. Categories you did not set are only described.
+(`geo.crawler-policy.mismatch`) **for that category only**. It costs 3 raw points, which is
+4 points of the `geo` layer score (over its divisor of 75), and cannot fail a build. Categories you did not set are only described.
 
 `omnirank sweep --config omnirank.config.json --crawler-snippet` prints a robots.txt snippet
 for your choices to **stdout only**; it never writes a file. Allow groups repeat the `*` rules
-from your robots.txt (a crawler with its own group ignores `*`, so a bare `Allow: /` would lift
-your own restrictions). The header lists each token's verification state. Without a
+from your robots.txt except one that disallows the whole site (it would contradict "allow"; the
+header says so), then end with `Allow: /`; the longer copied rules still win (a crawler with its
+own group ignores `*`, so a bare `Allow: /` would lift your own restrictions). Groups that name
+the same crawler MERGE (RFC 9309): the header lists any existing group for the chosen tokens,
+and you must remove it before adding the snippet. The header lists each token's verification state. Without a
 `crawlerPolicy` it prints nothing and says why on stderr.
 
 `omnirank pack product --robots-snippet training=block ...` uses the same table and generator.

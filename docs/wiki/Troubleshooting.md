@@ -4,7 +4,7 @@
 
 This page collects real error text from likely OmniRank failures, each reproduced against
 v0.4.0: the PEP 668 externally-managed-environment error, a missing environment variable
-for a secrets pointer, a 403 on `llms-full.txt` [experimental] or `facts.json` in production, a site
+for a secrets pointer, a 403 on `llms-full.txt` [experimental] (not a ranking or citation lever) or `facts.json` in production, a site
 with no reachable sitemap, and `omnirank prescribe --write`, which does not exist. Every fix
 below was verified, not guessed.
 
@@ -136,11 +136,11 @@ The same rule applies to `omnirank prescribe` and `omnirank geo`.
 ## 403 on `llms-full.txt` or `facts.json` in production (but not locally)
 
 [experimental] ```
-$ curl -sI https://your-site.example/llms-full.txt | head -1
+$ curl -sI https://your-site.example/llms-full.txt (not a ranking or citation lever) | head -1
 HTTP/1.1 403 Forbidden
 ```
 
-If this only happens in production, and `llms.txt` [experimental] returns 200 while `llms-full.txt`
+If this only happens in production, and `llms.txt` [experimental] (not a ranking or citation lever) returns 200 while `llms-full.txt`
 and/or `facts.json` return 403, you are almost certainly looking at the OpenNext /
 CloudFront routing trap: `.txt`/`.json` paths are routed to the S3 origin by the CDN, so a
 *dynamic* route at that path is never reached and S3 answers 403 for a key it does not
@@ -188,7 +188,7 @@ $ curl -s -o /dev/null -w "%{http_code}\n" https://example.com/sitemap.xml
 404
 $ python3 -m omnirank.cli audit https://example.com
 OmniRank 0.4.0 — https://example.com
-  overall 78/100  aeo 71  geo 67  perf 100  security 67  seo 88
+  overall 82/100  aeo 71  geo 87  perf 100  security 67  seo 88
   1 URLs checked · 17 findings in 17 groups
 
   ERRORS
@@ -222,7 +222,7 @@ section prints in the console. Reproduced against a non-existent domain:
 ```
 $ python3 -m omnirank.cli audit https://this-domain-does-not-exist.invalid
 OmniRank 0.4.0 — https://this-domain-does-not-exist.invalid
-  overall 81/100  geo 67  seo 96
+  overall 91/100  geo 87  seo 96
   1 URLs checked · 6 findings in 6 groups
 
   ERRORS

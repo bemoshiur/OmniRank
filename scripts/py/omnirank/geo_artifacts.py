@@ -183,8 +183,8 @@ def generate(config: Config, out_dir: str | Path,
         pages = harvest(client, config)
 
         written = []
-        # [experimental] llms.txt / llms-full.txt: agent/developer convenience, not a ranking
-        # or citation lever. The file contents are unchanged by that framing.
+        # [experimental] llms.txt / llms-full.txt: not a ranking or citation lever; agent and
+        # developer convenience. The file contents are unchanged by that framing.
         for name, body in (
             ("llms.txt", build_llms_txt(config, pages)),
             ("llms-full.txt", build_llms_full(config, pages)),

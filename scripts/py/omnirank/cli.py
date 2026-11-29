@@ -154,6 +154,8 @@ def _summarise(report: Report, fail_on: list[str], *,
 
         analysis = {"robots_present": report.crawler_policy["robotsTxtPresent"],
                     "truncated": report.crawler_policy["truncated"],
+                    "truncated_by": report.crawler_policy.get("truncatedBy"),
+                    "unparseable": report.crawler_policy.get("notEvaluatedReason"),
                     "categories": [], "reference": []}
         for c in report.crawler_policy["categories"]:
             toks = [{"token": t["token"], "marker": (f"verified {t['checkedOn']}"
@@ -509,7 +511,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "sweep", help="Score a site across SEO/AEO/GEO gates"))
     _add_sweep_args(sub.add_parser("audit", help='Deprecated alias of "sweep"'))
 
-    geo = sub.add_parser("geo", help="Generate [experimental] llms.txt / llms-full.txt and facts.json")
+    # [experimental] llms.txt / llms-full.txt are not a ranking or citation lever
+    geo = sub.add_parser("geo", help="Generate [experimental] llms.txt / llms-full.txt "
+                                     "and facts.json")
     geo.add_argument("url", nargs="?", help="Site root. Omit when using --config.")
     geo.add_argument("--config", help="Path to omnirank.config.json")
     geo.add_argument("--out", default="public", help="Output directory (default: public)")
@@ -609,6 +613,7 @@ def _build_parser() -> argparse.ArgumentParser:
                       help="Print a robots.txt snippet to stdout for the categories you "
                            "choose (training, search, user); never written to a file")
     prod.add_argument("--llms-preview", action="store_true",
+                      # [experimental] llms.txt: not a ranking or citation lever
                       help="Print an llms.txt preview to stdout ([experimental]; never "
                            "written to a file)")
     prod.add_argument("--json", action="store_true", help="Emit the report as JSON")

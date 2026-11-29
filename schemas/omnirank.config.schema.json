@@ -77,7 +77,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "allowAI": { "type": "boolean" },
+        "allowAI": { "type": "boolean", "deprecated": true, "description": "Deprecated and never read: it declared a single yes/no intent for every AI crawler. Use `crawlerPolicy` (training / search / userFetch: allow | block), which sweep checks against robots.txt." },
         "disallow": { "type": "array", "items": { "type": "string" } }
       }
     },

@@ -87,7 +87,7 @@ gates emit multiple different `id`s under one `gate` name — see the tables bel
 |---|---|---|
 | SEO | Googlebot, Bingbot | Crawlable, canonical, correctly sized metadata, valid structured data, and no self-contradictions between what the site submits and what it forbids |
 | AEO | AI Overviews, Copilot, voice assistants | A short, liftable, factual answer near the top of the page, sized for the page's script (see [configuration.md#aeoanswerblock](configuration.md#aeoanswerblock)) |
-| GEO | ChatGPT, Claude, Perplexity, Gemini | Machine-ingestible ground truth (`llms.txt` [experimental], `facts.json`) plus explicit permission to cite |
+| GEO | ChatGPT, Claude, Perplexity, Gemini | Machine-readable facts (`facts.json`, and an `llms.txt` [experimental] developer convenience, not a ranking or citation lever) plus a stated reuse licence |
 | perf | Every crawler and user agent | A fast time-to-first-byte, reasonable HTML weight, compression, and no excess render-blocking `<head>` scripts — derived from one HTTP response, no browser involved |
 | security | Browsers rendering the page | No mixed content and an http→https redirect (the two that break crawling/rendering); response headers reported as inventory, never graded (v0.4.0) |
 
@@ -152,7 +152,7 @@ config keys: [configuration.md#aeoanswerblock](configuration.md#aeoanswerblock).
 
 | Gate | Rule | Severity |
 |---|---|---|
-| `llms-txt` | `/llms.txt` returns HTTP 200 — [experimental], informational: never costs score or fails a build | info |
+| `llms-txt` | `/llms.txt` (not a ranking or citation lever) returns HTTP 200 — [experimental], informational: never costs score or fails a build | info |
 | `llms-full` | `/llms-full.txt` returns HTTP 200 — [experimental], informational: never costs score or fails a build | info |
 | `facts-json` | `/facts.json` returns HTTP 200 **and** parses as JSON | error |
 | `ai-allowlist` | `/robots.txt` does not `Disallow: /` any of the AI crawler user-agents OmniRank checks — informational: a deliberate block is a legitimate choice; see `crawler-policy` | info |
@@ -164,11 +164,11 @@ from the gate name.** Match on `id`, not `gate`, when you need a specific check:
 
 | Path | Gate | Missing-artifact id | Distinguishable 403 id |
 |---|---|---|---|
-| `llms.txt` [experimental] | `llms-txt` | `geo.llms.missing` | *(none — a 403 here reports as `geo.llms.missing` like any other non-200)* |
+| `llms.txt` [experimental] (not a ranking or citation lever) | `llms-txt` | `geo.llms.missing` | *(none — a 403 here reports as `geo.llms.missing` like any other non-200)* |
 | `llms-full.txt` | `llms-full` | `geo.llms-full.missing` | `geo.llms-full.forbidden` |
 | `facts.json` | `facts-json` | `geo.facts.missing` | `geo.facts.forbidden` |
 
-A 403 on `llms-full.txt` or `facts.json` gets its own id because the cause is specific and
+A 403 on `llms-full.txt` [experimental] (not a ranking or citation lever) or `facts.json` gets its own id because the cause is specific and
 common: on OpenNext/CloudFront deployments, `.txt`/`.json` paths route to the S3 origin,
 so a *dynamic* route at that path 403s even though it works in local dev. See
 [geo-artifacts-guide.md](geo-artifacts-guide.md#the-opennextcloudfront-403-trap) for the
@@ -534,7 +534,7 @@ produced an actual finding reaches the score map regardless of `layers_run`, sin
 controls whether a layer with **zero** findings is reported as a clean `100` or omitted
 entirely. `seo` and `geo` are marked run unconditionally at the start of `audit_site()`,
 because `seo` covers `seo.page.unreachable` and the sitemap gates, and `geo.run()` probes
-site-level artifacts (`llms.txt` [experimental], `robots.txt`, ...) regardless of whether any page was
+site-level artifacts (`llms.txt` [experimental] (not a ranking or citation lever), `robots.txt`, ...) regardless of whether any page was
 fetched. `aeo`, `perf` and `security` are only marked run **after** `_collect()` has
 actually returned at least one page — they are per-page gates
 (`security.run_page(page)` included, since v0.4.0), so if zero pages were parsed all
@@ -553,7 +553,7 @@ exception above:**
 ```
 $ python3 -m omnirank.cli audit https://example.com/nope-xyz
 OmniRank 0.4.0 — https://example.com/nope-xyz
-  overall 76/100  geo 67  security 67  seo 96
+  overall 83/100  geo 87  security 67  seo 96
   1 URLs checked · 7 findings in 7 groups
 
   ERRORS
@@ -576,7 +576,7 @@ OmniRank 0.4.0 — https://example.com/nope-xyz
 
 Output captured against `https://example.com/nope-xyz` on v0.4.0, with the `geo` figure
 recomputed for the current registry (v0.4.0 printed `geo 47`, `overall 70`, before missing
-`llms.txt` [experimental] files became info-only). Neither `aeo`,
+`llms.txt` [experimental] (not a ranking or citation lever) files became info-only). Neither `aeo`,
 `perf` nor `onpage` appears in the score map at all — zero pages were parsed, so none of
 the three ever touched any content. `security` DOES appear, at `67`, even though it too
 is listed in `NOT EVALUATED` for this URL: the per-page header/mixed-content checks
@@ -588,8 +588,8 @@ surface — denominator `30`, penalty `(100*10 + 15) // 30 = 1015 // 30 = 33`, s
 `100 - 33 = 67`.) `seo 96` similarly reflects two errors on the SAME gate,
 `sitemap-health` (`seo.page.unreachable` and `seo.sitemap.missing`), capped together to
 `min(GATE_CAP, 20) = 15` over `seo`'s 24-gate surface — denominator `360`, penalty
-`(100*15 + 180) // 360 = 1680 // 360 = 4`, score `100 - 4 = 96`. `overall 76` =
-`(67 + 67 + 96) // 3 = 230 // 3 = 76` — only `geo`, `security` and `seo` reached the
+`(100*15 + 180) // 360 = 1680 // 360 = 4`, score `100 - 4 = 96`. `overall 83` =
+`(87 + 67 + 96) // 3 = 250 // 3 = 83` — only `geo`, `security` and `seo` reached the
 score map, so the average is over **three** layers here, not five.
 
 Read `seo.page.unreachable` as the signal that the whole run is unreliable, regardless of
@@ -602,7 +602,7 @@ this machine against the live site on v0.4.0:
 
 ```
 OmniRank 0.4.0 — https://example.com
-  overall 78/100  aeo 71  geo 67  perf 100  security 67  seo 88
+  overall 82/100  aeo 71  geo 87  perf 100  security 67  seo 88
   1 URLs checked · 20 findings in 20 groups
 ```
 
@@ -618,12 +618,12 @@ Deriving `aeo 71`: missing answer block (error) and fewer than 3 FAQ pairs (warn
 two distinct gates, `10 + 3 = 13` cost, over `aeo`'s 3-gate surface (denominator `45`):
 `(100*13 + 22) // 45 = 1322 // 45 = 29`, `100 - 29 = 71`. ✓
 
-Deriving `geo 67`: `facts.json` returns 404 — one error, cost `10`. Since v0.5.0 `geo`
-has a 2-gate scoring surface (`facts-json`, plus `crawler-policy`, which only scores when
-you set `crawlerPolicy` and robots.txt contradicts it), so the denominator is `30`:
-`(100*10 + 15) // 30 = 33`, `100 - 33 = 67`. ✓ A missing `llms.txt` / `llms-full.txt` /
-`robots.txt` is `info` severity and costs nothing: `llms.txt` is an `[experimental]`
-developer convenience, not a ranking or citation lever.
+Deriving `geo 87`: `facts.json` returns 404 — one error, cost `10`, over `geo`'s 5-gate
+surface (denominator `75`): `(100*10 + 37) // 75 = 13`, `100 - 13 = 87`. ✓ A missing
+`llms.txt` / `llms-full.txt` / `robots.txt` is `info` severity and costs nothing (those
+gates keep their slot in the divisor so `facts-json` keeps its weight): `llms.txt` is an
+`[experimental]` developer convenience, not a ranking or citation lever. A configured
+`crawlerPolicy` mismatch is a warning costing `3` raw, i.e. 4 `geo` points.
 
 Deriving `perf 100`: `example.com` serves a small response with no render-blocking
 `<head>` scripts and a fast full-response time from wherever this audit ran — zero
@@ -635,8 +635,8 @@ Deriving `security 67`: one error, `security.https-redirect.missing` (`example.c
 `100 - 33 = 67`. ✓ The four `security.hsts.missing`/`nosniff.missing`/`csp.absent`/
 `referrer-policy.missing` findings are all `info` and change nothing.
 
-Deriving `overall 78`: the average is over **five** layers, not four —
-`(88 + 71 + 67 + 100 + 67) // 5 = 393 // 5 = 78`. ✓ (Floor division truncates the
+Deriving `overall 82`: the average is over **five** layers, not four —
+`(88 + 71 + 87 + 100 + 67) // 5 = 413 // 5 = 82`. ✓ (Floor division truncates the
 remainder; it does not round to `75`.)
 
 To work the list: fix every error before any warning — errors carry roughly 3x the

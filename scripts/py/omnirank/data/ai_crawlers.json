@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "table_checked_on": "2026-11-29",
-  "note": "Entries with verified=true were read on the official page named in source_url on checked_on; verified=false entries were NOT, and must be confirmed at the source. Vendors change tokens and behaviour: re-check before relying on this table. Not included because no official page was read: ByteDance Bytespider, Cohere, Diffbot, DuckAssistBot, others.",
+  "note": "Entries with verified=true were read on the official page named in source_url on checked_on; verified=false entries were NOT, and must be confirmed at the source. Vendors change tokens and behaviour: re-check before relying on this table. Not included because no official page was read: ByteDance Bytespider, Cohere, Diffbot, DuckAssistBot, others. Optional `fallback` records a vendor-documented fallback group; OmniRank labels it but does not apply it.",
   "crawlers": [
     {
       "token": "GPTBot",
@@ -196,7 +196,8 @@
       "source_url": "https://developer.amazon.com/amazonbot",
       "checked_on": "2026-11-29",
       "verified": true,
-      "source_note": "Read on the official page on 2026-11-29."
+      "source_note": "Read on the official page on 2026-11-29.",
+      "fallback": "the rules given to other search bots"
     },
     {
       "token": "Amzn-User",
@@ -248,7 +249,8 @@
       "source_url": "https://support.apple.com/en-us/119829",
       "checked_on": "2026-11-29",
       "verified": true,
-      "source_note": "Read on the official page on 2026-11-29. Page: follows Googlebot rules if the file has none for Applebot. Reference only: blocking it removes the site from Apple search surfaces."
+      "source_note": "Read on the official page on 2026-11-29. Page: follows Googlebot rules if the file has none for Applebot. Reference only: blocking it removes the site from Apple search surfaces.",
+      "fallback": "Googlebot"
     },
     {
       "token": "facebookexternalhit",

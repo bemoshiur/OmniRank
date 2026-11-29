@@ -8,21 +8,40 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- **Scoring: scores can shift; scores from before this change are not comparable on the
-  `geo` layer** (the same kind of break as 0.4.0). `llms.txt` and `llms-full.txt` are an
-  `[experimental]` agent/developer-convenience interface and not a ranking or citation lever
-  (Google has said it does not use them; attributed to the owner's notes, Google's page not
-  read: unverified), so `geo.llms.missing`, `geo.llms-full.missing`, `geo.llms-full.forbidden`
-  and `geo.citation-licence.missing` are now `info` (were `error`/`error`/`error`/`warning`).
-  `geo.ai-allowlist.missing` and `geo.ai-allowlist.blocked` are `info` too (were `error`) and
-  no longer tell you to allow AI crawlers: blocking is a legitimate owner choice, see
-  `crawler-policy`. `info` findings cost nothing and leave the scoring denominator, so the
-  `geo` layer's scoring gates went from 5 to 2 (`facts-json` and `crawler-policy`): a missing
-  `facts.json` now costs 33 points of `geo` (was 13) and a missing `llms.txt` costs 0 (was 13).
-  The gate names stay in the `failOn` enum, so existing configs validate, but `llms-txt`,
-  `llms-full` and `ai-allowlist` can no longer fail a build (18 of 43 gate names can). Every
-  doc, gate message and skill that mentions llms.txt now says `[experimental]`; a test
-  enforces it. The files `omnirank geo` writes are unchanged.
+- **Scoring: scores can shift (sites missing only llms.txt score HIGHER).** `llms.txt` and
+  `llms-full.txt` are an `[experimental]` agent/developer-convenience interface and not a
+  ranking or citation lever (Google has said it does not use them; attributed to the owner's
+  notes, Google's page not read: unverified), so `geo.llms.missing`, `geo.llms-full.missing`,
+  `geo.llms-full.forbidden` and `geo.citation-licence.missing` are now `info` (were
+  `error`, `error`, `error`, `warning`), and a missing `llms.txt` costs 0 `geo` points (it
+  cost 13, or 13 more with `llms-full.txt`). `geo.ai-allowlist.missing` and
+  `geo.ai-allowlist.blocked` are `info` too (were `error`) and no longer tell you to allow AI
+  crawlers: blocking is a legitimate owner choice, see `crawler-policy`. The four gates
+  (`llms-txt`, `llms-full`, `citation-licence`, `ai-allowlist`) deliberately KEEP their slot
+  in the `geo` divisor (5 gates), so every remaining gate keeps exactly its old weight: a
+  missing `facts.json` still costs 13 `geo` points. The `crawler-policy` gate is not in the
+  divisor; a configured-policy mismatch is a warning of 3 raw points, i.e. 4 `geo` points
+  (3 over the divisor of 75). The gate names stay in the `failOn` enum, so existing configs
+  validate, but `llms-txt`, `llms-full` and `ai-allowlist` can no longer fail a build (18 of
+  43 gate names can). Every doc, gate message and skill that mentions llms.txt now says
+  `[experimental]` and "not a ranking or citation lever"; tests enforce it. The files
+  `omnirank geo` writes are unchanged.
+
+### Fixed
+
+- The crawler-policy report no longer depends on the Python version: the root path is judged per
+  group by a pure-Python RFC 9309 matcher (longest match, Allow wins ties, `*` and `$`), so
+  results are identical on 3.11 to 3.14; "not evaluated" is now only for a file that is clearly
+  not a robots.txt (reason printed). `Crawl-delay`/`Sitemap` lines no longer split a group, group
+  tokens match exactly, vendor fallbacks (Applebot, Amzn-SearchBot) are labelled, and the byte
+  cap (500 KiB) is stated when it fires.
+- An `allow` snippet can no longer emit `Disallow: /`: a `*` rule that disallows the whole site
+  is not copied (the header says so), the group ends with `Allow: /`, and the header warns that
+  existing groups for the same tokens MERGE (naming them).
+- llms.txt [experimental] (not a ranking or citation lever) / llms-full.txt / facts.json wording no longer pitches citations or ranking anywhere
+  (README, docs, wiki, skills, gate messages); `tests/test_llms_wording.py` now requires "not a
+  ranking or citation lever" in every paragraph that names the files and bans pitch phrases.
+- `crawlers.allowAI` is marked deprecated (never read); use `crawlerPolicy`.
 
 ### Added
 
@@ -34,7 +53,11 @@ All notable changes to this project are documented here. The format follows
   `allow` | `block`; added to both config schema copies): when set, a robots.txt that
   contradicts it is a `warning` (`geo.crawler-policy.mismatch`) for that category only.
   `sweep --crawler-snippet` prints a robots.txt snippet for your choices to stdout (never
-  writes a file). The JSON report gains an additive `crawlerPolicy` block. See
+  writes a file). The JSON report gains an additive `crawlerPolicy` block.
+  robots.txt evaluation is pure Python (RFC 9309: groups, longest match, `*`/`$`) and identical on
+  Python 3.11 to 3.14; the allow snippet never repeats a `*` rule that disallows the whole site and
+  warns that existing groups for the same crawlers merge with it. `crawlers.allowAI` is deprecated
+  (never read) in favour of `crawlerPolicy`. See
   [docs/crawler-policy.md](docs/crawler-policy.md).
 - `omnirank/data/ai_crawlers.json`: the dated AI-crawler taxonomy by purpose (20 entries,
   checked 2026-11-29, each with operator, purpose, documentation URL, `verified` and
@@ -105,7 +128,7 @@ All notable changes to this project are documented here. The format follows
   JSON-LD is built through the schema generator only from `package.json`, `pyproject.toml`,
   the README and `pricing.json`, with each value's source file recorded and everything else
   listed as a gap; docs-site health (stable URLs, versioned-docs canonicals, `<pre><code>`
-  blocks, changelog), `llms.txt` treated as an `[experimental]` developer convenience,
+  blocks, changelog), `llms.txt` (not a ranking or citation lever) treated as an `[experimental]` developer convenience,
   agent-discovery checks (`AGENTS.md`, OpenAPI, RFC 9727 `/.well-known/api-catalog`, MCP
   manifest), trust pages and pricing clarity, and an AI-crawler policy view of training vs
   search vs user-triggered fetch that shows the tradeoff and never recommends blocking or
@@ -687,7 +710,7 @@ against a real 57-URL site.
 - 403-versus-404 discrimination on `.txt` and `.json` artifacts, which identifies the
   OpenNext/CloudFront dynamic-route failure rather than reporting a generic miss.
 - Real-only fabrication guards: unbacked `AggregateRating` and anonymous `Review` are errors.
-- `geo-artifacts` skill: `llms.txt` [experimental], `llms-full.txt` and `facts.json`, via a Python crawl
+- `geo-artifacts` skill: `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt` and `facts.json`, via a Python crawl
   path and a Node in-repo path producing identical output.
 - `omnirank` CLI with a zero-config URL mode and CI-usable exit codes.
 

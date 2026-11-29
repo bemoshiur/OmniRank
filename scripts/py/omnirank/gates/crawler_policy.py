@@ -62,7 +62,10 @@ def run(client: httpx.Client, config: Config) -> PolicyResult:
         info = crawlers.TRADEOFFS[c["id"]]
         mine = result.choices.get(c["id"])
         toks = ", ".join(f"{t['token']} [{t['marker']}]" for t in c["tokens"])
-        extra = " (robots.txt was cut at the size cap)" if a["truncated"] else ""
+        extra = (f" (robots.txt was cut at the {a['truncated_by']} cap)" if a["truncated"]
+                 else "")
+        if a.get("unparseable"):
+            extra += f" (not evaluated: {a['unparseable']})"
         result.findings.append(_f(
             f"geo.crawler-policy.{crawlers.CATEGORY_FINDING_SUFFIX[c['id']]}", "info", url,
             f"{info['label']}: robots.txt says {c['state']}{extra}. Tokens: {toks}",
