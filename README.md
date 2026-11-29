@@ -469,6 +469,43 @@ user-panel data. A real run always prints a cost estimate from a dated pricing t
 Tested against mocked responses only; no real-account run yet. See
 [docs/track.md](docs/track.md).
 
+```bash
+omnirank track discover --gsc-csv queries.csv                    # preview prompts + cost estimate
+omnirank track discover --gsc-csv queries.csv --out prompts.json # asks before writing
+omnirank track ai --prompts prompts.json --budget 5              # what fits in $5 (nothing sent)
+```
+
+`track discover` builds a prompt set for `track ai` from your own Search Console queries
+(CSV export or the read-only API); no LLM is called and nothing is spent, and `--out` writes
+only after confirmation. Queries come from strangers: review the file before running it.
+`track ai --estimate` now prints a per-engine breakdown, a confidence note and its
+assumptions; `--budget USD` is a what-if that sends nothing. Not run against a real Search
+Console property or real provider accounts.
+
+## More commands (Unreleased, slice 5)
+
+Each of these is tested on fixtures and mocked APIs only. The last column says what has
+**not** been run or checked; take it literally.
+
+| Command | What it does | Writes or spends? | Not run / unverified |
+|---|---|---|---|
+| `omnirank keywords --gsc-csv FILE` (or `--property SITE`) | Striking distance, decay, cannibalization, query clusters and questions from your own Search Console data; clusters, questions and intent are `[experimental]` heuristics; no volume is ever invented ([docs/keywords.md](docs/keywords.md)) | Read-only | `--property` never run against a real account |
+| `omnirank brief "keyword" --serp-file serp.json` | Content brief: recommended terms, subtopics, questions, word-count band, internal links, optional score of your own page ([docs/brief.md](docs/brief.md)). Brief scores are heuristics, not ranking factors; competitor pages are used for word counts only | `--serp-provider serper\|dataforseo` is a **paid** call with your key: estimate, `[y/N]`, `--max-cost`, logged | Live provider calls NOT RUN; Serper endpoint, header and price UNVERIFIED |
+| `omnirank logs access.log` | Which AI crawlers fetched what, from your own server logs (nginx/Apache, Cloudflare, Vercel, gzip); counts are claimed by user-agent unless checked against operator IP ranges; IPs are never printed ([docs/logs.md](docs/logs.md)) | Read-only, offline | No real logs tested; reverse DNS not built; Cloudflare/Vercel fields not checked against a live export |
+| `omnirank connect ga4 ai-referrals --property ID` | AI-assistant referrals next to the Organic Search trend; a lower bound ([docs/connect/ga4.md](docs/connect/ga4.md)) | Read-only API | Not run against a real GA4 property |
+| `omnirank backlinks import links.csv` | Summary of a GSC / Bing / Ahrefs Webmaster Tools / generic link export ([docs/backlinks.md](docs/backlinks.md)) | Read-only, offline | Vendor column names UNVERIFIED; no Ahrefs/Semrush API import |
+| `omnirank pack entity` / `omnirank pack local` | Entity footprint (sameAs, name consistency, outreach starting list) and local SEO (NAP, hours, LocalBusiness proposal, review-markup safety) from your site files ([docs/entity-pack.md](docs/entity-pack.md), [docs/local-pack.md](docs/local-pack.md)) | Read-only, offline | Checklist and guideline sources not fetched (UNVERIFIED) |
+| `omnirank report [--format html\|md\|pdf\|csv]` | Single-file report from a sweep report, with deltas and limits ([docs/report.md](docs/report.md)) | Writes one file inside `--root` (`--out -` prints instead) | PDF needs weasyprint or wkhtmltopdf |
+| `omnirank monitor [--github-issue] [--slack] [--send]` | Weekly regression check against the previous sweep ([docs/monitor.md](docs/monitor.md)) | Dry run by default; `--send` opens a GitHub issue or posts to Slack after confirmation | The `monitor/` Action and real GitHub/Slack calls NOT RUN |
+| `omnirank portfolio <dir\|config>` | One table over many sites ([docs/portfolio.md](docs/portfolio.md)) | A config file runs a sweep per site and keeps history on disk | Private-host check is literal only (no DNS) |
+| `omnirank cms wordpress read\|plan\|apply\|undo --site https://…` | Read and (with confirmation) fix SEO titles, descriptions and canonicals through the WordPress REST API ([docs/cms/wordpress.md](docs/cms/wordpress.md)) | `apply`/`undo` **write to a live site**: dry run unless `--send`, confirmed, journaled; try a staging copy first | Mock server only; staging check NOT RUN; Yoast/Rank Math keys UNVERIFIED |
+| `omnirank scanner serve` / `scanner badge-url` | A local, rate-limited public read-only web scanner service and its README badge snippet ([docs/scanner.md](docs/scanner.md)) | Fetches URLs for anyone who can reach it; binds loopback unless `--public` | NOT DEPLOYED: no public instance exists |
+
+The project site's source is in `docs/site/` (its public address
+<https://bemoshiur.github.io/OmniRank/> is UNVERIFIED until GitHub Pages is enabled); see
+also [docs/launch-checklist.md](docs/launch-checklist.md) (every item NOT DONE) and
+[docs/state-of-geo/](docs/state-of-geo/) (method and tooling; no data collected).
+
 ## Let an AI agent call OmniRank (MCP)
 
 ```bash
@@ -696,6 +733,19 @@ applicable, and every command shown was actually run (recorded terminal output w
 | [connect/bing.md](docs/connect/bing.md) | `omnirank connect bing`: Bing Webmaster stats and quota-aware submission |
 | [connect/indexnow.md](docs/connect/indexnow.md) | `omnirank connect indexnow`: key file and changed-URL submission |
 | [track.md](docs/track.md) | `omnirank track` and `track ai`: Search Console deltas; BYOK AI-answer tracking with a cost estimate and a spending ceiling |
+| [keywords.md](docs/keywords.md) | `omnirank keywords`: striking distance, decay, cannibalization, clusters and questions from your own Search Console data |
+| [brief.md](docs/brief.md) | `omnirank brief`: content briefs from a SERP file or your own SERP-provider key (paid call: estimate, y/N, log); heuristics only |
+| [logs.md](docs/logs.md) | `omnirank logs`: AI-crawler hits from your access logs, user-agent claims vs operator IP ranges, privacy rules, budgets |
+| [backlinks.md](docs/backlinks.md) | `omnirank backlinks import`: summarise a link export (no link index, no network) |
+| [entity-pack.md](docs/entity-pack.md) | `omnirank pack entity`: sameAs coverage, name consistency, presence checklist, outreach starting list |
+| [local-pack.md](docs/local-pack.md) | `omnirank pack local`: NAP consistency, hours, LocalBusiness proposal, review-markup safety |
+| [report.md](docs/report.md) | `omnirank report`: single-file HTML/Markdown/PDF/CSV report, branding options, the consulting line |
+| [monitor.md](docs/monitor.md) | `omnirank monitor` and the `monitor/` Action: regression check, dry-run notifications (Action NOT RUN) |
+| [portfolio.md](docs/portfolio.md) | `omnirank portfolio`: many sites in one table, caps |
+| [cms/wordpress.md](docs/cms/wordpress.md) | `omnirank cms wordpress`: read, plan, confirmed apply and undo over the REST API (mock-tested; staging check NOT RUN) |
+| [scanner.md](docs/scanner.md) | `omnirank scanner`: public read-only web scanner service and README badge (NOT DEPLOYED) |
+| [launch-checklist.md](docs/launch-checklist.md) | Off-repo launch tasks (every item NOT DONE) |
+| [state-of-geo/](docs/state-of-geo/README.md) | State of GEO benchmark method, dataset schema and tooling (no data collected) |
 | [mcp.md](docs/mcp.md) | `omnirank mcp`: the read-only MCP server, its allow-listed tools, path and URL rules, protocol notes, unverified client snippets |
 | [geo-artifacts-guide.md](docs/geo-artifacts-guide.md) | Generating the three GEO artifacts and the OpenNext/CloudFront 403 trap |
 | [ci-integration.md](docs/ci-integration.md) | GitHub Actions, GitLab CI, shell examples, and choosing `--fail-on` gates |
