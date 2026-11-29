@@ -594,6 +594,8 @@ def _build_parser() -> argparse.ArgumentParser:
     add_connect_parsers(sub)
     from .track.runner import add_parsers as add_track_parsers
     add_track_parsers(sub)
+    from .keywords.runner import add_parsers as add_keywords_parsers
+    add_keywords_parsers(sub)
     from .mcp_server import add_parser as add_mcp_parser
     add_mcp_parser(sub)
     return parser
@@ -638,6 +640,11 @@ def main(argv: list[str] | None = None) -> int:
         from .track.runner import run_track
 
         return run_track(args)
+
+    if args.command == "keywords":
+        from .keywords.runner import run_keywords
+
+        return run_keywords(args)
 
     if args.command == "mcp":
         from .mcp_server import run_cli
