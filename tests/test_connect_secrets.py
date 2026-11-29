@@ -16,7 +16,7 @@ def _no_network():
 # Realistic SHAPES, not real values.
 ACCESS = "ya29.a0AfB_byC3kLmN0pQrStUvWxYz-1234567890_abcdefghijKLMNOPQRS"
 REFRESH = "1//0gAbCdEfGhIjKlMnOpQrStUvWxYzAbCdEfGhIjKlMnOp-qrs_tuv"
-API_KEY = "AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q"
+API_KEY = "AIza" + "FAKE" * 8 + "000"
 CLIENT_SECRET = "GOCSPX" "-AbCdEfGhIjKlMnOpQrStUvWxYz12"
 JWT = ("eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzYUBwLmlhbS5nc2VydmljZWFjY291bnQu"
        "Y29tIn0.c2lnbmF0dXJlLXNpZ25hdHVyZS1zaWduYXR1cmU")
