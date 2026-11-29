@@ -206,8 +206,8 @@ def test_out_paths_are_confined_and_deny_listed(proj, tmp_path, out):
     assert discover("--out", out, "--yes") == 2
     assert not (tmp_path / "escape.json").exists()
     assert not Path("/tmp/omnirank-escape.json").exists()
-    assert [p.name for p in proj["root"].iterdir()
-            if p.suffix == ".json"] == ["omnirank.config.json", "prompts.json"]
+    assert sorted(p.name for p in proj["root"].iterdir()
+                  if p.suffix == ".json") == ["omnirank.config.json", "prompts.json"]
 
 
 def test_dotdot_inside_the_root_is_refused_by_the_dotdot_guard(proj):
