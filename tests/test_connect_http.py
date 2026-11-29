@@ -248,3 +248,21 @@ def test_declared_content_length_over_the_cap_is_refused_before_reading():
     client, _ = make(max_bytes=1000)
     with pytest.raises(ApiError, match="larger than"):
         client.request("GET", URL)
+
+
+@respx.mock
+def test_a_streaming_body_cannot_outlast_the_total_time_budget():
+    clock = {"t": 0.0}
+
+    class Slow(httpx.SyncByteStream):
+        def __iter__(self):
+            for _ in range(5):
+                clock["t"] += 1000.0          # each chunk "takes" 1000 s
+                yield b'{"a": 1}'[:1]
+
+    respx.get(URL).mock(return_value=httpx.Response(200, stream=Slow(),
+                                                    headers={"Content-Type": "application/json"}))
+    client, _ = make(max_total=120.0, monotonic=lambda: clock["t"])
+    with pytest.raises(ApiError, match="120s time budget"):
+        client.request("GET", URL)
+    assert clock["t"] <= 1000.0                 # stopped at the first chunk past the budget
