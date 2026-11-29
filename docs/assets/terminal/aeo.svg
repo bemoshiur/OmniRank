@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="854" height="693" viewBox="0 0 854 693" role="img" aria-labelledby="t d">
+<title id="t">omnirank aeo</title>
+<desc id="d">Terminal screenshot rendered from a real captured run of: omnirank aeo --file scripts/fixtures/demo-site/about/index.html. The text is the program's actual output.</desc>
+<style>
+.bg{fill:#0d1117}.bar{fill:#161b22}.edge{stroke:#30363d}.title{fill:#8b949e}
+.t{fill:#e6edf3}.dim{fill:#8b949e}.red{fill:#ff7b72}.green{fill:#7ee787}
+.amber{fill:#e3b341}.blue{fill:#79c0ff}.cyan{fill:#56d4dd}.magenta{fill:#d2a8ff}
+.bold{font-weight:700}
+@media (prefers-color-scheme: light){
+.bg{fill:#ffffff}.bar{fill:#f6f8fa}.edge{stroke:#d0d7de}.title{fill:#57606a}
+.t{fill:#1f2328}.dim{fill:#6e7781}.red{fill:#cf222e}.green{fill:#116329}
+.amber{fill:#9a6700}.blue{fill:#0550ae}.cyan{fill:#1b7c83}.magenta{fill:#8250df}}
+text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+font-size:13px;white-space:pre}
+</style>
+<rect class="bg edge" x="0.5" y="0.5" width="853" height="692" rx="10" stroke-width="1"/>
+<path class="bar" d="M1 30V11a10 10 0 0 1 10-10h832a10 10 0 0 1 10 10v19z"/>
+<circle cx="20" cy="16" r="6" fill="#ff5f57"/>
+<circle cx="40" cy="16" r="6" fill="#febc2e"/>
+<circle cx="60" cy="16" r="6" fill="#28c840"/>
+<text class="title" x="427" y="20" text-anchor="middle" style="font-size:12px">omnirank aeo</text>
+<text x="20" y="48" xml:space="preserve"><tspan class="green bold">$ </tspan><tspan class="t bold">omnirank aeo --file scripts/fixtures/demo-site/about/index.html</tspan></text>
+<text x="20" y="67" xml:space="preserve"><tspan class="dim"># capture: local file, no network; exit 1</tspan></text>
+<text x="20" y="86" xml:space="preserve"><tspan class="t bold">omnirank aeo: index.html</tspan></text>
+<text x="20" y="105" xml:space="preserve"><tspan class="t">  page: lang=en  intent=unknown  entity=-  question headings=0</tspan></text>
+<text x="20" y="124" xml:space="preserve"><tspan class="t">  </tspan><tspan class="magenta bold">[experimental]</tspan><tspan class="t"> aeo.bluf.length  index.html:19  (rule 1, warning)</tspan></text>
+<text x="20" y="143" xml:space="preserve"><tspan class="t">      the first paragraph under 'About Us' has 9 words, below 40-60 words. Answer-first is a writing</tspan></text>
+<text x="20" y="162" xml:space="preserve"><tspan class="t">        </tspan><tspan class="t">convention, not a proven citation lever. Treat the evidence tag as the limit of the evidence:</tspan></text>
+<text x="20" y="181" xml:space="preserve"><tspan class="t">        </tspan><tspan class="t">OmniRank does not claim this change causes citations or rankings.</tspan></text>
+<text x="20" y="200" xml:space="preserve"><tspan class="t">      </tspan><tspan class="red">before:</tspan><tspan class="t"> The same two founders roast every batch by hand.</tspan></text>
+<text x="20" y="219" xml:space="preserve"><tspan class="t">      </tspan><tspan class="amber">todo:</tspan><tspan class="t">   &lt;!-- OMNIRANK-TODO: [aeo.bluf] the first paragraph under 'About Us' has 9 words; target</tspan></text>
+<text x="20" y="238" xml:space="preserve"><tspan class="t">        </tspan><tspan class="t">40-60 words, and the page has no more text under this heading to build a direct answer from.</tspan></text>
+<text x="20" y="257" xml:space="preserve"><tspan class="t">        </tspan><tspan class="t">Write the answer from facts you can source. --&gt;</tspan></text>
+<text x="20" y="276" xml:space="preserve"><tspan class="t">  </tspan><tspan class="magenta bold">[guideline]</tspan><tspan class="t"> aeo.semantic.main  index.html  (rule 10, info)</tspan></text>
+<text x="20" y="295" xml:space="preserve"><tspan class="t">      No &lt;main&gt; landmark. It marks the content a parser should read; add it by hand, wrapping only the</tspan></text>
+<text x="20" y="314" xml:space="preserve"><tspan class="t">        </tspan><tspan class="t">page's own content. Treat the evidence tag as the limit of the evidence: OmniRank does not claim</tspan></text>
+<text x="20" y="333" xml:space="preserve"><tspan class="t">        </tspan><tspan class="t">this change causes citations or rankings.</tspan></text>
+<text x="20" y="352" xml:space="preserve"><tspan class="t">      (advice only: no diff)</tspan></text>
+<text x="20" y="371" xml:space="preserve"></text>
+<text x="20" y="390" xml:space="preserve"><tspan class="t">  proposed diff (preview only; nothing is written):</tspan></text>
+<text x="20" y="409" xml:space="preserve"><tspan class="t bold">--- a/index.html</tspan></text>
+<text x="20" y="428" xml:space="preserve"><tspan class="t bold">+++ b/index.html</tspan></text>
+<text x="20" y="447" xml:space="preserve"><tspan class="cyan">@@ -13,6 +13,7 @@</tspan></text>
+<text x="20" y="466" xml:space="preserve"><tspan class="t"> &lt;/head&gt;</tspan></text>
+<text x="20" y="485" xml:space="preserve"><tspan class="t"> &lt;body&gt;</tspan></text>
+<text x="20" y="504" xml:space="preserve"><tspan class="t"> &lt;h1&gt;About Us&lt;/h1&gt;</tspan></text>
+<text x="20" y="523" xml:space="preserve"><tspan class="green">+&lt;!-- OMNIRANK-TODO: [aeo.bluf] the first paragraph under 'About Us' has 9 words; target 40-60 words,</tspan></text>
+<text x="20" y="542" xml:space="preserve"><tspan class="t">  </tspan><tspan class="green">and the page has no more text under this heading to build a direct answer from. Write the answer from</tspan></text>
+<text x="20" y="561" xml:space="preserve"><tspan class="t">  </tspan><tspan class="green">facts you can source. --&gt;</tspan></text>
+<text x="20" y="580" xml:space="preserve"><tspan class="t"> &lt;div class="answer-block" data-speakable&gt;</tspan></text>
+<text x="20" y="599" xml:space="preserve"><tspan class="t"> Trailhead Coffee Roasters started in 2019 when two home roasters outgrew their kitchen setup and moved</tspan></text>
+<text x="20" y="618" xml:space="preserve"><tspan class="t">   </tspan><tspan class="t">into a converted garage in southeast Portland. Today the same two people still run every roast by</tspan></text>
+<text x="20" y="637" xml:space="preserve"><tspan class="t">   </tspan><tspan class="t">hand, tasting each batch before it ships to a customer.</tspan></text>
+<text x="20" y="656" xml:space="preserve"><tspan class="t"> &lt;/div&gt;</tspan></text>
+</svg>

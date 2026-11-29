@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="854" height="560" viewBox="0 0 854 560" role="img" aria-labelledby="t d">
+<title id="t">omnirank schema validate</title>
+<desc id="d">Terminal screenshot rendered from a real captured run of: omnirank schema validate docs/site/index.html. The text is the program's actual output.</desc>
+<style>
+.bg{fill:#0d1117}.bar{fill:#161b22}.edge{stroke:#30363d}.title{fill:#8b949e}
+.t{fill:#e6edf3}.dim{fill:#8b949e}.red{fill:#ff7b72}.green{fill:#7ee787}
+.amber{fill:#e3b341}.blue{fill:#79c0ff}.cyan{fill:#56d4dd}.magenta{fill:#d2a8ff}
+.bold{font-weight:700}
+@media (prefers-color-scheme: light){
+.bg{fill:#ffffff}.bar{fill:#f6f8fa}.edge{stroke:#d0d7de}.title{fill:#57606a}
+.t{fill:#1f2328}.dim{fill:#6e7781}.red{fill:#cf222e}.green{fill:#116329}
+.amber{fill:#9a6700}.blue{fill:#0550ae}.cyan{fill:#1b7c83}.magenta{fill:#8250df}}
+text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+font-size:13px;white-space:pre}
+</style>
+<rect class="bg edge" x="0.5" y="0.5" width="853" height="559" rx="10" stroke-width="1"/>
+<path class="bar" d="M1 30V11a10 10 0 0 1 10-10h832a10 10 0 0 1 10 10v19z"/>
+<circle cx="20" cy="16" r="6" fill="#ff5f57"/>
+<circle cx="40" cy="16" r="6" fill="#febc2e"/>
+<circle cx="60" cy="16" r="6" fill="#28c840"/>
+<text class="title" x="427" y="20" text-anchor="middle" style="font-size:12px">omnirank schema validate</text>
+<text x="20" y="48" xml:space="preserve"><tspan class="green bold">$ </tspan><tspan class="t bold">omnirank schema validate docs/site/index.html</tspan></text>
+<text x="20" y="67" xml:space="preserve"><tspan class="dim"># capture: local file, no network; exit 0</tspan></text>
+<text x="20" y="86" xml:space="preserve"><tspan class="t">Validated 3 JSON-LD block(s) from docs/site/index.html</tspan></text>
+<text x="20" y="105" xml:space="preserve"><tspan class="green bold">VALID: no structural or vocabulary errors found</tspan></text>
+<text x="20" y="124" xml:space="preserve"><tspan class="amber bold">NOT ELIGIBLE (7): valid markup that lacks properties Google's documentation requires or recommends</tspan></text>
+<text x="20" y="143" xml:space="preserve"><tspan class="t">  </tspan><tspan class="amber bold">(tables dated 2026-11-29)</tspan></text>
+<text x="20" y="162" xml:space="preserve"><tspan class="t">  </tspan><tspan class="amber bold">[recommended]</tspan><tspan class="t"> $.@graph[0]: Organization is missing 'logo' (recommended by Google's Organization</tspan></text>
+<text x="20" y="181" xml:space="preserve"><tspan class="t">    </tspan><tspan class="t">documentation)</tspan></text>
+<text x="20" y="200" xml:space="preserve"><tspan class="t">  </tspan><tspan class="amber bold">[recommended]</tspan><tspan class="t"> $.@graph[0]: Organization is missing 'address' (recommended by Google's Organization</tspan></text>
+<text x="20" y="219" xml:space="preserve"><tspan class="t">    </tspan><tspan class="t">documentation)</tspan></text>
+<text x="20" y="238" xml:space="preserve"><tspan class="t">  </tspan><tspan class="amber bold">[recommended]</tspan><tspan class="t"> $.@graph[0]: Organization is missing 'contactPoint' (recommended by Google's</tspan></text>
+<text x="20" y="257" xml:space="preserve"><tspan class="t">    </tspan><tspan class="t">Organization documentation)</tspan></text>
+<text x="20" y="276" xml:space="preserve"><tspan class="t">  </tspan><tspan class="amber bold">[recommended]</tspan><tspan class="t"> $.@graph[1]: WebSite is missing 'alternateName' (recommended by Google's WebSite</tspan></text>
+<text x="20" y="295" xml:space="preserve"><tspan class="t">    </tspan><tspan class="t">documentation)</tspan></text>
+<text x="20" y="314" xml:space="preserve"><tspan class="t">  </tspan><tspan class="red bold">[required]</tspan><tspan class="t"> $.@graph[0]: SoftwareApplication is missing 'offers.price' (required by Google's</tspan></text>
+<text x="20" y="333" xml:space="preserve"><tspan class="t">    </tspan><tspan class="t">SoftwareApplication documentation)</tspan></text>
+<text x="20" y="352" xml:space="preserve"><tspan class="t">  </tspan><tspan class="red bold">[required]</tspan><tspan class="t"> $.@graph[0]: SoftwareApplication is missing 'aggregateRating|review' (required by Google's</tspan></text>
+<text x="20" y="371" xml:space="preserve"><tspan class="t">    </tspan><tspan class="t">SoftwareApplication documentation)</tspan></text>
+<text x="20" y="390" xml:space="preserve"><tspan class="t">  </tspan><tspan class="amber bold">[recommended]</tspan><tspan class="t"> $.@graph[0]: SoftwareApplication is missing 'operatingSystem' (recommended by Google's</tspan></text>
+<text x="20" y="409" xml:space="preserve"><tspan class="t">    </tspan><tspan class="t">SoftwareApplication documentation)</tspan></text>
+<text x="20" y="428" xml:space="preserve"><tspan class="dim bold">Notes</tspan></text>
+<text x="20" y="447" xml:space="preserve"><tspan class="t">  Eligibility tables were transcribed on 2026-11-29 from Google's documentation and were not re-verified</tspan></text>
+<text x="20" y="466" xml:space="preserve"><tspan class="t">    </tspan><tspan class="t">at runtime; meeting them does not promise a rich result.</tspan></text>
+<text x="20" y="485" xml:space="preserve"><tspan class="t">  no Google rich-result requirements are embedded for SoftwareSourceCode; nothing was checked for</tspan></text>
+<text x="20" y="504" xml:space="preserve"><tspan class="t">    </tspan><tspan class="t">eligibility</tspan></text>
+<text x="20" y="523" xml:space="preserve"><tspan class="t">  3 JSON-LD scripts found; OmniRank emits one per page</tspan></text>
+</svg>

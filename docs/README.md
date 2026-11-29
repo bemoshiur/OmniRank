@@ -10,6 +10,8 @@ Where a claim could not be verified, it was left out rather than guessed; see
 
 | Page | What it covers |
 |---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | How the modules fit: the Source → Sweep → Prescribe → Apply → Track pipeline, connectors, MCP and the safety rails (Mermaid) |
+| [GITHUB_SETUP.md](GITHUB_SETUP.md) | Repository description, topics, social preview and Discussions settings, with the `gh` commands to apply them |
 | [getting-started.md](getting-started.md) | Zero-to-first-audit: install, run one audit, read the result, exit codes |
 | [configuration.md](configuration.md) | Every `omnirank.config.json` field, generated from the JSON Schema, with a complete example |
 | [audit-guide.md](audit-guide.md) | The `audit` skill and CLI in depth: every gate, the scoring formula, a worked example |

@@ -1,0 +1,8 @@
+$ omnirank geo https://trailhead.example/ --out public
+# capture: scripts/fixtures/demo-site served by an in-process mock transport (no network); exit 0
+omnirank: geo.license is not set, so no reuse licence was granted (the citation block states none). Set "geo": {"license": "<licence>"} in your config to grant reuse rights, or "geo": {"license": "none"} to make the no-grant choice explicit and silence this notice.
+  wrote public/llms.txt
+  wrote public/llms-full.txt
+  wrote public/facts.json
+  These must be physical files. Never serve them from a dynamic route.
+  llms.txt and llms-full.txt are [experimental] agent/developer-convenience files, not a ranking or citation lever.
