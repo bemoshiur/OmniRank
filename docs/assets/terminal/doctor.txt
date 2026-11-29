@@ -1,6 +1,6 @@
 $ omnirank doctor --offline
 # capture: empty directory, credential variables unset, HOME shown as ~; no network; exit 0
-OmniRank 0.4.0 — doctor
+OmniRank 0.5.0 — doctor
   python                                         ok  3.14.7
   dependency httpx                               ok  0.29.0
   dependency beautifulsoup4                      ok  4.15.0

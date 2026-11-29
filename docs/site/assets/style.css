@@ -20,6 +20,8 @@ body {
 header.site, main, footer.site { max-width: 62rem; margin: 0 auto; padding: 0 1rem; }
 header.site { padding-top: 1rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); }
 header.site .brand { font-weight: 700; font-size: 1.25rem; color: var(--fg); text-decoration: none; }
+header.site .brand { display: inline-flex; align-items: center; gap: .5rem; }
+header.site .brand img { display: block; }
 nav ul { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
 nav a { color: var(--accent); }
 nav a[aria-current="page"] { color: var(--fg); font-weight: 700; text-decoration: none; }
