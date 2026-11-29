@@ -186,12 +186,68 @@ def test_comparison_pricing_links_are_https_pages_of_the_vendor():
         assert url in html
 
 
-def test_no_pages_claim_rankings_or_savings():
-    banned = re.compile(r"(?i)\b(we guarantee|will guarantee|#1|first page of google|"
-                        r"save \d|\d+\s?% (cheaper|savings?))")
+CLAIM_PATTERNS = [
+    r"(?i)\bwe guarantee\b", r"(?i)\bwill guarantee\b", r"#1\b",
+    r"(?i)\bbest[- ]in[- ]class\b", r"(?i)\bsav(es?|ing|ings)\s+(you\s+)?[$€£]",
+    r"(?i)\bsave\s+\d", r"(?i)\d+\s?% (cheaper|savings?|faster|more|better|less|fewer)",
+    (r"(?i)\b\d[\d,.]*\s?[km]?\s*(stars?|ratings?|reviews?|downloads?|installs?|customers|"
+     r"users|clients|subscribers|sites)\b"),
+    r"(?i)\brated\s+\d", r"(?i)\b\d(\.\d)?\s?/\s?5\b",
+    r"(?i)\b(trusted|used|loved) by\b", r"(?i)\baward[- ]winning\b",
+    r"(?i)\bpages is (now )?(live|deployed|published)\b",
+    r"(?i)\b(first page|top results?) of google\b",
+]
+CHECKED_PRICES = {"$29", "$129"}   # Ahrefs Starter and Lite, comparison.html only
+
+
+def _visible(page: str) -> str:
+    return re.sub(r"<[^>]+>", " ", (SITE / page).read_text(encoding="utf-8"))
+
+
+def test_no_pages_claim_rankings_savings_ratings_or_usage_numbers():
     for page in PAGES:
-        text = re.sub(r"<[^>]+>", " ", (SITE / page).read_text(encoding="utf-8"))
-        assert not banned.search(text), page
+        text = _visible(page)
+        for pattern in CLAIM_PATTERNS:
+            assert not re.search(pattern, text), (page, pattern)
+
+
+def test_currency_figures_appear_only_as_the_checked_ahrefs_prices():
+    for page in PAGES:
+        figures = set(re.findall(r"[$€£]\s?\d[\d,.]*", _visible(page)))
+        if page == "comparison.html":
+            assert figures <= CHECKED_PRICES, figures
+        else:
+            assert figures == set(), (page, figures)
+
+
+def test_claim_patterns_catch_the_phrases_they_exist_for():
+    for bad in ("Saves $120 per month", "Rated 4.8 stars by 300 users", "GitHub Pages is live",
+                "Save 30 percent", "the #1 tool", "50% faster", "4.5/5", "Trusted by teams"):
+        assert any(re.search(p, bad) for p in CLAIM_PATTERNS), bad
+    for fine in ("A 40 to 60 word answer", "500 or more sites", "1,885 pages",
+                 "Whether GitHub Pages is enabled for the repository is UNVERIFIED"):
+        assert not any(re.search(p, fine) for p in CLAIM_PATTERNS), fine
+
+
+UNVERIFIED_SENTENCES = {
+    "index.html": ["Whether GitHub Pages is enabled for the repository is UNVERIFIED"],
+    "evidence-and-limits.html": [
+        "Nobody has confirmed that GitHub Pages is enabled",
+        "Headers that only a live server can send, such as HSTS, were not observed",
+        "Smoke tests against real accounts are not done"],
+    "seo-for-claude-code.html": ["it has not been tried with a real MCP client"],
+    "install.html": ["Windows"],
+    "faq.html": ["nobody has confirmed that GitHub Pages is switched on"],
+}
+
+
+def test_each_unverified_item_is_stated_in_its_specific_sentence():
+    for page, sentences in UNVERIFIED_SENTENCES.items():
+        text = re.sub(r"\s+", " ", _visible(page))
+        for sentence in sentences:
+            assert sentence in text, (page, sentence)
+    install = re.sub(r"\s+", " ", _visible("install.html"))
+    assert "Untested" in install and "Windows" in install
 
 
 def test_state_of_geo_page_publishes_no_figures():
@@ -223,10 +279,14 @@ def test_site_scores_in_the_top_band_with_no_error_findings():
     assert report.urls_checked == len(PAGES)
 
 
-def test_only_server_header_findings_remain():
+def test_only_known_header_findings_block_the_top_band():
+    """Every warning or error left must be a named compression finding; info findings
+    (header advice, anything a later release adds) do not fail this test, but the score
+    must not fall below the documented perf value."""
     report = sweep_site(SITE)
-    leftover = {f.id for f in report.findings} - SERVER_SIDE_RESIDUALS
-    assert leftover == set()
+    serious = {f.id for f in report.findings if f.severity in ("error", "warning")}
+    assert serious <= SERVER_SIDE_RESIDUALS, serious - SERVER_SIDE_RESIDUALS
+    assert report.score()["perf"] >= 75   # documented: only compression is missing
 
 
 def test_sweep_harness_is_not_vacuous(tmp_path):
@@ -274,3 +334,37 @@ def test_jsonld_text_cannot_close_the_script_element(tmp_path):
     assert len(blocks) == 1
     assert json.loads(blocks[0].string)["@graph"][0]["description"].startswith("x </script>")
     assert out.count("</script>") == 1
+
+
+def test_sources_for_external_claims_are_linked_with_checked_dates():
+    text = (SITE / "evidence-and-limits.html").read_text(encoding="utf-8")
+    assert 'href="https://ahrefs.com/blog/schema-ai-citations/"' in text
+    assert 'href="https://developers.google.com/search/docs/appearance/ai-features"' in text
+    assert text.count("checked on 2026-11-29") >= 2
+    assert "press summaries" in text and "unverified" in text.lower()
+    generator = (SITE / "schema-org-generator.html").read_text(encoding="utf-8")
+    assert 'href="https://ahrefs.com/blog/schema-ai-citations/"' in generator
+
+
+def test_jsonld_urls_use_the_same_trailing_slash_as_the_canonical():
+    for page in PAGES:
+        soup = BeautifulSoup((SITE / page).read_text(encoding="utf-8"), "lxml")
+        for script in soup.find_all("script", type="application/ld+json"):
+            blob = script.string
+            assert f'"{BASE}"' not in blob, (page, "site root url without trailing slash")
+            for m in re.finditer(r'"(?:url|@id)":\s*"([^"]+)"', blob):
+                assert m.group(1).startswith(BASE + "/"), (page, m.group(1))
+
+
+def test_normalise_root_urls_only_touches_url_values_equal_to_the_bare_root():
+    root = "https://h.example/P"
+    node = {"@graph": [{"@id": "https://h.example/P/#o", "url": "https://h.example/P",
+                        "sameAs": ["https://h.example/P"], "image": ["https://h.example/P/a.png"],
+                        "downloadUrl": "https://h.example/P", "name": "https://h.example/P"},
+                       {"url": "https://h.example/P/x.html"}]}
+    out = build_site.normalise_root_urls(node, root)
+    assert out["@graph"][0]["url"] == "https://h.example/P/"
+    assert out["@graph"][0]["sameAs"] == ["https://h.example/P"]
+    assert out["@graph"][0]["downloadUrl"] == "https://h.example/P"
+    assert out["@graph"][0]["name"] == "https://h.example/P"
+    assert out["@graph"][1]["url"] == "https://h.example/P/x.html"

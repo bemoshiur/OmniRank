@@ -79,3 +79,33 @@ def test_integration_notes_have_the_three_sections():
     for needle in ("CHANGELOG", "README", "ROADMAP", "AGENTS.md", "CLI registration"):
         assert needle in text, needle
     assert "UNVERIFIED" in text
+
+
+def test_pages_deployment_instructions_are_correct_and_the_example_is_inert():
+    notes = (DOCS / "integration" / "pages.md").read_text(encoding="utf-8")
+    assert "source to the `docs/site` folder" not in notes
+    assert "only offers `/` or `/docs`" in notes
+    assert "GitHub Actions" in notes and "pages-deploy.workflow.yml.example" in notes
+    assert "assume the site is served at https://bemoshiur.github.io/OmniRank/" in notes
+    example = DOCS / "integration" / "pages-deploy.workflow.yml.example"
+    text = example.read_text(encoding="utf-8")
+    assert "path: docs/site" in text and "UNRUN" in text
+    assert "actions/deploy-pages" in text and "actions/upload-pages-artifact" in text
+    # nothing may deploy by itself
+    assert not list((ROOT / ".github" / "workflows").glob("*pages*"))
+    assert example.suffix == ".example"
+
+
+def test_pages_source_instruction_is_correct_and_the_workflow_is_an_unrun_example():
+    text = (DOCS / "integration" / "pages.md").read_text(encoding="utf-8")
+    assert "source to the `docs/site` folder" not in text
+    assert "only offers `/` or `/docs`" in text
+    assert "GitHub Actions" in text and "unrun" in text.lower()
+    assert "https://bemoshiur.github.io/OmniRank/" in text and "canonical" in text.lower()
+    example = DOCS / "integration" / "pages-deploy.workflow.yml.example"
+    body = example.read_text(encoding="utf-8")
+    assert "path: docs/site" in body and "deploy-pages" in body
+    assert "UNRUN" in body
+    # an example must not be live: nothing under .github/workflows deploys the site
+    for wf in (ROOT / ".github" / "workflows").glob("*"):
+        assert "deploy-pages" not in wf.read_text(encoding="utf-8"), wf

@@ -82,9 +82,35 @@ def _generate(type_: str, source_html: str, config: Path, data: dict | None) -> 
         return json.loads(out.getvalue())
 
 
+def _match_root_url(node, root: str):
+    """The generator strips the trailing slash from ``site.url`` (and the config cannot
+    keep it), but the root page's canonical URL, and the sitemap, carry it. A ``url``
+    equal to the slash-less root is rewritten to the canonical form so structured data and
+    canonical agree. Only that exact value changes."""
+    if isinstance(node, dict):
+        return {k: (root + "/" if k == "url" and v == root else _match_root_url(v, root))
+                for k, v in node.items()}
+    if isinstance(node, list):
+        return [_match_root_url(v, root) for v in node]
+    return node
+
+
 def _script(jsonld: dict) -> str:
     body = json.dumps(jsonld, indent=2, ensure_ascii=False).replace("<", "\\u003c")
     return f'<script type="application/ld+json">\n{body}\n</script>'
+
+
+def normalise_root_urls(node, root: str):
+    """The generator strips the trailing slash of ``site.url``, but a project site's root is
+    served (and canonicalised) with one: ``/OmniRank`` redirects to ``/OmniRank/``. Rewrite
+    only ``url`` values that equal the bare root so the JSON-LD agrees with the canonical
+    link. No value is added or invented; every other string is left alone."""
+    if isinstance(node, dict):
+        return {k: (root + "/" if k == "url" and v == root else normalise_root_urls(v, root))
+                for k, v in node.items()}
+    if isinstance(node, list):
+        return [normalise_root_urls(v, root) for v in node]
+    return node
 
 
 def render_page(site: Path, name: str, plan: dict) -> str:
@@ -93,10 +119,11 @@ def render_page(site: Path, name: str, plan: dict) -> str:
         raise BuildError(f"{name} has no omnirank:jsonld markers")
     source = BLOCK.sub(lambda _m: EMPTY_BLOCK, text)
     scripts = []
+    root = load_config(site / "site.config.json").site_url
     for entry in plan["pages"][name]:
         data = plan[entry["data"]] if entry.get("data") else None
         result = _generate(entry["type"], source, site / "site.config.json", data)
-        scripts.append(_script(result["jsonld"]))
+        scripts.append(_script(_match_root_url(result["jsonld"], root)))
     block = "<!-- omnirank:jsonld:start -->\n" + "\n".join(scripts) + \
         "\n<!-- omnirank:jsonld:end -->"
     return BLOCK.sub(lambda _m: block, source)
