@@ -156,8 +156,10 @@ def test_no_substring_false_positives(text):
 
 
 def test_bengali_word_boundaries_respect_vowel_signs():
-    # "ঢাকা" must not match inside "ঢাকাই" (a longer word: the vowel sign ই continues it)
-    assert analysis.find_first("ঢাকাই শাড়ি", ["ঢাকা"]) is None
+    # "ঢাকা" must not match inside a longer word ("ঢাকাওয়ালা": ও is a known ending, but
+    # the word continues after it). "ঢাকাই" (emphatic/adjectival ই) is a known ending.
+    assert analysis.find_first("ঢাকাওয়ালা এসেছে", ["ঢাকা"]) is None
+    assert analysis.find_first("ঢাকাই শাড়ি", ["ঢাকা"]) == 0
     assert analysis.find_first("আমি ঢাকা যাব", ["ঢাকা"]) == 4
     # a mark after the name continues the word (U+09BE is category Mc, not \\w in re)
     assert analysis.find_first("ঢাকাা", ["ঢাকা"]) is None

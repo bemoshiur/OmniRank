@@ -273,6 +273,24 @@ All notable changes to this project are documented here. The format follows
   - Results and redacted raw responses are saved per call in `.omnirank/ai-runs/` and can
     be resumed.
   - Nothing has been run against real provider accounts.
+- Review fixes for `track`:
+  - `--resume` validates every manifest field like fresh input. A tampered manifest
+    (negative, boolean, string, NaN or huge output cap; bad runs, engines, models, brand
+    lists or prompts) is refused with exit 2 and nothing is sent.
+  - Cost arithmetic: estimates and costs are never negative, and non-finite inputs are
+    errors. The running spend only increases.
+  - `--max-cost` is cumulative per run: a resume prints "already spent ~$X" from the saved
+    results and counts it.
+  - Bengali names match with one common case ending (অ্যাকমির, অ্যাকমিকে, অ্যাকমিতে;
+    [heuristic], UNVERIFIED list) but not arbitrary continuations. Latin names stay strict.
+  - `--report` validates saved records, skips and counts invalid ones, and strips control
+    characters from engine names and prompt ids.
+  - History snapshots with NaN/inf numbers are treated as corrupt.
+  - Cross-engine overlap is 0.00 when one engine returned an empty citation list and n/a
+    only when an API returned no citation data (or both lists are empty), with the reason
+    printed.
+  - The OpenAI search-token accounting in usage is marked UNVERIFIED in the estimate
+    output.
 - `omnirank doctor` reports whether the four `track ai` API keys are set (presence only, no
   call, never the value).
 - Config: a new `track` section (`brandAliases`, `brandDomains`, `models`, `pricing`).

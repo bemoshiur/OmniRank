@@ -220,7 +220,7 @@ def test_cross_engine_overlap_is_jaccard_of_cited_domains():
     ov = stats.summarize(rs, BRAND)["overlap"]
     assert ov["gemini|openai"] == pytest.approx(1 / 3)
     assert ov["anthropic|gemini"] is None
-    assert ov["gemini|perplexity"] is None
+    assert ov["gemini|perplexity"] == 0.0         # perplexity returned an empty list
 
 
 def test_wording_never_says_ranking():

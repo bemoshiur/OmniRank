@@ -14,6 +14,7 @@ exact daily rank.
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from datetime import date, timedelta
 from pathlib import Path
@@ -132,6 +133,10 @@ def previous(root: str | Path, cur: dict) -> tuple[dict | None, list[str]]:
         except StorageError:
             notes.append(f"{p.name} is not readable JSON; skipped")
             continue
+        if _valid(data, cur["site"], cur["days"]) and not _finite_numbers(data):
+            notes.append(f"{p.name} holds non-finite numbers (NaN/inf); treated as corrupt "
+                         "and skipped")
+            continue
         if not _valid(data, cur["site"], cur["days"]) or data["end"] != end:
             notes.append(f"{p.name} is not a snapshot of this property/window; skipped")
             continue
@@ -148,7 +153,21 @@ def _index(rows: list) -> dict[str, dict]:
 
 
 def _num(v: object) -> bool:
-    return isinstance(v, int | float) and not isinstance(v, bool)
+    return isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _finite_numbers(snap: dict) -> bool:
+    """Every number in the totals and rows is finite (a tampered NaN/inf is corrupt)."""
+    t = snap.get("totals")
+    if isinstance(t, dict) and not all(_num(t.get(k)) for k in ("clicks", "impressions",
+                                                                 "ctr", "position")):
+        return False
+    for kind in ("queries", "pages"):
+        for r in snap.get(kind, []):
+            if isinstance(r, dict) and any(isinstance(v, float) and not math.isfinite(v)
+                                           for v in r.values()):
+                return False
+    return True
 
 
 def _movers(prev_rows: list, cur_rows: list, top: int) -> dict:
