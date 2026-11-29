@@ -1,0 +1,4 @@
+{"query": "running shoes",
+ "results": [{"url": "https://d.example/shoes", "title": "Running shoes for beginners"},
+             {"url": "https://e.example/best", "title": "Best running shoes"}],
+ "questions": ["How should running shoes fit?"]}
