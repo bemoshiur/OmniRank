@@ -634,6 +634,8 @@ def _build_parser() -> argparse.ArgumentParser:
     add_local_parsers(sub, pack_sub)
     from .report_cmd.runner import add_parsers as add_report_parsers
     add_report_parsers(sub)
+    from .cms.runner import add_parsers as add_cms_parsers
+    add_cms_parsers(sub)
     return parser
 
 
@@ -681,6 +683,11 @@ def main(argv: list[str] | None = None) -> int:
         from .keywords.runner import run_keywords
 
         return run_keywords(args)
+
+    if args.command == "cms":
+        from .cms.runner import run_cms
+
+        return run_cms(args)
 
     if args.command == "mcp":
         from .mcp_server import run_cli
