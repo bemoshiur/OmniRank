@@ -596,6 +596,8 @@ def _build_parser() -> argparse.ArgumentParser:
     add_track_parsers(sub)
     from .mcp_server import add_parser as add_mcp_parser
     add_mcp_parser(sub)
+    from .crawl.runner import add_parser as add_crawl_parser
+    add_crawl_parser(sub)
     return parser
 
 
@@ -643,6 +645,11 @@ def main(argv: list[str] | None = None) -> int:
         from .mcp_server import run_cli
 
         return run_cli(args)
+
+    if args.command == "crawl":
+        from .crawl.runner import run_crawl
+
+        return run_crawl(args)
 
     if args.command == "pack":
         from .packs.runner import run_blog_pack, run_product_pack
