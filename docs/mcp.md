@@ -63,7 +63,9 @@ Not exposed, on purpose, and there is no flag that adds them:
   history on disk; the private-address check there is literal only, with no DNS check);
 - `scanner serve|badge-url` (a network service for anyone who can reach it, not a tool);
 - `connect ga4 ai-referrals` (needs Google credentials, like every `connect` command);
-- `crawl` (not merged).
+- `crawl` (one call sends many requests to a site the caller names, by default up to 500
+  URLs over up to 30 minutes, and writes report files; the egress policy blocks private
+  addresses but does not limit that volume, so a person starts it from a terminal).
 
 A person runs those from a terminal.
 

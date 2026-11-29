@@ -47,6 +47,8 @@ then run `python scripts/sync-skills.py` (`--check` reports drift).
   `--send --yes` unless asked for that exact write. Never write robots/noindex, content,
   status or settings (the connector refuses them anyway).
 - `omnirank monitor --send` opens a GitHub issue or posts to Slack; the default is a dry run.
+- `omnirank crawl <url>` sends many requests to a site the user names (SSRF-guarded): run it
+  only on request; never add `--render`, `--check-external` or `--allow-private-network` unasked.
 - `connect ... submit|delete|add-host|verify|add-sitemap`, `connect indexnow submit|key-file`
   are writes: dry run unless `--send`, then `y/N`. Submit to IndexNow only URLs that really
   changed; never pass `--all-confirmed` on your own. Never run `connect gsc login` for the user,
@@ -65,8 +67,7 @@ then run `python scripts/sync-skills.py` (`--check` reports drift).
 
 ## Skills
 
-- `audit`: SEO, AEO, GEO and crawl-hygiene checks (schema.org, JSON-LD, sitemap, robots,
-  hreflang).
+- `audit`: SEO, AEO, GEO and crawl-hygiene checks (JSON-LD, sitemap, robots, hreflang).
 - `geo-artifacts`: generate and fix `llms.txt` [experimental] (not a ranking or citation
   lever), `llms-full.txt` and `facts.json`.
 

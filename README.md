@@ -500,6 +500,7 @@ Each of these is tested on fixtures and mocked APIs only. The last column says w
 | `omnirank portfolio <dir\|config>` | One table over many sites ([docs/portfolio.md](docs/portfolio.md)) | A config file runs a sweep per site and keeps history on disk | Private-host check is literal only (no DNS) |
 | `omnirank cms wordpress read\|plan\|apply\|undo --site https://…` | Read and (with confirmation) fix SEO titles, descriptions and canonicals through the WordPress REST API ([docs/cms/wordpress.md](docs/cms/wordpress.md)) | `apply`/`undo` **write to a live site**: dry run unless `--send`, confirmed, journaled; try a staging copy first | Mock server only; staging check NOT RUN; Yoast/Rank Math keys UNVERIFIED |
 | `omnirank scanner serve` / `scanner badge-url` | A local, rate-limited public read-only web scanner service and its README badge snippet ([docs/scanner.md](docs/scanner.md)) | Fetches URLs for anyone who can reach it; binds loopback unless `--public` | NOT DEPLOYED: no public instance exists |
+| `omnirank crawl https://example.com/` | Polite site crawl (robots.txt obeyed, identified user-agent, rate limit, same host only, URL/depth/byte/time budgets): redirect chains and loops, broken links, orphans, sitemap diff, exact and near duplicates, hreflang and canonical problems, internal link graph, custom `--extract`; JSON, CSV or SARIF ([docs/crawl.md](docs/crawl.md)) | Sends many GET requests to the site you name (SSRF-guarded: public addresses only unless `--allow-private-network`); writes reports only inside the current directory (`--out`) | No real public site crawled; `--render` NOT RUN against a real Playwright/Chromium; Chromium egress containment UNVERIFIED |
 
 The project site's source is in `docs/site/` (its public address
 <https://bemoshiur.github.io/OmniRank/> is UNVERIFIED until GitHub Pages is enabled); see
@@ -518,7 +519,7 @@ Unreleased. A stdlib-only MCP server exposing read-only tools: `sweep`, `prescri
 (never spends), `naver_check`, and offline tools over files inside the root: `keywords`
 (Search Console CSV only), `logs`, `report` (returns the rendered text, never writes a file),
 `backlinks_import`, `pack_entity` and `pack_local`. `brief`, `track discover`, `cms`,
-`monitor`, `portfolio`, `scanner` and `connect ga4 ai-referrals` are deliberately not exposed
+`monitor`, `portfolio`, `scanner`, `connect ga4 ai-referrals` and `crawl` are deliberately not exposed
 (see [docs/mcp.md](docs/mcp.md)). It cannot write files, undo, log in, call the connectors
 or run paid tracking. Paths are confined to `--root`; URLs to private, loopback and metadata
 addresses are refused (`--allow-private-network` for local development). Tested with a
@@ -748,6 +749,7 @@ applicable, and every command shown was actually run (recorded terminal output w
 | [portfolio.md](docs/portfolio.md) | `omnirank portfolio`: many sites in one table, caps |
 | [cms/wordpress.md](docs/cms/wordpress.md) | `omnirank cms wordpress`: read, plan, confirmed apply and undo over the REST API (mock-tested; staging check NOT RUN) |
 | [scanner.md](docs/scanner.md) | `omnirank scanner`: public read-only web scanner service and README badge (NOT DEPLOYED) |
+| [crawl.md](docs/crawl.md) | `omnirank crawl`: polite site crawler, link graph, redirects, duplicates, hreflang, custom extraction, optional JS rendering (`--render` NOT RUN) |
 | [launch-checklist.md](docs/launch-checklist.md) | Off-repo launch tasks (every item NOT DONE) |
 | [state-of-geo/](docs/state-of-geo/README.md) | State of GEO benchmark method, dataset schema and tooling (no data collected) |
 | [mcp.md](docs/mcp.md) | `omnirank mcp`: the read-only MCP server, its allow-listed tools, path and URL rules, protocol notes, unverified client snippets |
