@@ -217,7 +217,8 @@ class WpClient:
         self.read_interval, self.write_interval = read_interval, write_interval
         self.api = _WpApi(self._auth_token, http=http, sleep=self._sleep, monotonic=monotonic,
                           allowed_hosts=[site.host], auth_scheme="Basic", auth_hint=AUTH_HINT,
-                          max_bytes=MAX_RESPONSE_BYTES, max_retries=3, max_retry_after=120.0)
+                          max_bytes=MAX_RESPONSE_BYTES, max_retries=3, max_retry_after=120.0,
+                          extra_headers={"Cache-Control": "no-cache"})
 
     def _auth_token(self) -> str:
         if self._token is None:

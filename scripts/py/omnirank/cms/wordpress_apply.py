@@ -67,6 +67,7 @@ JOURNAL_KIND = "omnirank-cms-wordpress-journal"
 JOURNAL_VERSION = 1
 DEFAULT_MAX = 50
 UNDOABLE = ("applied", "unknown", "modified-unexpected")
+OPEN = ("applied", "in-progress")        # journal states undo accepts (in-progress: a crash)
 MAX_LINK = 2048
 _SHA = frozenset("0123456789abcdef")
 
@@ -237,6 +238,9 @@ def apply_plan(client: WpClient, plan: dict, *, root: str | Path, send: bool, ye
             def mark(status: str, entry=entry, **extra) -> None:
                 if entry is not None:
                     entry.update(status=status, **extra)
+                    if status == "unknown":
+                        # Same atomic save: a crash after the POST leaves an undoable journal.
+                        record["status"] = "in-progress"
                     jmod.save(jpath, record)
 
             label = f"{change['type']}/{change['id']} {change['field']}"
@@ -286,6 +290,10 @@ def apply_plan(client: WpClient, plan: dict, *, root: str | Path, send: bool, ye
                     raise WpError(f"{label}: {first}, and reading the value back failed "
                                   f"({exc}). The journal marks it UNKNOWN; `undo` checks the "
                                   "live value before restoring anything.") from None
+                if actual is None:
+                    raise WpError(f"{label}: the value read back is unverifiable (missing or "
+                                  "not a string); the journal marks it UNKNOWN and `undo` "
+                                  "checks the live value first")
                 if actual == change["after"]:
                     mark("applied")
                     if failure is not None:
@@ -294,16 +302,22 @@ def apply_plan(client: WpClient, plan: dict, *, root: str | Path, send: bool, ye
                                     "written (verified).")
                     return {"verified": True, "item": f"{change['type']}/{change['id']}",
                             "field": change["field"]}
-                if actual == change["before"]:
-                    mark("not-applied")
-                    if failure is not None:
+                if failure is not None:
+                    if actual == change["before"]:
+                        mark("not-applied")
                         raise failure
-                    raise WpError("WordPress answered 2xx but the value did not change (the "
-                                  "site may ignore this key for REST writes); nothing to undo "
-                                  "for this change")
-                if actual is None:
-                    raise WpError(f"{label}: the read-back value is not a readable string; "
-                                  "the journal marks it UNKNOWN")
+                    # The POST failed and the field holds a THIRD value: someone else wrote it.
+                    mark("conflict", actual=actual)
+                    raise WpError(f"{label}: the write failed ({failure}) and the field now "
+                                  f"holds a third value {_show(actual)} (neither the original "
+                                  f"{_show(change['before'])} nor the planned "
+                                  f"{_show(change['after'])}); probably a concurrent edit. "
+                                  "Journaled as a CONFLICT, which undo never overwrites.")
+                if actual == change["before"]:
+                    raise WpError(f"{label}: WordPress answered 2xx but the value read back is "
+                                  "still the old one (a cache, or the site ignores this key "
+                                  "for REST writes). The journal marks it UNKNOWN; `undo` "
+                                  "checks the live value first.")
                 mark("modified-unexpected", actual=actual)
                 _print(err, f"omnirank: WARNING {label}: the stored value differs from what "
                             f"was sent (the site or a plugin changed it).\n  sent:   "
@@ -351,7 +365,7 @@ def _latest_undoable(root: Path) -> str | None:
             data, _ = _load_journal(root, jid)
         except WpError:
             continue
-        if data.get("status") == "applied":
+        if data.get("status") in OPEN:
             return jid
     return None
 
@@ -383,7 +397,7 @@ def undo(client: WpClient, *, root: str | Path, journal_id: str | None, last: bo
         data, jpath = _load_journal(root, journal_id)
         if data.get("status") == "undone":
             raise WpError(f"journal {journal_id} was already undone")
-        if data.get("status") != "applied":
+        if data.get("status") not in OPEN:
             raise WpError(f"journal {journal_id} has status {data.get('status')!r}; nothing "
                           "it describes is applied")
         if data.get("site") != client.site.base:
@@ -436,6 +450,10 @@ def undo(client: WpClient, *, root: str | Path, journal_id: str | None, last: bo
             _print(out, f"  {label}")
             _print(out, f"    - {_show(expected)}")
             _print(out, f"    + {_show(c['before'])}")
+            if entry.get("status") == "modified-unexpected":
+                _print(out, f"    note: OmniRank sent {_show(c['after'])}, but the site stored "
+                            f"{_show(expected)}; this restore replaces that stored value. It "
+                            "needs your explicit confirmation (y, or --yes).")
 
             def execute(entry=entry, c=c, expected=expected, label=label) -> dict:
                 live = client.get_item(c["type"], c["id"])    # after the y/N, before the POST
@@ -452,11 +470,24 @@ def undo(client: WpClient, *, root: str | Path, journal_id: str | None, last: bo
                 except WpError as exc:
                     raise WpError(f"{label}: could not read the value back ({exc}); the "
                                   "journal still lists it, run undo again to verify") from None
+                if back is None:
+                    raise WpError(f"{label}: the value read back is unverifiable; the journal "
+                                  "still lists it, run undo again to verify")
                 if back != c["before"]:
+                    if back == expected:
+                        raise failure or WpError(f"{label}: WordPress answered 2xx but the "
+                                                 "value was not restored")
                     if failure is not None:
-                        raise failure
-                    raise WpError(f"{label}: WordPress answered 2xx but the value was not "
-                                  "restored")
+                        entry.update(status="conflict", actual=back)
+                        jmod.save(jpath, data)
+                        raise WpError(f"{label}: the restore failed ({failure}) and the field "
+                                      f"now holds a third value {_show(back)}; journaled as a "
+                                      "CONFLICT, not overwritten again.")
+                    entry.update(status="modified-unexpected", actual=back)
+                    jmod.save(jpath, data)
+                    raise WpError(f"{label}: the site stored {_show(back)} instead of the "
+                                  f"original {_show(c['before'])} (a plugin changed it). The "
+                                  "journal records it; run undo again to retry.")
                 entry["status"] = "undone"
                 jmod.save(jpath, data)
                 return {"restored": f"{c['type']}/{c['id']}", "field": c["field"]}

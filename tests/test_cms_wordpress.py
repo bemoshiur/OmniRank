@@ -482,10 +482,11 @@ def test_a_silently_discarded_write_is_reported_not_applied(rx, tmp_path):
     fake.hostile[("POST", "/wp-json/wp/v2/posts/1")] = lambda r: httpx.Response(200, json={})
     code, _, err = run_apply(plan, tmp_path)
     assert code == 2 and len(fake.writes()) == 1
-    assert "did not change" in err
+    assert "still the old one" in err
     data = json.loads(next((tmp_path / ".omnirank/journal/cms-wordpress").glob("*.json"))
                       .read_text())
-    assert data["changes"][0]["status"] == "not-applied"
+    # re-review N4: a 2xx followed by the old value may be a cache; verify later
+    assert data["changes"][0]["status"] == "unknown"
 
 
 @pytest.mark.parametrize("status", [429, 500, 503])
@@ -782,7 +783,7 @@ def test_a_timeout_after_the_server_applied_is_read_back_and_undoable(rx, tmp_pa
         fake.requests.pop()                     # the same request, recorded once already
         raise httpx.ReadTimeout("timed out", request=request)
     fake.hostile[("POST", "/wp-json/wp/v2/posts/1")] = applied_then_timeout
-    run_apply(plan, tmp_path)
+    assert run_apply(plan, tmp_path)[0] == 0                         # committed + verified
     assert len(fake.writes()) == 1                                   # not retried
     data = _journal(tmp_path)
     assert data["changes"][0]["status"] == "applied" and data["status"] == "applied"

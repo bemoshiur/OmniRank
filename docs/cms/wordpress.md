@@ -36,8 +36,10 @@ export OMNIRANK_WP_APP_PASSWORD='abcd efgh ijkl mnop qrst uvwx'
 OmniRank reads the credentials only from these environment variables. It sends them only in the
 `Authorization: Basic` header, only to the host given with `--site`, and only over HTTPS on
 port 443. It never follows redirects. The password and the encoded header value are redacted
-from every message, log and file. Control characters, LRM/RLM/ALM, bidi overrides and
-isolates, and the BOM are never printed raw: they appear as `?` in summaries and URLs, as
+from every message, log and file. Control characters, LRM/RLM/ALM, ZWSP, line and paragraph
+separators, bidi overrides and isolates, word joiners and invisible operators, the BOM,
+interlinear annotation controls and tag characters are never printed raw, including the result
+JSON printed after a write: they appear as `?` in summaries and URLs, as
 `\uXXXX` escapes in request bodies and the action log. ZWJ and ZWNJ are kept, because Bengali
 needs them. Revoke the Application Password in WordPress when you no
 longer need it.
@@ -143,16 +145,25 @@ must be an https URL on the same site.
   over 120 s stops the run. There is a pause between requests: 0.2 s between reads, 1 s
   between writes. A plan with more than `--max` changes (default 50) is refused.
 - **Verified, and journaled truthfully.** Each change is journaled as `unknown` before the
-  POST is sent. Afterwards the value is ALWAYS read back, even after a 5xx error, a timeout or
-  a 2xx answer that is not JSON (for example a PHP notice), and the read-back decides the
-  status:
-  - the value OmniRank sent: `applied`;
-  - the old value: `not-applied`, including a 2xx that changed nothing;
-  - anything else: `modified-unexpected`, with a warning that prints both values and the stored
-    value recorded. Plugins may sanitise values, for example `&` becomes `&amp;`.
+  POST is sent. The journal status becomes `in-progress` in the same atomic save, so even a
+  hard crash leaves a journal that `undo` accepts. Afterwards the value is ALWAYS read back,
+  with `Cache-Control: no-cache`, even after a 5xx error, a timeout or a 2xx answer that is not
+  JSON (for example a PHP notice). The read-back decides the status:
+  - the value OmniRank sent: `applied`. If the server answered with an error, the exit code is
+    still 0 and a warning says the value WAS written.
+  - POST failed, old value: `not-applied`.
+  - POST failed, a THIRD value: `conflict`. This is probably a concurrent human edit. The exit
+    code is 2, the log says `failed`, all three values are printed, and undo never overwrites
+    it.
+  - 2xx, old value: `unknown` (exit 2). It may be a cache, or the site ignoring the key; undo
+    checks it later.
+  - 2xx, a third value: `modified-unexpected`. A plugin sanitised the value (for example `&`
+    became `&amp;`). The stored value is recorded and both values are printed. Undoing it asks
+    for explicit confirmation (`y`, or `--yes`) and shows the stored value it will replace.
+  - unreadable: `unknown` ("unverifiable").
 
-  If the read-back fails, the change stays `unknown`. `applied`, `unknown` and
-  `modified-unexpected` can all be undone.
+  `applied`, `unknown` and `modified-unexpected` can be undone. If undo meets its own sanitised
+  read-back, it records the new stored value and stays restorable.
 - **Journal and undo.** `.omnirank/journal/cms-wordpress/<id>.json` records each value before
   and after the write. It is created before the first request. `undo` first checks that every
   value is still exactly what OmniRank wrote (or the recorded stored value). If any value was
@@ -167,6 +178,14 @@ canonical becomes stale and must be updated by hand. Yoast SEO already outputs a
 canonical by default. A missing canonical on a Yoast site therefore usually means the head output
 was changed (by a theme, a filter or caching), and pinning a value is often redundant. Check
 the page source before applying such a change.
+
+## Caches
+
+Read-backs send `Cache-Control: no-cache`. A proxy or plugin that ignores that header and
+serves a stale copy can still mislead the read-back. A stale "old value" is recorded as
+`unknown`. If undo later meets the same stale copy, it would close the entry as "still at
+the original" without writing. Disable page and object caching for `/wp-json/` on the staging
+site you test with.
 
 ## Sites given as an IP address
 
