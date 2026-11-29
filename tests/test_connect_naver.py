@@ -255,7 +255,7 @@ def test_html_no_feed_no_ko_are_info_findings(tmp_path):
     res = naver.scan_html(tmp_path)
     got = {x["id"]: x for x in res["findings"]}
     assert got["naver.feed.none"]["severity"] == "info"
-    assert got["naver.ko.none"]["evidence"] == "[heuristic]"
+    assert got["naver.ko.none"]["evidence"] == "[experimental]"
     assert "regardless" in got["naver.ko.none"]["message"] or "only matters" in got["naver.ko.none"]["message"]
 
 
@@ -300,7 +300,7 @@ def test_readiness_autodetects_files_and_is_report_only(tmp_path):
     assert "does not call any Naver service" in res["note"]
     assert "ranking" in res["note"]
     for f in res["findings"]:
-        assert f["evidence"] in ("[standard]", "[guideline]", "[heuristic]")
+        assert f["evidence"] in ("[standard]", "[guideline]", "[experimental]")
         assert f["severity"] in ("info", "warning", "error")
 
 
@@ -389,3 +389,25 @@ def test_html_scan_does_not_enter_symlinked_directories(tmp_path):
     root.mkdir()
     (root / "linked").symlink_to(outside, target_is_directory=True)
     assert naver.scan_html(root)["facts"]["files_scanned"] == 0
+
+
+def test_every_naver_finding_tag_is_one_of_the_four_evidence_tags(tmp_path):
+    from omnirank.packs.model import EVIDENCE_TAGS
+    findings = []
+    (tmp_path / "dir.xml").mkdir()
+    findings += naver.check_sitemap(tmp_path / "dir.xml")["findings"]         # unreadable
+    write(tmp_path / "robots.txt", "User-agent: *\nDisallow: /\n")
+    robots = naver.check_robots(tmp_path / "robots.txt")
+    findings += robots["findings"]                                            # blocks
+    write(tmp_path / "index.html", "<html lang='en'><head></head></html>")
+    findings += naver.scan_html(tmp_path)["findings"]                         # no feed, no ko
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    findings += naver.scan_html(empty)["findings"]                            # no html
+    findings += naver.readiness(empty)["findings"]
+    assert {"naver.sitemap.unreadable", "naver.robots.blocks", "naver.feed.none",
+            "naver.ko.none", "naver.html.none"} <= ids(findings)
+    for f in findings:
+        assert f["evidence"] in EVIDENCE_TAGS, f
+    for token in robots["facts"]["tokens"]:
+        assert token["evidence"] in EVIDENCE_TAGS and token["token_verified"] is False
