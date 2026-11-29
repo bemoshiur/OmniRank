@@ -40,7 +40,7 @@ from ..connect.constants import GOOGLE_API_HOSTS, SCOPE_GSC_READONLY
 from ..connect.gsc import GscClient, GscError, validate_property
 from ..connect.http import ApiClient, ApiError
 from ..connect.secrets import redact
-from . import ai_prompts, analysis, cost, engines, history, stats, storage
+from . import ai_prompts, analysis, cost, engines, estimate_view, history, stats, storage
 from . import constants as C
 
 MIN_RUNS = 5
@@ -289,6 +289,9 @@ def run_ai(args, root: Path) -> int:
         return 0
     max_cost = cost.parse_max_cost(args.max_cost)
     max_output = _max_output(args.max_output_tokens)
+    budget = estimate_view.parse_budget(args.budget) if args.budget is not None else None
+    if budget is not None:
+        args.estimate = True            # a budget what-if never sends or saves anything
     raw = _config(root, args.config)
     track_cfg = (raw or {}).get("track")
     done: set[tuple[str, str, int]] = set()
@@ -316,10 +319,24 @@ def run_ai(args, root: Path) -> int:
     est = cost.estimate_batch(prompts, prices, runs=runs, max_output=max_output, done=done)
     info = sys.stderr if args.json else sys.stdout      # keep stdout pure JSON with --json
     if args.json and args.estimate:
+        extra = {"estimate_details": {
+            "tokens": estimate_view.engine_tokens(prompts, prices, runs=runs,
+                                                  max_output=max_output, done=done),
+            "confidence": estimate_view.confidence(est),
+            "assumptions": estimate_view.assumptions(prices, max_output=max_output)}}
+        if budget is not None:
+            extra["budget_what_if"] = estimate_view.what_if(prompts, prices, budget,
+                                                            max_output=max_output)
         print(json.dumps({"estimate": est, "max_cost_usd": max_cost,
-                          "pricing_warning": C.PRICING_WARNING}, indent=2, ensure_ascii=False))
+                          "pricing_warning": C.PRICING_WARNING, **extra},
+                         indent=2, ensure_ascii=False))
         return 0
     print(cost.format_estimate(est), file=info)
+    print(estimate_view.format_details(prompts, prices, est, runs=runs, max_output=max_output,
+                                       done=done), file=info)
+    if budget is not None:
+        print("\n" + estimate_view.format_what_if(
+            estimate_view.what_if(prompts, prices, budget, max_output=max_output)), file=info)
     if args.estimate:
         print("Estimate only: nothing was sent and nothing was saved.", file=info)
         return 0
@@ -497,6 +514,9 @@ def run_track(args: argparse.Namespace) -> int:
             raise UsageError(f"--root {root} is not a directory")
         if args.track_command == "ai":
             return run_ai(args, root)
+        if args.track_command == "discover":
+            from .discover_cli import run_discover
+            return run_discover(args, root)
         return run_search(args, root)
     except (UsageError, history.HistoryError, ai_prompts.PromptError, cost.CostError,
             storage.StorageError, GscError, google_auth.AuthError, ApiError,
@@ -545,6 +565,9 @@ def add_parsers(sub) -> None:
     ai.add_argument("--max-output-tokens", type=int, default=C.DEFAULT_MAX_OUTPUT_TOKENS,
                     help=f"Answer length cap sent to every engine (default "
                          f"{C.DEFAULT_MAX_OUTPUT_TOKENS})")
+    ai.add_argument("--budget", metavar="USD",
+                    help="What-if: print how many runs of the prompt set fit this budget "
+                         "(implies --estimate: no key needed, nothing sent or saved)")
     ai.add_argument("--yes", action="store_true",
                     help="Confirm the spend in advance (the estimate is still printed)")
     ai.add_argument("--brand", help="Brand name (default: site.name in the config)")
@@ -557,3 +580,5 @@ def add_parsers(sub) -> None:
                                                 "<root>/.omnirank/ai-runs/)")
     ai.add_argument("--config", help="Config file (default <root>/omnirank.config.json)")
     ai.add_argument("--json", action="store_true", help="Emit JSON")
+    from .discover_cli import add_parser as add_discover_parser
+    add_discover_parser(tsub)
