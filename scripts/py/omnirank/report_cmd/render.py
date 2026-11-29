@@ -38,13 +38,15 @@ MAX_EXAMPLES = 3
 SEVERITY_RANK = {"error": 0, "warning": 1, "info": 2}
 SEVERITY_LABEL = {"error": "Error", "warning": "Warning", "info": "Info"}
 
+# [experimental] example: llms.txt, which is not a ranking or citation lever
+_EXPERIMENTAL_TEXT = "no solid evidence (for example llms.txt, not a ranking or citation lever)."
 EVIDENCE = (
     ("[standard]", ("required by a spec or search-engine documentation (robots, sitemap, "
                     "canonical, valid JSON-LD).")),
     ("[guideline]", "stated in official docs but advisory."),
     ("[correlational]", ("studies show association only (freshness, semantic HTML, brand "
                          "mentions); not a proven cause of ranking or citation.")),
-    ("[experimental]", "no solid evidence (for example llms.txt as a citation lever)."),
+    ("[experimental]", _EXPERIMENTAL_TEXT),
 )
 EVIDENCE_NOTE = ("The sweep report does not store an evidence tag per finding, so none is "
                  "assigned to individual rows here. Read the tags as how much weight a "

@@ -12,7 +12,7 @@ Generated parts (everything else in docs/site is hand-written):
 * ``sitemap.xml`` from the pages' canonical URLs;
 * ``llms.txt``, ``llms-full.txt`` and ``facts.json`` through ``omnirank.geo_artifacts``,
   with the build date pinned to ``asOf`` in the plan so the output never depends on the
-  clock, and ``llms.txt`` marked ``[experimental]``.
+  clock, and ``llms.txt`` marked ``[experimental]`` (not a ranking or citation lever).
 
 No network is used.
 """
@@ -45,8 +45,9 @@ BLOCK = re.compile(
     r"<!-- omnirank:jsonld:start -->.*?<!-- omnirank:jsonld:end -->", re.DOTALL)
 EMPTY_BLOCK = "<!-- omnirank:jsonld:start -->\n<!-- omnirank:jsonld:end -->"
 EXPERIMENTAL_NOTE = (
-    "> [experimental] A developer and agent convenience. This file is not a ranking or "
-    "citation lever; see evidence-and-limits.html.")
+    "> [experimental] A developer and agent convenience. "
+    "This file is not a ranking or citation lever; see evidence-and-limits.html.")
+# llms.txt / llms-full.txt are [experimental] and not a ranking or citation lever.
 GENERATED_STATIC = ("sitemap.xml", "llms.txt", "llms-full.txt", "facts.json")
 
 
@@ -170,6 +171,7 @@ def render_geo(site: Path, plan: dict) -> dict[str, str]:
     pages = _pages(site, plan, plan.get("answerSelector", ".answer-block"))
     facts = build_facts(config)
     facts["generatedAt"] = f"{plan['asOf']}T00:00:00Z"
+    # [experimental] llms.txt / llms-full.txt: not a ranking or citation lever (note added)
     return {
         "llms.txt": _mark_experimental(build_llms_txt(config, pages)) + "\n",
         "llms-full.txt": _mark_experimental(build_llms_full(config, pages)) + "\n",

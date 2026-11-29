@@ -64,7 +64,7 @@
 <tr><th scope="row"><code>schema</code></th><td><code>generate</code>, <code>validate</code> and <code>list</code> for schema.org JSON-LD. Values are emitted only with a recorded source.</td><td>Nothing (prints to stdout)</td></tr>
 <tr><th scope="row"><code>aeo</code></th><td>Checks one page against twelve on-page answer-engine rules and proposes sourced diffs.</td><td>Nothing</td></tr>
 <tr><th scope="row"><code>pack</code></th><td><code>blog</code> and <code>product</code> read-only checks for a blog directory or an AI and software product repository.</td><td>Nothing</td></tr>
-<tr><th scope="row"><code>geo</code></th><td>Generates <code>llms.txt</code>, <code>llms-full.txt</code> and <code>facts.json</code> from a site.</td><td>Those three files</td></tr>
+<tr><th scope="row"><code>geo</code></th><td>Generates <code>llms.txt</code> [experimental] (not a ranking or citation lever), <code>llms-full.txt</code> and <code>facts.json</code> from a site.</td><td>Those three files</td></tr>
 <tr><th scope="row"><code>connect</code></th><td>Search Console, GA4, Bing Webmaster, IndexNow, Yandex and a Naver checklist. Reads by default; writes are dry runs unless <code>--send</code> and need confirmation.</td><td>Provider-side, only when confirmed</td></tr>
 <tr><th scope="row"><code>doctor</code></th><td>Checks Python, dependencies, configuration and credentials. Never prints a secret.</td><td>Nothing unless <code>--fix-gitignore</code> is confirmed</td></tr>
 <tr><th scope="row"><code>track</code></th><td>Search Console history deltas, and with <code>track ai</code> and your own API keys, samples AI answers for your brand. Prints a cost estimate and asks before spending.</td><td>Local files under <code>.omnirank/</code></td></tr>
