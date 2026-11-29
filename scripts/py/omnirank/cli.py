@@ -628,6 +628,8 @@ def _build_parser() -> argparse.ArgumentParser:
     add_mcp_parser(sub)
     from .brief.runner import add_parser as add_brief_parser
     add_brief_parser(sub)
+    from .logs.runner import add_parser as add_logs_parser
+    add_logs_parser(sub)
     return parser
 
 
@@ -685,6 +687,10 @@ def main(argv: list[str] | None = None) -> int:
         from .brief.runner import run_brief
 
         return run_brief(args)
+    if args.command == "logs":
+        from .logs.runner import run_logs
+
+        return run_logs(args)
 
     if args.command == "pack":
         from .packs.runner import run_blog_pack, run_product_pack

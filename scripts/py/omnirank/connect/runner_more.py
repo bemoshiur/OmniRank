@@ -183,9 +183,14 @@ def _ga4_sc_link(args, root: Path) -> int:
     return 0
 
 
+def _ga4_ai_referrals(args, root: Path) -> int:
+    from .runner_ga4_ai import run
+    return run(args, root, _ga4_client, _emit)
+
+
 GA4 = {"login": _ga4_login, "tags": _ga4_tags, "report": _ga4_report,
        "streams": _ga4_streams, "key-events": _ga4_key_events,
-       "search-console-link": _ga4_sc_link}
+       "search-console-link": _ga4_sc_link, "ai-referrals": _ga4_ai_referrals}
 
 
 # --- bing ---------------------------------------------------------------------------------------
@@ -413,6 +418,8 @@ def add_parsers(csub) -> None:
         sp.add_argument("--property", required=True)
         if name != "search-console-link":
             sp.add_argument("--json", action="store_true")
+    from .runner_ga4_ai import add_parser as add_ai_referrals_parser
+    add_ai_referrals_parser(gsub, _root)
 
     b = csub.add_parser("bing", help=f"Bing Webmaster Tools (API key from "
                                      f"{bing.ENV_BING_KEY}; writes are dry runs unless --send)")
