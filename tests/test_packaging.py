@@ -71,12 +71,15 @@ def test_entry_point():
 
 
 def test_install_docs_are_truthful():
+    # v0.5.0 is on PyPI: the docs lead with `pip install omnirank` and keep the git install
+    # as the way to try unreleased code. They must not still claim it is unpublished.
     for name in ("README.md", "docs/getting-started.md"):
         text = (ROOT / name).read_text()
+        assert "pip install omnirank" in text, name
+        assert "uvx omnirank sweep https://example.com" in text, name
         assert f'pip install "{GIT_URL}"' in text, name
-        assert f'uvx --from "{GIT_URL}" omnirank sweep https://example.com' in text, name
-        assert "PyPI: not published yet" in text, name
-        assert "uvx omnirank " not in text, name
+        assert "PyPI: not published yet" not in text, name
+        assert "not on PyPI yet" not in text, name
 
 
 def test_packaged_config_schema_matches_root_copy():

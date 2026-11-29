@@ -192,9 +192,9 @@ Module-level diagrams, the connector layer and the safety rails are in
 ## Quickstart
 
 ```bash
-# 1. Install from git into a virtual environment (not on PyPI yet)
+# 1. Install from PyPI into a virtual environment
 python3 -m venv .venv && source .venv/bin/activate
-pip install "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
+pip install omnirank
 
 # 2. Score a site (read-only; writes a JSON report under .omnirank/)
 omnirank sweep https://example.com
@@ -411,7 +411,7 @@ modules: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); how to report a vulnerabi
 | MCP server | Scripted client over pipes | Not run with a real MCP client | [item 13](ROADMAP.md#backlog) |
 | `crawl` | 55-page local fixture site | No real public site; `--render` NOT RUN | [item 19](ROADMAP.md#backlog) |
 | GitHub Action, SARIF | `action.yml` and SARIF output tested | Not on the Marketplace; Security-tab display not verified | [item 5](ROADMAP.md#backlog) |
-| Distribution | Install from git; skill archive built by CI on tags | Not on PyPI; project site not deployed; no public scanner | [items 2, 15, 18](ROADMAP.md#backlog) |
+| Distribution | `pip install omnirank` (PyPI, v0.5.0); skill archive built by CI on tags | a clean-machine `pip install omnirank` has not been checked yet; project site not deployed; no public scanner | [items 2, 15, 18](ROADMAP.md#backlog) |
 
 The full plan, with a status for every item, is [ROADMAP.md](ROADMAP.md) (a plan, not a
 promise).
@@ -552,16 +552,22 @@ Paint or a Lighthouse score: OmniRank has no browser. See
 
 ## Download and install OmniRank
 
-PyPI: not published yet. Until it is, install from git (inside a virtual environment):
+From PyPI (inside a virtual environment):
 
 ```bash
-pip install "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
+pip install omnirank
 ```
 
 Or run it once without installing, using `uv`:
 
 ```bash
-uvx --from "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py" omnirank sweep https://example.com
+uvx omnirank sweep https://example.com
+```
+
+To try the newest unreleased code instead, install from git:
+
+```bash
+pip install "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
 ```
 
 <details>
@@ -609,7 +615,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install "omnirank @ git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
+      - run: pip install omnirank
       - run: omnirank sweep --config omnirank.config.json --fail-on h1 canonical schema facts-json
 ```
 

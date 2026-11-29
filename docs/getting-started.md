@@ -15,21 +15,27 @@ bottom covers the likely causes.
 | git | any recent version | Cloning the repository |
 | Node.js | 22+ | Only if you use the **in-repo** GEO-artifacts generator (`scripts/node`) instead of the Python crawl path — see [geo-artifacts-guide.md](geo-artifacts-guide.md) |
 
-OmniRank is not published to PyPI, npm, or a container registry as of v0.1.1. It installs
-from source.
+OmniRank is on PyPI as `omnirank` (v0.5.0). It is not published to npm or a container
+registry. You can also install from git or from source.
 
-## Install from git (no clone)
+## Install from PyPI
 
-PyPI: not published yet. Until it is, install from git (inside a virtual environment):
+From PyPI (inside a virtual environment):
 
 ```bash
-pip install "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
+pip install omnirank
 ```
 
 Or run it once without installing, using `uv`:
 
 ```bash
-uvx --from "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py" omnirank sweep https://example.com
+uvx omnirank sweep https://example.com
+```
+
+To try the newest unreleased code instead, install from git:
+
+```bash
+pip install "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
 ```
 
 From a source checkout, as described below, `make install` gives an editable install.

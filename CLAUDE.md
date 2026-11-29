@@ -7,8 +7,8 @@ then run `python scripts/sync-skills.py` (`--check` reports drift).
 
 ## Use OmniRank
 
-1. Check `omnirank --version`. If missing, install from git (not on PyPI; see README Install):
-   `pip install "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"`.
+1. Check `omnirank --version`. If missing, install it from PyPI (see README Install):
+   `pip install omnirank`.
 2. `omnirank sweep <url>` (or `--config omnirank.config.json`) scores a site; show the summary,
    never paraphrase scores you did not see. `sweep` reports robots.txt per AI-crawler category
    (informational; `--crawler-snippet` prints a snippet to stdout); never pick a crawler category
