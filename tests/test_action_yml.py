@@ -55,3 +55,8 @@ def test_third_party_actions_use_tags_already_in_ci():
         uses = step.get("uses")
         if uses:
             assert uses in CI, f"{uses} is not pinned to a tag already used in ci.yml"
+
+
+def test_description_fits_the_marketplace_limit():
+    # GitHub Marketplace rejects a description of 125 characters or more.
+    assert len(ACTION["description"]) < 125

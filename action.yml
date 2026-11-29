@@ -1,7 +1,5 @@
 name: OmniRank Sweep
-description: >-
-  Score a site across the SEO, AEO and GEO gates with OmniRank and write SARIF and
-  JUnit reports. Uploading the SARIF to code scanning is left to the calling workflow.
+description: Sweep a site for SEO, AEO and GEO readiness and write SARIF and JUnit reports.
 author: OmniRank contributors
 branding:
   icon: search
