@@ -162,11 +162,12 @@ required for CI gating with a committed `audit.failOn`, first-party facts (`nap`
 
 ### Is OmniRank on PyPI or npm?
 
-No, not as of v0.2.0. Install the Python CLI from source — clone the repository and `pip
-install -e ./scripts/py` inside a virtual environment, or `pip install "omnirank @
-git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"` directly from git
-— see [getting-started.md](getting-started.md). The Node generator
-(`@omnirank/generators`) is likewise not published; use it by importing
+It is on PyPI, not npm. Install the Python CLI with `pip install omnirank` inside a virtual
+environment (v0.5.0 is the first PyPI release). To try unreleased code, install from git
+with `pip install "omnirank @
+git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"`, or clone the
+repository and `pip install -e ./scripts/py` — see [getting-started.md](getting-started.md).
+The Node generator (`@omnirank/generators`) is not published to npm; use it by importing
 `scripts/node/src/generate.ts` directly or copying it into your project.
 
 ### What happens if a `secrets` entry points at an environment variable that isn't set?

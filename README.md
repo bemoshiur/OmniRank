@@ -410,7 +410,7 @@ modules: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); how to report a vulnerabi
 | `track ai` | Mocked engines, cost estimator tests | No real-provider run yet | [items 12, 22](ROADMAP.md#backlog) |
 | MCP server | Scripted client over pipes | Not run with a real MCP client | [item 13](ROADMAP.md#backlog) |
 | `crawl` | 55-page local fixture site | No real public site; `--render` NOT RUN | [item 19](ROADMAP.md#backlog) |
-| GitHub Action, SARIF | `action.yml` and SARIF output tested | Not on the Marketplace; Security-tab display not verified | [item 5](ROADMAP.md#backlog) |
+| GitHub Action, SARIF | `action.yml` and SARIF output tested | Listed on the Marketplace (OmniRank Sweep, v0.5.0); Security-tab display not verified | [item 5](ROADMAP.md#backlog) |
 | Distribution | `pip install omnirank` (PyPI, v0.5.0); skill archive built by CI on tags | a clean-machine `pip install omnirank` has not been checked yet; project site not deployed; no public scanner | [items 2, 15, 18](ROADMAP.md#backlog) |
 
 The full plan, with a status for every item, is [ROADMAP.md](ROADMAP.md) (a plan, not a
@@ -438,7 +438,7 @@ Only what exists in this repository; status as in the table above.
 | **Claude Code** plugin and skills (`audit`, `geo-artifacts`) | [`.claude-plugin/`](.claude-plugin/plugin.json), [`skills/`](skills/), [setup](docs/claude-code-setup.md) | Shipped; skill archive on each `v*` tag |
 | **Coding agents** (`AGENTS.md`, mirrored skills for Claude, Codex, Gemini, GitHub) | [`AGENTS.md`](AGENTS.md), `scripts/sync-skills.py` | Shipped; CI checks drift |
 | **MCP** (stdio, read-only tools) | [docs/mcp.md](docs/mcp.md) | Built; client snippets unverified |
-| **GitHub Action** (composite) and **SARIF / JUnit** | [`action.yml`](action.yml), [docs/github-action.md](docs/github-action.md) | Built; not on the Marketplace |
+| **GitHub Action** (composite) and **SARIF / JUnit** | [`action.yml`](action.yml), [docs/github-action.md](docs/github-action.md) | Built; listed on the Marketplace as OmniRank Sweep |
 | **Weekly monitor** Action | [`monitor/action.yml`](monitor/action.yml), [docs/monitor.md](docs/monitor.md) | Built; NOT RUN |
 | **Google Search Console**, **GA4** | [docs/connect/gsc.md](docs/connect/gsc.md), [docs/connect/ga4.md](docs/connect/ga4.md) | Mock-tested |
 | **Bing Webmaster**, **IndexNow** | [docs/connect/bing.md](docs/connect/bing.md), [docs/connect/indexnow.md](docs/connect/indexnow.md) | Mock-tested |

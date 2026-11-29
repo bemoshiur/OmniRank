@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Install OmniRank from git</title>
-<meta name="description" content="Install the OmniRank CLI from git with pip or uvx, run a first sweep, and check the Python and dependency requirements. It is not on PyPI yet.">
+<title>Install OmniRank with pip</title>
+<meta name="description" content="Install the OmniRank CLI from PyPI with pip or uvx, run a first sweep, and check the Python and dependency requirements.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="canonical" href="https://bemoshiur.github.io/OmniRank/install.html">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Install OmniRank from git">
-<meta property="og:description" content="Install the OmniRank CLI from git with pip or uvx, run a first sweep, and check the Python and dependency requirements. It is not on PyPI yet.">
+<meta property="og:title" content="Install OmniRank with pip">
+<meta property="og:description" content="Install the OmniRank CLI from PyPI with pip or uvx, run a first sweep, and check the Python and dependency requirements.">
 <meta property="og:url" content="https://bemoshiur.github.io/OmniRank/install.html">
 <meta property="og:image" content="https://bemoshiur.github.io/OmniRank/assets/og.png">
 <meta property="og:image:width" content="1280">
@@ -17,8 +17,8 @@
 <meta property="og:image:alt" content="OmniRank: One page. Every engine.">
 <meta property="og:site_name" content="OmniRank">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Install OmniRank from git">
-<meta name="twitter:description" content="Install the OmniRank CLI from git with pip or uvx, run a first sweep, and check the Python and dependency requirements. It is not on PyPI yet.">
+<meta name="twitter:title" content="Install OmniRank with pip">
+<meta name="twitter:description" content="Install the OmniRank CLI from PyPI with pip or uvx, run a first sweep, and check the Python and dependency requirements.">
 <meta name="twitter:image" content="https://bemoshiur.github.io/OmniRank/assets/og.png">
 <link rel="stylesheet" href="assets/style.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -31,7 +31,7 @@
       "@type": "TechArticle",
       "@id": "https://bemoshiur.github.io/OmniRank/install.html#techarticle",
       "headline": "Install OmniRank",
-      "description": "Install the OmniRank CLI from git with pip or uvx, run a first sweep, and check the Python and dependency requirements. It is not on PyPI yet.",
+      "description": "Install the OmniRank CLI from PyPI with pip or uvx, run a first sweep, and check the Python and dependency requirements.",
       "image": [
         "https://bemoshiur.github.io/OmniRank/assets/og.png"
       ],
@@ -62,15 +62,17 @@
 </header>
 <main id="main">
 <h1>Install OmniRank</h1>
-<div class="answer-block">OmniRank needs Python 3.11 or newer and installs from git, because it is not published to PyPI, npm or a container registry yet. Create a virtual environment, run one pip command, then sweep any public URL. Nothing is written to your project unless you later pass an explicit write flag.</div>
+<div class="answer-block">OmniRank needs Python 3.11 or newer and installs from PyPI. It is not published to npm or a container registry. Create a virtual environment, run one pip command, then sweep any public URL. Nothing is written to your project unless you later pass an explicit write flag.</div>
 <h2>Requirements</h2>
 <p>Python 3.11, 3.12 or 3.13, and git. Runtime dependencies are <code>httpx</code>, <code>beautifulsoup4</code>, <code>lxml</code> and <code>jsonschema</code>.</p>
 <h2>Install with pip</h2>
 <p>Use a virtual environment. Homebrew and other system-managed Python installs refuse a bare <code>pip install</code>.</p>
 <pre><code>python3 -m venv .venv &amp;&amp; source .venv/bin/activate</code></pre>
-<pre><code>pip install &quot;git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py&quot;</code></pre>
+<pre><code>pip install omnirank</code></pre>
 <h2>Or run once with uv</h2>
-<pre><code>uvx --from &quot;git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py&quot; omnirank sweep https://example.com</code></pre>
+<pre><code>uvx omnirank sweep https://example.com</code></pre>
+<h2>Unreleased code from git</h2>
+<pre><code>pip install &quot;git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py&quot;</code></pre>
 <h2>From a source checkout</h2>
 <pre><code>git clone https://github.com/bemoshiur/OmniRank.git
 cd OmniRank
@@ -82,7 +84,7 @@ python3 -m venv .venv &amp;&amp; source .venv/bin/activate &amp;&amp; make insta
 <h2>Common questions</h2>
 <dl>
 <dt>Is there a PyPI or npm package?</dt>
-<dd>Not yet. The install commands on this page use git. A PyPI release and a thin npx wrapper are planned but not shipped.</dd>
+<dd>There is a PyPI package, <code>omnirank</code>. There is no npm package; a thin npx wrapper is planned but not shipped.</dd>
 <dt>Does it work on Windows?</dt>
 <dd>Untested. The test suite runs on macOS and Linux style paths. Treat Windows as unverified and report what you find in the issue tracker.</dd>
 <dt>Does the install send any data anywhere?</dt>

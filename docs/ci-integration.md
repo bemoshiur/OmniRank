@@ -8,11 +8,10 @@ working GitHub Actions workflow, a GitLab CI job, and a generic shell script, pl
 choose which gates to gate the build on (and which ones a blanket "fail on everything"
 policy silently cannot protect you from).
 
-OmniRank is not published to PyPI as of v0.1.1, so every example below installs straight
-from git. The `pip install "package @ git+URL#subdirectory=..."` syntax used here was
-verified to work against the real repository (`pip install "omnirank @
-git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"` installs cleanly
-and puts a working `omnirank` command on `PATH`).
+OmniRank is on PyPI (v0.5.0), so the examples below use `pip install omnirank`. Pin a
+version in CI (`pip install omnirank==0.5.0`) so a new release cannot change your build. To
+test unreleased code, install from git instead: `pip install "omnirank @
+git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"`.
 
 ## GitHub Actions
 
@@ -36,7 +35,7 @@ jobs:
 
       - name: Install OmniRank
         run: |
-          pip install "omnirank @ git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
+          pip install omnirank==0.5.0
 
       - name: Audit
         run: |
@@ -69,7 +68,7 @@ omnirank-audit:
   image: python:3.12-slim
   stage: test
   script:
-    - pip install "omnirank @ git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
+    - pip install omnirank==0.5.0
     - omnirank sweep --config omnirank.config.json --out omnirank-report.json
         --fail-on h1 canonical schema facts-json
   artifacts:
@@ -92,7 +91,7 @@ set -euo pipefail
 
 python3 -m venv .venv-omnirank
 source .venv-omnirank/bin/activate
-pip install -q "omnirank @ git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
+pip install -q omnirank==0.5.0
 
 omnirank sweep --config omnirank.config.json --out omnirank-report.json \
   --fail-on h1 canonical schema facts-json

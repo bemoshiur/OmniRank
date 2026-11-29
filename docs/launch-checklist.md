@@ -39,7 +39,7 @@ comes from real mentions by real people; the plan's evidence tag for that is
 - [ ] NOT DONE: A tagged release (the plan names `v1.0.0`) with human-readable notes, and the
   skill archive attached if the release workflow produces one.
 - [ ] NOT DONE: The README, the demo recording and the social preview image match the
-  released behaviour. The README still says "not published to PyPI".
+  released behaviour. The README install section now says `pip install omnirank`; the demo recording and social preview image are still to be checked.
 - [ ] NOT DONE: GitHub Discussions is enabled and a few real questions and answers are seeded
   (plan section 14, item 7).
 - [ ] NOT DONE: Issues labelled `good first issue` and `help wanted` exist and are real.
@@ -49,13 +49,12 @@ comes from real mentions by real people; the plan's evidence tag for that is
 Verify that each list or registry exists, is maintained and accepts your kind of project
 before you submit. Open a pull request only where the list's own rules allow it.
 
-- [ ] NOT DONE: PyPI release. The package is not published today. Guide:
-  <https://packaging.python.org/en/latest/tutorials/packaging-projects/>. Update the README
-  install section only after the release exists.
+- [x] DONE (2026-11-29): PyPI release. `omnirank` 0.5.0 is on PyPI, published through Trusted
+  Publishing with a manual approval. The README install section was updated afterwards. Not
+  yet checked: a clean-machine `pip install omnirank`.
 - [ ] NOT DONE: npm wrapper (`npx omnirank`) that shells to the Python engine. Not built.
-- [ ] NOT DONE: GitHub Marketplace listing for the Action. The action is not listed today.
-  Guide:
-  <https://docs.github.com/en/actions/sharing-automations/creating-actions/publishing-actions-in-github-marketplace>.
+- [x] DONE (2026-11-29): GitHub Marketplace listing for the Action ("OmniRank Sweep", published
+  with the v0.5.0 release).
 - [ ] NOT DONE: MCP registries and directories. Find which ones currently exist and are
   maintained, read each submission rule, then submit. The MCP server has not been tried with
   a real MCP client; say so.
@@ -67,8 +66,7 @@ before you submit. Open a pull request only where the list's own rules allow it.
 
 ## 2. Consistent entity profile
 
-- [ ] NOT DONE: The same name, one-line description and links on GitHub, PyPI (once
-  released), LinkedIn, the personal site and the company pages.
+- [ ] NOT DONE: The same name, one-line description and links on GitHub, PyPI, LinkedIn, the personal site and the company pages.
 - [ ] NOT DONE: `sameAs` links in `docs/site/site.config.json` list those profiles. The file
   currently lists only the GitHub repository; add a profile only once it exists, then run
   `python scripts/build-site.py`.

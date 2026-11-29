@@ -14,13 +14,21 @@ def _lines(path):
     return path.read_text(encoding="utf-8").splitlines()
 
 
-def test_launch_checklist_has_every_item_unchecked_and_not_done():
+def test_launch_checklist_items_are_honest_about_their_state():
     lines = _lines(DOCS / "launch-checklist.md")
     items = [ln for ln in lines if re.match(r"\s*- \[[ xX]\]", ln)]
     assert len(items) >= 25
+    done = 0
     for ln in items:
-        assert re.match(r"\s*- \[ \]", ln), f"pre-checked item: {ln}"
-        assert "NOT DONE" in ln, f"item without NOT DONE: {ln}"
+        if re.match(r"\s*- \[ \]", ln):
+            assert "NOT DONE" in ln, f"unchecked item without NOT DONE: {ln}"
+        else:
+            # A checked item is allowed only when it states a date, so it can be audited.
+            assert re.search(r"DONE \(\d{4}-\d{2}-\d{2}\)", ln), f"checked item without a date: {ln}"
+            assert "NOT DONE" not in ln, f"checked item that says NOT DONE: {ln}"
+            done += 1
+    # Only the two items that really happened on 2026-11-29: the PyPI and Marketplace releases.
+    assert done <= 2, "more items checked than were actually done"
 
 
 def test_launch_checklist_covers_the_spec_section_14_off_repo_items():

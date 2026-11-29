@@ -6,12 +6,14 @@ SARIF 2.1.0 file and a JUnit XML file.
 
 ## Status, stated plainly
 
-- It is **not published to the GitHub Marketplace**. Use it by repository reference, as below.
+- It is listed on the GitHub Marketplace as **OmniRank Sweep** (published with v0.5.0). You can
+  also use it by repository reference, as below.
 - The SARIF output has been checked structurally by this repository's tests. It has **not
   been verified on a real repository**: whether findings display correctly in the GitHub
   Security tab (code scanning) is untested, and cannot be tested from the development
   environment.
-- OmniRank is not on PyPI; the action installs from source.
+- The action installs OmniRank from its own checkout (the pinned tag), not from PyPI, so a
+  workflow that pins `bemoshiur/OmniRank@v0.5.0` runs exactly that release.
 
 ## Inputs and outputs
 
@@ -48,7 +50,7 @@ jobs:
       security-events: write   # needed by upload-sarif
     steps:
       - id: sweep
-        uses: bemoshiur/OmniRank@main
+        uses: bemoshiur/OmniRank@v0.5.0
         with:
           url: https://example.com
           fail-on: h1 canonical

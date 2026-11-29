@@ -12,13 +12,13 @@ OmniRank is a free, MIT-licensed command-line tool and agent skill that scans a 
 
 ---
 
-## Install OmniRank from git
+## Install OmniRank with pip
 
 URL: https://bemoshiur.github.io/OmniRank/install.html
 
-Install the OmniRank CLI from git with pip or uvx, run a first sweep, and check the Python and dependency requirements. It is not on PyPI yet.
+Install the OmniRank CLI from PyPI with pip or uvx, run a first sweep, and check the Python and dependency requirements.
 
-OmniRank needs Python 3.11 or newer and installs from git, because it is not published to PyPI, npm or a container registry yet. Create a virtual environment, run one pip command, then sweep any public URL. Nothing is written to your project unless you later pass an explicit write flag.
+OmniRank needs Python 3.11 or newer and installs from PyPI. It is not published to npm or a container registry. Create a virtual environment, run one pip command, then sweep any public URL. Nothing is written to your project unless you later pass an explicit write flag.
 
 ---
 
