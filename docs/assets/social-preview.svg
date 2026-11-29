@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="sp-title sp-desc">
+<title id="sp-title">OmniRank: One page. Every engine.</title>
+<desc id="sp-desc">Social preview for the OmniRank repository: an open-source CLI that checks a page's HTML for SEO, AEO and GEO signals, with the pipeline sweep, prescribe, apply, track.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.mono{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
+</style>
+<!-- Fixed dark palette: GitHub shows the uploaded PNG as-is, so no colour-scheme switch. -->
+<rect width="1280" height="640" fill="#0d1117"/>
+<rect x="40.5" y="40.5" width="1199" height="559" rx="20" fill="#161b22" stroke="#30363d"/>
+
+<text x="96" y="190" font-size="96" font-weight="800" fill="#e6edf3">OmniRank</text>
+<text x="96" y="262" font-size="44" font-weight="600" fill="#56d4dd">One page. Every engine.</text>
+<text x="96" y="326" font-size="26" fill="#8b949e">Open-source CLI: check a page's real HTML for SEO, AEO and</text>
+<text x="96" y="362" font-size="26" fill="#8b949e">GEO signals, then preview the fix as a diff.</text>
+
+<g font-size="22" font-weight="700">
+  <rect x="96" y="408" width="112" height="48" rx="24" fill="#0d1117" stroke="#30363d"/>
+  <text x="152" y="440" text-anchor="middle" fill="#79c0ff">SEO</text>
+  <rect x="224" y="408" width="112" height="48" rx="24" fill="#0d1117" stroke="#30363d"/>
+  <text x="280" y="440" text-anchor="middle" fill="#7ee787">AEO</text>
+  <rect x="352" y="408" width="112" height="48" rx="24" fill="#0d1117" stroke="#30363d"/>
+  <text x="408" y="440" text-anchor="middle" fill="#d2a8ff">GEO</text>
+</g>
+
+<g class="mono" font-size="24" font-weight="600" fill="#e6edf3">
+  <rect x="96" y="488" width="1088" height="64" rx="12" fill="#0d1117" stroke="#30363d"/>
+  <text x="128" y="529"><tspan fill="#7ee787">$</tspan> omnirank sweep <tspan fill="#8b949e">→</tspan> prescribe <tspan fill="#8b949e">→</tspan> apply <tspan fill="#8b949e">→</tspan> track</text>
+</g>
+<text x="1184" y="110" font-size="20" text-anchor="end" fill="#8b949e" class="mono">MIT · Python 3.11+</text>
+</svg>
