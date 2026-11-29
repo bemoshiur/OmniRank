@@ -1,0 +1,4 @@
+Linking text,Links
+Example Org,4
+click here,3
+"=HYPERLINK(""http://evil.test"",""x"")",2

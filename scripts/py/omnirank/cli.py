@@ -630,6 +630,8 @@ def _build_parser() -> argparse.ArgumentParser:
     add_brief_parser(sub)
     from .logs.runner import add_parser as add_logs_parser
     add_logs_parser(sub)
+    from .packs.runner import add_local_parsers
+    add_local_parsers(sub, pack_sub)
     return parser
 
 
@@ -692,10 +694,21 @@ def main(argv: list[str] | None = None) -> int:
 
         return run_logs(args)
 
-    if args.command == "pack":
-        from .packs.runner import run_blog_pack, run_product_pack
+    if args.command == "backlinks":
+        from .packs.runner import run_backlinks
 
-        return {"blog": run_blog_pack, "product": run_product_pack}[args.pack_command](args)
+        return run_backlinks(args)
+
+    if args.command == "pack":
+        from .packs.runner import (
+            run_blog_pack,
+            run_entity_pack,
+            run_local_pack,
+            run_product_pack,
+        )
+
+        return {"blog": run_blog_pack, "product": run_product_pack, "entity": run_entity_pack,
+                "local": run_local_pack}[args.pack_command](args)
 
     if args.command not in {"sweep", "geo", "prescribe", "apply"}:
         return 2
