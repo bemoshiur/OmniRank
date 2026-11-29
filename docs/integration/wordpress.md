@@ -28,6 +28,18 @@
     both apply and undo.
   - Plan links are validated.
 
+- **Fixed** `omnirank cms wordpress` (re-review):
+  - A failed POST that leaves a third value is journaled as a non-undoable `conflict`. The exit
+    code is 2 and the log says `failed`.
+  - A 2xx answer followed by the old value is `unknown`, not `not-applied`.
+  - Read-backs send `Cache-Control: no-cache`.
+  - A crash after the POST leaves an `in-progress` journal that undo accepts.
+  - Undo records a sanitised read-back and stays restorable. Undoing a `modified-unexpected`
+    change shows the stored value and needs explicit confirmation.
+- **Security** The result JSON that `connect` prints after a write is also escaped. The unsafe
+  set now also covers U+200B, U+2028/9, U+2060-2064, U+FFF9-FFFB and the tag characters.
+  ZWNJ, ZWJ and U+FE0F are kept.
+
 ## (b) README / ROADMAP / AGENTS.md text
 
 README, in the command list:

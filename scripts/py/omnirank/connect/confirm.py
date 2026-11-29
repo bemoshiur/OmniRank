@@ -35,10 +35,13 @@ EXIT_OK, EXIT_DECLINED, EXIT_REFUSED = 0, 1, 2
 EXIT_SENT_UNLOGGED = 1             # the write happened; only the log line is missing
 
 # Never echoed raw to a terminal or written raw to the log: C0/C1 controls, the Arabic letter
-# mark, LRM/RLM, the bidi embeddings/overrides/isolates and the BOM. ZWJ/ZWNJ (U+200C/D) are
-# NOT included: Bengali and other scripts need them.
-UNSAFE_TEXT = re.compile("[\\x00-\\x1f\\x7f-\\x9f\\u061c\\u200e\\u200f\\u202a-\\u202e"
-                         "\\u2066-\\u2069\\ufeff]")
+# mark, ZWSP, LRM/RLM, line/paragraph separators, the bidi embeddings/overrides/isolates, word
+# joiner and invisible operators, the BOM, interlinear annotation controls and the tag
+# characters. ZWNJ/ZWJ (U+200C/D) and variation selectors (U+FE0F) are NOT included: Bengali
+# and emoji need them.
+UNSAFE_TEXT = re.compile("[\\x00-\\x1f\\x7f-\\x9f\\u061c\\u200b\\u200e\\u200f\\u2028"
+                         "\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff"
+                         "\\ufff9-\\ufffb\\U000e0000-\\U000e007f]")
 
 
 def strip_unsafe(text: str) -> str:
@@ -46,10 +49,24 @@ def strip_unsafe(text: str) -> str:
     return UNSAFE_TEXT.sub("?", text)
 
 
+def _json_escape(match: re.Match) -> str:
+    cp = ord(match.group())
+    if cp > 0xFFFF:                                  # JSON needs a UTF-16 surrogate pair
+        cp -= 0x10000
+        return f"\\u{0xD800 + (cp >> 10):04x}\\u{0xDC00 + (cp & 0x3FF):04x}"
+    return f"\\u{cp:04x}"
+
+
 def escape_unsafe_json(text: str) -> str:
     """JSON text: every unsafe character becomes its \\uXXXX escape, so the text still
     parses to exactly the same value but nothing invisible reaches a terminal or a log."""
-    return UNSAFE_TEXT.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
+    return UNSAFE_TEXT.sub(_json_escape, text)
+
+
+def print_json(data: object, out: TextIO) -> None:
+    """Pretty JSON for a terminal: redacted, unsafe characters escaped on every line."""
+    text = json.dumps(redact_obj(data), indent=2, ensure_ascii=False)
+    print("\n".join(escape_unsafe_json(line) for line in text.split("\n")), file=out)
 
 
 class ConfirmError(Exception):
@@ -221,5 +238,5 @@ def confirm_and_run(action: WriteAction, *, send: bool, yes: bool, log: ActionLo
         return EXIT_SENT_UNLOGGED
     print("Sent.", file=out)
     if result:
-        print(json.dumps(redact_obj(result), indent=2, ensure_ascii=False), file=out)
+        print_json(result, out)
     return EXIT_OK
