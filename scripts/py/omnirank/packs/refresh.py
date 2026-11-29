@@ -38,7 +38,8 @@ def _git(top: Path, *args: str) -> str:
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0",
            "LC_ALL": "C"}
     try:
-        res = subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=top,
+        res = subprocess.run(["git", "-c", "core.quotepath=false", "-c", "core.fsmonitor=false",
+                              *args], cwd=top,
                              capture_output=True, timeout=TIMEOUT, env=env, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise _GitFailed(str(exc)) from exc

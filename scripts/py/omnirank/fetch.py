@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from time import perf_counter
 
@@ -31,11 +32,22 @@ class Fetched:
         return 300 <= self.status < 400
 
 
+# Set by `omnirank mcp` for the life of the server: every page fetch then goes through
+# its egress guard (http(s) only, no userinfo, no private/loopback/link-local/metadata
+# address unless --allow-private-network). None for the ordinary CLI.
+transport_factory: Callable[[], httpx.BaseTransport] | None = None
+
+
 def make_client(timeout: float = 15.0) -> httpx.Client:
+    extra = {}
+    factory = transport_factory
+    if factory is not None:
+        extra["transport"] = factory()
     return httpx.Client(
         follow_redirects=False,
         timeout=timeout,
         headers={"User-Agent": USER_AGENT},
+        **extra,
     )
 
 
