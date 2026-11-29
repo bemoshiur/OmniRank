@@ -330,16 +330,23 @@ class _Git:
     def __init__(self, root: Path):
         self.root = root
 
-    def run(self, *args: str, literal: bool = True) -> subprocess.CompletedProcess | None:
+    def run(self, *args: str, literal: bool = True,
+            stdin: bytes | None = None) -> subprocess.CompletedProcess | None:
         # --literal-pathspecs: a file named ":(glob)*" is that file, never a
-        # pattern. core.fsmonitor=false: never launch a repo-configured hook.
-        env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C"}
+        # pattern. Only plumbing that never consults filter, diff or merge
+        # drivers is run (no `git status`: it runs a repository's clean filter
+        # on any stat-dirty file); fsmonitor and hooks are off and a partial
+        # clone never lazily fetches, so no repository-configured program runs.
+        env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C",
+               "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
         flags = ["--literal-pathspecs"] if literal else []
         try:
             return subprocess.run(
-                ["git", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", *flags,
+                ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+                 "-c", "log.showSignature=false", "-c", "protocol.allow=never", *flags,
                  "-C", str(self.root), *args],
-                stdin=subprocess.DEVNULL, check=False, capture_output=True, env=env, timeout=60)
+                input=stdin, stdin=None if stdin is not None else subprocess.DEVNULL,
+                check=False, capture_output=True, env=env, timeout=60)
         except (OSError, subprocess.TimeoutExpired):
             return None
 
@@ -380,30 +387,66 @@ class _Git:
             if operation is not None:
                 return (f"refused: a git {operation} is in progress in the repository "
                         f"that owns {rel}")
-        result = own.run("status", "--porcelain=v1", "-z", "--ignored=matching",
-                         "--untracked-files=all", "--", target.name)
-        if result is None or result.returncode != 0:
-            return (f"refused: `git status` failed for {rel}, so it cannot be proven "
-                    "free of uncommitted work (pass --force to override)")
-        code = result.stdout[:2]
-        if not code:
-            return None
-        if code == b"!!":
-            return (f"refused: {rel} is ignored by git, so git cannot restore it "
-                    "(pass --force to override)")
-        if code == b"??":
+        return own._file_state(rel, target)
+
+    def _file_state(self, rel: str, target: Path) -> str | None:
+        """Index vs HEAD vs the raw working-tree bytes, from plumbing only."""
+        name = target.name
+        failed = (f"refused: git could not read the state of {rel}, so it cannot be "
+                  "proven free of uncommitted work (pass --force to override)")
+        listed = self.run("ls-files", "-z", "--stage", "--", name)
+        if listed is None or listed.returncode != 0:
+            return failed
+        entries = [entry for entry in listed.stdout.split(b"\0") if entry]
+        if not entries:
+            # check-ignore rejects --literal-pathspecs; "./" keeps a leading ":"
+            # in the name from being read as pathspec magic.
+            ignored = self.run("check-ignore", "-q", "--", "./" + name, literal=False)
+            if ignored is not None and ignored.returncode == 0:
+                return (f"refused: {rel} is ignored by git, so git cannot restore it "
+                        "(pass --force to override)")
             return (f"refused: {rel} is untracked -- uncommitted work git cannot "
                     "restore (commit it first, or pass --force)")
-        return (f"refused: {rel} has uncommitted changes (commit or stash them "
-                "first, or pass --force)")
+        dirty = (f"refused: {rel} has uncommitted changes (commit or stash them "
+                 "first, or pass --force)")
+        meta = entries[0].split(b"\t", 1)[0].split(b" ")
+        if len(entries) != 1 or len(meta) != 3 or meta[2] != b"0":
+            return dirty                       # unmerged
+        mode, oid = meta[0], meta[1]
+        head = self.run("ls-tree", "-z", "HEAD", "--", name)
+        if head is None or head.returncode != 0 or not head.stdout:
+            return dirty                       # staged, never committed
+        head_meta = head.stdout.split(b"\t", 1)[0].split(b" ")
+        if len(head_meta) != 3 or (head_meta[0], head_meta[2]) != (mode, oid):
+            return dirty                       # staged change
+        # The working tree is hashed as raw bytes (--no-filters): a filter or
+        # line-ending conversion is never run, so a file that only differs from
+        # its blob through a filter reads as changed (refused, fail-closed).
+        if self._raw_matches(target, oid):
+            return None
+        return dirty
+
+    @staticmethod
+    def _raw_matches(target: Path, oid: bytes) -> bool:
+        """True when the file's raw bytes ARE the blob `oid` (hashed here, so no
+        filter or conversion can run). A CRLF checkout of an LF blob
+        (core.autocrlf) also matches: line endings alone are not work."""
+        try:
+            data = target.read_bytes()
+        except OSError:
+            return False
+        algo = hashlib.sha256 if len(oid) == 64 else hashlib.sha1
+        bodies = [data] + ([data.replace(b"\r\n", b"\n")] if b"\r\n" in data else [])
+        return any(algo(b"blob %d\0" % len(body) + body).hexdigest().encode() == oid
+                   for body in bodies)
 
     def dirty_elsewhere(self, exclude: Iterable[str]) -> bool:
         """True when the repository has uncommitted changes outside `exclude`
         (paths relative to self.root). Ignored files do not count."""
         if self.toplevel is None:
             return False
-        result = self.run("status", "--porcelain=v1", "-z", "--untracked-files=normal")
-        if result is None or result.returncode != 0:
+        paths = self._changed_paths()
+        if paths is None:
             return False
         skip = set()
         for rel in exclude:
@@ -415,22 +458,78 @@ class _Git:
         # A dirty submodule shows up as the submodule's own path; when that is
         # the directory a target lives in, it is not "elsewhere".
         prefixes = tuple(path.rstrip("/") + "/" for path in skip)
-        records = result.stdout.split(b"\0")
-        index = 0
-        while index < len(records):
-            record = records[index]
-            index += 1
-            if len(record) < 4:
-                continue
-            if record[:1] in (b"R", b"C"):
-                index += 1          # rename/copy: the next record is the source
-            path = record[3:].decode("utf-8", "replace")
+        for path in paths:
             if path in skip or path.startswith(".omnirank/"):
                 continue
             if any(prefix.startswith(path.rstrip("/") + "/") for prefix in prefixes):
                 continue
             return True
         return False
+
+    def _changed_paths(self) -> list[str] | None:
+        """Repository-relative paths that differ from HEAD, plus untracked ones
+        (directories collapsed, "dir/"), without `git status` or any other
+        command that re-hashes the working tree through a filter.
+
+        Staged changes come from the index alone (`diff-index --cached`). The
+        working tree is compared here: a file whose size matches its blob and
+        whose mtime predates the index is taken as unchanged, any other is
+        hashed as raw bytes. A file with a filter attribute cannot be compared
+        without running the filter, so it is not counted (this is a note, not
+        a refusal: dirty_reason() refuses such a target)."""
+        if self.toplevel is None:
+            return None
+        top = _Git(self.toplevel)
+        staged = top.run("diff-index", "--cached", "-z", "--name-only", "--no-renames",
+                         "--ignore-submodules=dirty", "HEAD")
+        listed = top.run("ls-files", "-z", "--full-name",
+                         "--format=%(objectmode) %(objectname) %(objectsize) %(stage) %(path)")
+        others = top.run("ls-files", "-z", "--others", "--exclude-standard", "--directory",
+                         "--no-empty-directory", "--full-name")
+        index = top.run("rev-parse", "--git-path", "index")
+        if any(r is None or r.returncode != 0 for r in (staged, listed, others, index)):
+            return None
+        try:
+            index_mtime = os.stat(top.root / index.stdout.decode("utf-8", "replace").strip()
+                                  ).st_mtime
+        except OSError:
+            index_mtime = 0.0
+        paths = [p.decode("utf-8", "replace") for p in staged.stdout.split(b"\0") if p]
+        paths += [p.decode("utf-8", "replace") for p in others.stdout.split(b"\0") if p]
+        suspects: list[tuple[str, bytes]] = []
+        for record in listed.stdout.split(b"\0"):
+            fields = record.split(b" ", 4)
+            if len(fields) != 5:
+                continue
+            mode, oid, size, stage, raw_path = fields
+            path = raw_path.decode("utf-8", "replace")
+            if stage != b"0":
+                paths.append(path)             # unmerged
+                continue
+            if mode not in (b"100644", b"100755"):
+                continue                       # symlinks and submodules
+            try:
+                info = os.lstat(top.root / path)
+            except OSError:
+                paths.append(path)             # deleted
+                continue
+            if (size.isdigit() and info.st_size == int(size)
+                    and info.st_mtime < index_mtime):
+                continue
+            suspects.append((path, oid))
+        if suspects:
+            attrs = top.run("check-attr", "-z", "--stdin", "filter",
+                            stdin=b"".join(p.encode() + b"\0" for p, _ in suspects))
+            filtered: set[str] = set()
+            if attrs is not None and attrs.returncode == 0:
+                out = attrs.stdout.split(b"\0")
+                for path_b, _attr, value in zip(out[0::3], out[1::3], out[2::3],
+                                                strict=False):
+                    if value not in (b"unspecified", b"unset"):
+                        filtered.add(path_b.decode("utf-8", "replace"))
+            paths += [path for path, oid in suspects if path not in filtered
+                      and not self._raw_matches(top.root / path, oid)]
+        return paths
 
     def is_ignored(self, rel: str) -> bool | None:
         # check-ignore rejects --literal-pathspecs; only ever called with a

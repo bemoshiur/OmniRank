@@ -38,7 +38,9 @@ import httpcore
 import httpx
 
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024  # per fetched response body (decoded == wire bytes)
-DEFAULT_FETCH_DEADLINE = 30.0         # seconds per request, headers to last byte
+DEFAULT_FETCH_DEADLINE = 30.0         # seconds per request, headers to last byte (socket
+                                      # timeouts are capped by the time left; checked again
+                                      # when headers arrive and on every body chunk)
 
 
 class PolicyError(ValueError):
@@ -444,6 +446,11 @@ class GuardedTransport(httpx.BaseTransport):
     def _clock(self) -> Callable[[], float]:
         return self._budget.now if self._budget is not None else time.monotonic
 
+    def _past_deadline(self, request: httpx.Request) -> httpx.ReadTimeout:
+        return httpx.ReadTimeout(f"response not complete within the "
+                                 f"{self._policy.fetch_deadline:g}s fetch deadline; refused "
+                                 f"by {self.label}", request=request)
+
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         cancel = self._cancel_provider() if self._cancel_provider is not None else None
         if cancel is not None and cancel.is_set():
@@ -464,7 +471,28 @@ class GuardedTransport(httpx.BaseTransport):
         # Only encodings the stdlib can count while decoding (a 4 KiB gzip can inflate
         # to 4 GiB; the limits below are on DECODED bytes).
         request.headers["Accept-Encoding"] = ACCEPT_ENCODING
-        response = self._inner.handle_request(request)
+        deadline = started + self._policy.fetch_deadline
+        # The deadline also bounds the wait for the response headers: every socket
+        # timeout of this request is capped by the time left (httpcore applies them to
+        # each connect, write and read, so a server that sends nothing is cut at the
+        # deadline; one that trickles header bytes is cut at the first check below).
+        remaining = max(deadline - clock(), 0.001)
+        timeout = dict(request.extensions.get("timeout") or {})
+        request.extensions["timeout"] = {
+            key: remaining if timeout.get(key) is None else min(timeout[key], remaining)
+            for key in ("connect", "read", "write", "pool")}
+        try:
+            response = self._inner.handle_request(request)
+        except httpx.TimeoutException:
+            if clock() >= deadline:
+                raise self._past_deadline(request) from None
+            raise
+        if cancel is not None and cancel.is_set():
+            response.close()
+            raise httpx.ReadError(f"download cancelled: {self.cancel_reason}", request=request)
+        if clock() > deadline:
+            response.close()
+            raise self._past_deadline(request)
         encoding = _content_encoding(response)
         decoder = None
         bodiless = _bodiless(request, response)
@@ -487,7 +515,7 @@ class GuardedTransport(httpx.BaseTransport):
                                   f"{self.label}", request=request)
         response.stream = BoundedStream(
             response.stream, request, max_bytes=self._policy.max_response_bytes,
-            deadline=started + self._policy.fetch_deadline,
+            deadline=deadline,
             limit_s=self._policy.fetch_deadline, cancel=cancel, label=self.label,
             cancel_reason=self.cancel_reason, budget=self._budget, clock=clock,
             decoder=decoder)

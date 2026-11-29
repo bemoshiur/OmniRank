@@ -175,7 +175,8 @@ def _n_check(args, root: Path) -> int:
         if sm:
             print(f"  sitemap {sm['path']}: {sm['kind']}, {sm['urls']} entr(y/ies)")
         for t in (rb or {}).get("tokens", []):
-            print(f"  robots.txt for {t['token']} {t['evidence']}: "
+            label = "" if t.get("token_verified") else " (UNVERIFIED token)"
+            print(f"  robots.txt for {t['token']} {t['evidence']}{label}: "
                   f"{'allows' if t['allowed'] else 'blocks'} '/' (via {t['rule']} rule)")
         print(f"  html files read: {html['files_scanned']}; "
               f"lang ko: {html['lang_ko']}; hreflang ko (pages or sitemap): "

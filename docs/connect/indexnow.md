@@ -78,8 +78,9 @@ resubmit unchanged URLs".
 1. `git diff --name-status --no-renames --relative REF..HEAD`, run from `--root`, lists the
    files that changed under `--root`, relative to it (so a site in a subdirectory of the
    repository works, and files elsewhere in the repository are ignored, not listed). A
-   rename is a deletion plus an addition. The call is hardened like `apply`'s: no
-   fsmonitor hook, no external diff or textconv driver, no pager. `REF` must be a plain ref
+   rename is a deletion plus an addition. The call is hardened like `apply`'s: a
+   commit-to-commit diff compares object ids, so no clean/smudge filter runs, and there is
+   no fsmonitor, hook, external diff or textconv driver, pager or partial-clone lazy fetch. `REF` must be a plain ref
    (branch, tag, commit, `HEAD~N`); anything starting with `-`, containing `..`, spaces,
    newlines or shell characters is refused before git runs.
 2. Each URL in your local `<urlset>` sitemap (`--sitemap`; a sitemap index is refused —

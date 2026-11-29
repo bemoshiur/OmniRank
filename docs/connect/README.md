@@ -76,7 +76,8 @@ cache readable by group or others is refused when loaded (`chmod 600` it, or log
 retried with exponential backoff and full jitter (base 1 s, cap 60 s, 5 retries).
 `Retry-After` (seconds or a date) is obeyed exactly; a `Retry-After` above 300 s stops the
 command instead of waiting. One request, retries included, has a 120 s time budget: a wait
-that would go past it stops the command instead of sleeping. URL Inspection requests are
+that would go past it stops the command instead of sleeping, and a response body still
+streaming past it is cut (checked when the headers arrive and on every chunk). URL Inspection requests are
 never retried (a retry would spend Google's daily quota unseen); the batch stops at the
 first 429. Redirects are never followed, and each connector has a host allow-list (HTTPS,
 default port, no user info), checked before the credential is even read: the Google token

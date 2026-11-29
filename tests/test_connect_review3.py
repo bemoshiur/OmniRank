@@ -70,9 +70,9 @@ def test_token_facts_and_blocking_finding_are_marked_unverified(tmp_path):
     write(tmp_path / "robots.txt", "User-agent: Yeti\nDisallow: /\n")
     res = naver.check_robots(tmp_path / "robots.txt")
     for t in res["facts"]["tokens"]:
-        assert t["evidence"] == "[UNVERIFIED token]" and t["token_verified"] is False
+        assert t["evidence"] == "[experimental]" and t["token_verified"] is False
     f = next(f for f in res["findings"] if f["id"] == "naver.robots.blocks")
-    assert f["evidence"] == "[UNVERIFIED token]" and f["evidence"] != "[standard]"
+    assert f["evidence"] == "[experimental]" and "UNVERIFIED" in f["message"]
 
 
 def test_cli_text_and_json_mark_every_token_line(tmp_path, monkeypatch, capsys):
@@ -81,10 +81,11 @@ def test_cli_text_and_json_mark_every_token_line(tmp_path, monkeypatch, capsys):
     assert main(["connect", "naver", "check"]) in (0, 1)
     out = capsys.readouterr().out
     lines = [x for x in out.splitlines() if "robots.txt for" in x]
-    assert len(lines) == 2 and all("[UNVERIFIED token]" in x for x in lines)
+    assert len(lines) == 2 and all("[experimental] (UNVERIFIED token)" in x for x in lines)
     main(["connect", "naver", "check", "--json"])
     data = json.loads(capsys.readouterr().out)
-    assert all(t["evidence"] == "[UNVERIFIED token]" for t in data["facts"]["robots"]["tokens"])
+    assert all(t["evidence"] == "[experimental]" and t["token_verified"] is False
+               for t in data["facts"]["robots"]["tokens"])
 
 
 def test_constants_cite_third_party_sources_and_unverified():
