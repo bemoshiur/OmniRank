@@ -322,11 +322,24 @@ All notable changes to this project are documented here. The format follows
     output is captured); logs go to stderr. 1 MiB message cap with resync, per-call timeout,
     output truncation with a marker, control characters stripped and `redact()` applied to
     all output. Tested with a scripted client over pipes; not tried with a real MCP client.
+  - Review fixes: every fetched body is capped at 5 MiB and 30 s per request, and a
+    timed-out call is cancelled (its fetches stop within one chunk) so the server stays
+    usable; the server refuses to start with `/`, the home directory (or a parent of it) or
+    OmniRank's credential directory as root; the path denylist covers `.omnirank`, the token
+    cache and common credential stores, and each file argument has a file-type allow-list;
+    the connect-time address check fails closed; one generic message for refused host names
+    (no resolved address, no exists/does-not-exist oracle); root replacement in output
+    matches whole path components; per-thread output capture instead of swapping
+    `sys.stdout`; protocol writes loop on short writes; `-32022` lists every supported
+    version.
 - `python -m omnirank` runs the CLI.
 
 ### Changed
 
-- The blog pack's read-only git calls set `core.fsmonitor=false` (as `apply` already did).
+- Git child processes (blog pack history, `apply`, `connect indexnow`) get stdin from
+  `/dev/null`; the blog pack and `apply` set `core.fsmonitor=false` and
+  `log.showSignature=false`, and the blog pack reads old versions with `git show
+  --no-textconv`.
 - `schema generate --page` and `schema validate <url>` now exit 2, not 1, when the page cannot
   be fetched (1 stays "required gaps remain" / "invalid"), matching `aeo`. `aeo` now names the
   fetch error instead of printing "status 0".

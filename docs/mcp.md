@@ -80,12 +80,28 @@ itself (it does not rely on the client): unknown keys, wrong types (a boolean is
 integer, `5.0` is not an integer), over-long strings, too many items and pattern mismatches
 are refused.
 
-**Paths** are relative to `--root` (default: the current directory) with `/` separators.
-Refused: absolute paths, Windows drive letters and UNC paths, any backslash, `..`, `~`, NUL
-and control characters, any path component that is a symlink (checked per component, then
-the resolved path must still be inside the root), and names of credential or version-control
-files (`.git`, `.env*`, `.netrc`, `id_rsa`, `*.pem`, `*.key`, `client_secret*.json`,
-`*credentials*.json`, …).
+**The root.** `--root` defaults to the current directory, but the server refuses to start
+(exit 2) when the root is `/`, your home directory or any directory that contains it, or
+is inside or contains OmniRank's credential directory (`~/.config/omnirank`, or
+`OMNIRANK_CONFIG_DIR`). MCP clients often start servers in `$HOME` or `/`; pass
+`--root` with the project directory.
+
+**Paths** are relative to the root with `/` separators. Refused: absolute paths, Windows
+drive letters and UNC paths, any backslash, `..`, `~`, NUL and control characters, any path
+component that is a symlink (checked per component, then the resolved path must still be
+inside the root and outside the credential directory), and names of credential stores,
+OmniRank state and version-control data: `.git`, `.git-credentials`, `.hg`, `.svn`,
+`.omnirank` (journal, connect log, history, AI runs), `google-oauth.json`, `.env*`,
+`.netrc`, `.npmrc`, `.pypirc`, `.yarnrc*`, `.pgpass`, `.my.cnf`, `.boto`, `.s3cfg`,
+`.vault-token`, `.ssh`, `.aws`, `.gnupg`, `.config`, `.docker`, `.kube`, `.gem`, `.cargo`,
+`.composer`, `.terraform*`, `*.tfstate*`, `known_hosts`, `authorized_keys`, `id_rsa` and
+friends, `*.pem`, `*.key`, `*.p12`, `*.p8`, `*.pfx`, `*.jks`, `*.kdbx`, `*.asc`, `*.gpg`,
+`*.db`, `*.sqlite*`, `client_secret*.json`, `*credentials*`, `service-account*.json`.
+On top of that, each file argument accepts only the file types its command reads: HTML
+(`.html`, `.htm`, `.xhtml`) for `aeo` and `naver_check` files; HTML, `.md`, `.markdown`,
+`.mdx` for `schema_generate`; HTML, `.json`, `.jsonld` for `schema_validate`; `.json` for
+configs, prompt sets and `data`; `.csv` for Search Console exports; `.xml` for a sitemap and
+`.txt` for robots.txt. Anything else is refused whatever its name.
 
 **URLs** must be `http://` or `https://`, without userinfo (`user@`), with a valid host and
 port. By default these are refused: loopback (`127.0.0.0/8`, `::1`), private
@@ -94,15 +110,24 @@ port. By default these are refused: loopback (`127.0.0.0/8`, `::1`), private
 reserved, IPv4-mapped/NAT64/6to4 forms of those, Teredo, `localhost`, `*.localhost`,
 `*.internal` (so `metadata.google.internal`), `*.local`, and non-canonical numeric hosts
 (`127.1`, `2130706433`, `0x7f000001`, `0177.0.0.1`). Host names are resolved and **every**
-address must be public.
+address must be public. A host name that does not resolve, resolves to a private address or
+returns a bad answer gets the same message, without the address, so the server cannot be
+used to map an internal network.
 
 The same check runs on **every request a tool makes**, not only on the URL you pass: while
 the server runs, OmniRank's page fetcher uses a guarded transport, so a sitemap that lists
 `http://169.254.169.254/` is never requested. At connect time the address is resolved and
 checked again and the connection goes to that checked address (TLS still verifies the
 certificate for the host name), which closes the DNS-rebinding gap between check and
-connect. Redirects are never followed (as in the CLI). In this mode environment proxies
+connect. If that connect-time hook cannot be installed (a future `httpx`/`httpcore`
+changes its internals) the server refuses to start and refuses to fetch: it fails closed.
+Redirects are never followed (as in the CLI). In this mode environment proxies
 (`HTTP_PROXY`, `HTTPS_PROXY`) are not used for page fetches.
+
+Every response body is bounded: at most 5 MiB (`MAX_RESPONSE_BYTES`; a larger
+`Content-Length` is refused before reading) and at most 30 s from request to last byte
+(the fetch deadline). Either limit fails that request with a clear error; the tool reports
+the page as not fetched.
 
 `--allow-private-network` turns the address and local-name checks off for local development
 (`http://localhost:3000`). The scheme, userinfo and syntax checks stay on. It is off by
@@ -111,14 +136,23 @@ default.
 **Clean protocol stream.** At start the server moves its real stdout to a private file
 descriptor and points file descriptor 1 at stderr. Anything else that writes to stdout
 (a `print`, a C extension, a child process such as `git`) lands on stderr and cannot corrupt
-the protocol. Each tool's stdout is also captured. All logging goes to stderr.
+the protocol. Each tool's own `print` output is captured per thread (a router installed once
+as `sys.stdout`/`sys.stderr` sends the tool thread's writes to its buffer and every other
+thread's to the real stream; nothing is swapped per call) and discarded with a note on
+stderr. Protocol writes loop until every byte is written. All logging goes to stderr.
 
 **Limits.** One message is at most 1 MiB; a longer line gets an error and the server
 resynchronises at the next newline. Malformed JSON, invalid UTF-8 and binary garbage get a
-parse error. Calls run one at a time; each has a time limit (`--timeout`, default 120 s). A
-call that times out keeps running in the background (Python cannot stop a thread) and the
-server refuses new tool calls until it ends; `ping` still answers. The server exits when
-stdin closes or when the client closes stdout (broken pipe).
+parse error. Messages are handled one at a time: while a tool call runs (up to its time
+limit) nothing else is answered, `ping` included. Each call has a time limit (`--timeout`,
+default 120 s). When it expires the call is cancelled: its fetches check a cancel flag
+before every request and on every body chunk, so a network-bound call (for example a page
+that drips its body forever) stops within one chunk and the next call is served normally.
+A call that is busy in pure computation cannot be interrupted (Python cannot kill a
+thread); if it has not stopped 5 s after the cancel, the server answers the call with an
+error and refuses new tool calls until it ends (other messages, `ping` included, are
+answered meanwhile). The server exits when stdin closes or when the client closes stdout
+(broken pipe).
 
 ## Protocol
 
@@ -136,7 +170,9 @@ tools pages) and the `2025-11-25` lifecycle and schema pages. The server is "dua
   `_meta["io.modelcontextprotocol/clientCapabilities"]`. The server implements
   `server/discover`, `ping`, `tools/list` and `tools/call`, adds `resultType: "complete"`
   and `_meta["io.modelcontextprotocol/serverInfo"]`, answers an unknown version with
-  `-32022` (`data.supported`, `data.requested`) and a missing required field with `-32602`.
+  `-32022` (`data.requested`, and `data.supported` listing `2026-07-28` and the legacy
+  versions, which are reached through `initialize`) and a missing required field with
+  `-32602`.
 - Framing: one JSON-RPC message per line, UTF-8, no embedded newlines (responses are written
   ASCII-escaped, so not even U+2028 appears raw).
 - Ids must be strings or integers and are echoed exactly; `null` and booleans are refused.
@@ -150,7 +186,7 @@ tools pages) and the `2025-11-25` lifecycle and schema pages. The server is "dua
   `isError: true`, as the spec asks.
 - Not implemented: resources, prompts, logging, completion, subscriptions, progress,
   cancellation (`notifications/cancelled` is accepted and ignored), pagination of
-  `tools/list` (twelve tools), the Tasks extension and multi round-trip requests.
+  `tools/list` (twelve tools, the twelfth being `naver_check`), the Tasks extension and multi round-trip requests.
 
 Not verified: the behaviour of real clients (whether a given client speaks the legacy or the
 modern era, how it displays `structuredContent`, and whether it honours `readOnlyHint`).
@@ -203,17 +239,20 @@ Without an installed `omnirank` command, use `python -m omnirank mcp --root …`
 
 ## Residual risks
 
-- Pages are read fully into memory (the CLI's fetcher has no body-size cap); a very large
-  page costs memory until the time limit. A timed-out call keeps running in the background.
+- Up to 5 MiB per fetched body is held in memory, and a sweep fetches up to the config's
+  sample size of pages within the call's time limit.
+- Cancellation is cooperative: a call that is stuck in computation (not in a fetch) after
+  its time limit blocks new tool calls until it ends. Tool calls are not run in a separate
+  process.
 - The connect-time address check replaces a private attribute of the HTTP library's
-  connection pool. If a future `httpx`/`httpcore` changes it, only the request-time check
-  remains (DNS-rebinding window between check and connect); a test fails if the hook is
-  missing.
+  connection pool; if that attribute disappears the server refuses to start rather than
+  fetch without it.
 - Directory walkers inside the packs and the locator decide for themselves how to treat
   symlinks inside an allowed directory (`os.walk(followlinks=False)`, `rglob`); confinement
   applies to the paths you pass.
 - `pack_blog` with `use_git: true` and `apply_preview` run read-only `git` commands in the
-  project, so the repository's own git configuration applies (`core.fsmonitor` is disabled).
+  project, so the repository's own git configuration applies (`core.fsmonitor` and
+  `log.showSignature` are disabled, `git show` runs with `--no-textconv`, stdin is `/dev/null`).
 - `redact()` is pattern-based defence in depth; the server never reads credentials, but a
   secret that is already in a project file you point a tool at, with no known shape, could
   appear in the output.

@@ -337,9 +337,9 @@ class _Git:
         flags = ["--literal-pathspecs"] if literal else []
         try:
             return subprocess.run(
-                ["git", "-c", "core.fsmonitor=false", *flags, "-C", str(self.root),
-                 *args],
-                check=False, capture_output=True, env=env, timeout=60)
+                ["git", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", *flags,
+                 "-C", str(self.root), *args],
+                stdin=subprocess.DEVNULL, check=False, capture_output=True, env=env, timeout=60)
         except (OSError, subprocess.TimeoutExpired):
             return None
 
