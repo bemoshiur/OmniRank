@@ -132,8 +132,69 @@ Rules (anything else is an error, nothing is sent):
 - A file holds at most 200 prompts and is at most 1 MB.
 - No other keys are allowed.
 
-Writing the prompts is up to you. Discovering prompts from your Search Console queries is a
-later roadmap item and is not built.
+You can write the prompts yourself, or generate a first set from your own Search Console
+queries with `omnirank track discover` (below). The generated file is checked by the same
+rules before it is written.
+
+### Prompt discovery: `omnirank track discover`
+
+```
+omnirank track discover (--gsc-csv FILE | --property SITE) [--out prompts.json]
+```
+
+Turns **your own** Search Console queries into a prompt file for `track ai`. It never calls
+an LLM, never spends anything, and never invents wording:
+
+- A prompt is one of your queries (NFC-normalized, whitespace collapsed) passed through a
+  fixed template. The templates are listed in `scripts/py/omnirank/track/discover_constants.py`
+  and marked `TEMPLATE TEXT`; the only wording OmniRank adds is a trailing `?` on a how-to
+  prompt that does not already end with one. Every other category is your query unchanged.
+- Input: a Search Console CSV export with a `Query` column (read with the same hardened
+  loader as the blog pack: BOM, delimiters, UTF-16, bad rows counted), or `--property SITE`
+  to read the top 5,000 queries by clicks through the read-only Search Analytics API
+  (`--since Nd`, default 28d, ending a few days ago; `--end` overrides).
+- Each query gets **one** category by cue words, in this order of precedence:
+  1. **comparison**: `vs`, `versus`, `alternative(s)`, `compare`, `compared`,
+     `comparison`, `better than`, `বনাম`, `বিকল্প`, `তুলনা`;
+  2. **branded**: contains your brand name, an alias, or a brand domain (Bengali case
+     endings are accepted, as in the reports);
+  3. **local**: `near me`, `nearby`, `closest`, `open now`, `কাছাকাছি`, `আশেপাশে`,
+     `নিকটবর্তী`, `আমার কাছে`, plus any `--local-term` you give (for example your city);
+  4. **how-to** (a question): ends with `?`, starts with who/what/when/where/why/how/is/
+     can/does..., or contains a Bengali interrogative (কেন, কীভাবে, কি, কী, কোথায়, কখন...).
+  A query with no cue is skipped and counted, never guessed. The lists are `[heuristic]`,
+  hand-made on 2026-11-29, and not checked against a corpus; expect misclassifications.
+- Selection is deterministic: queries are merged by normalized text (clicks and
+  impressions summed); queries under `--min-impressions` (default 10, only when the export
+  has impressions) are dropped; inside a category the order is impressions, then clicks,
+  then the query text; a prompt equal to a higher-ranked one (ignoring case, spacing and a
+  trailing `?`) is dropped as a duplicate. Caps: `--per-category` (default 10) and
+  `--max-prompts` (default 40, at most 200), the total taken round-robin across the
+  categories. Ids are `<category>-<rank>`.
+- Queries that are not turned into prompts, because they would be sent to paid APIs:
+  control or bidi characters, longer than 200 characters, containing `@` or `://`, a run
+  of 7 or more digits (phone or account numbers), or no letter. They are counted, not
+  printed.
+- **The estimate comes first.** After the prompt list, the command prints what it would
+  cost to run the set with `track ai` (default 5 runs, all four engines; change with
+  `--runs`, `--engines`, `--max-output-tokens`; `--budget USD` adds the what-if). Nothing is
+  sent by `discover` itself.
+- **Writing needs `--out FILE` and confirmation.** Without `--out` nothing is written
+  (exit 0). With it, the command prints exactly what will be written (path, count,
+  sha256) and asks `Write this? [y/N]`; `--yes` confirms in advance (the estimate and the
+  list are still printed); on a non-terminal stdin without `--yes` it is refused (exit 2).
+  `approved` is logged to `.omnirank/connect-log.jsonl` (connector `track-discover`) before
+  the write, so an unwritable log blocks it. The file is written atomically (mode 0600).
+- **Path rules for `--out`:** inside `--root` only; no `..`; no symlinked directory or
+  target; the directory must already exist (none is created); not inside `.git/`,
+  `.omnirank/` or `node_modules/`; a file name of letters, digits, `.`, `_`, `-` ending in
+  `.json`; not an env file, key, credential, service-account or lock file. An existing
+  file is replaced only with `--force`.
+- Exit codes: 0 done or preview; 1 no prompts could be generated, or you declined; 2 usage
+  error or refusal.
+
+Review the generated file before you spend anything: these are your own queries, but
+cue-based categories are a heuristic and a query is not always a good prompt.
 
 ### Engines and keys
 
@@ -210,6 +271,24 @@ refuses to run rather than guess its price.
    - Every cost added to the running total is at least 0, and a non-finite (NaN or
      infinite) price or token count is an error, so a tampered value can never make a run
      look cheaper.
+
+**More estimate output (`--estimate`, `--budget`, and the normal run).** After the
+estimate lines, `track ai` prints:
+
+- a **per-engine breakdown** table: calls, estimated input and output tokens, USD and
+  whether the price is `verified`, `UNVERIFIED` or `config` (yours);
+- a **confidence** note, `low` when any price is UNVERIFIED, otherwise `medium`; it is never
+  `high` because input tokens are a bytes ÷ 2 heuristic and the number of web searches per
+  call is assumed;
+- an **assumptions** list: token heuristic, per-engine overhead, output at the full cap,
+  searches per call, free tiers ignored, price date, no retries.
+
+`--budget USD` is a what-if. It implies `--estimate` (no key, nothing sent or saved) and
+prints, per engine and for all engines together, how many full runs of the prompt set fit
+the budget (plus how many prompts of one more run), using the same per-call estimates. A
+count below 5 runs says `--allow-few-runs` would be needed. It is arithmetic on the
+estimate, not a quote. `--json` adds `estimate_details` (tokens, confidence, assumptions)
+and, with `--budget`, `budget_what_if`; the existing keys are unchanged.
 
 **At least 5 runs** per prompt per engine are required (`--runs`, default 5). To use fewer,
 pass `--allow-few-runs`; a warning then says the variance estimates are unreliable.
