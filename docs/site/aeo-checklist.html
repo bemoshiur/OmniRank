@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AEO checklist: twelve on-page rules</title>
+<meta name="description" content="A checklist of twelve on-page answer-engine rules with an evidence tag for each, checked by the omnirank aeo command. No rule promises a citation.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://bemoshiur.github.io/OmniRank/aeo-checklist.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AEO checklist: twelve on-page rules">
+<meta property="og:description" content="A checklist of twelve on-page answer-engine rules with an evidence tag for each, checked by the omnirank aeo command. No rule promises a citation.">
+<meta property="og:url" content="https://bemoshiur.github.io/OmniRank/aeo-checklist.html">
+<meta property="og:image" content="https://bemoshiur.github.io/OmniRank/assets/og.png">
+<link rel="stylesheet" href="assets/style.css">
+<!-- omnirank:jsonld:start -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://bemoshiur.github.io/OmniRank/aeo-checklist.html#techarticle",
+      "headline": "AEO checklist: twelve on-page rules",
+      "description": "A checklist of twelve on-page answer-engine rules with an evidence tag for each, checked by the omnirank aeo command. No rule promises a citation.",
+      "image": [
+        "https://bemoshiur.github.io/OmniRank/assets/og.png"
+      ],
+      "inLanguage": "en"
+    }
+  ]
+}
+</script>
+<!-- omnirank:jsonld:end -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+<a class="brand" href="index.html">OmniRank</a>
+<nav aria-label="Site"><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="seo-for-claude-code.html">SEO for Claude Code</a></li>
+<li><a href="schema-org-generator.html">Schema.org generator</a></li>
+<li><a href="aeo-checklist.html" aria-current="page">AEO checklist</a></li>
+<li><a href="evidence-and-limits.html">Evidence and limits</a></li>
+<li><a href="comparison.html">Comparison</a></li>
+<li><a href="cost-comparison.html">Cost comparison</a></li>
+<li><a href="state-of-geo.html">State of GEO</a></li>
+<li><a href="faq.html">FAQ</a></li>
+</ul></nav>
+</header>
+<main id="main">
+<h1>AEO checklist: twelve on-page rules</h1>
+<div class="answer-block">Answer engine optimization starts with a page that states its answer plainly. This checklist has twelve rules, from a forty to sixty word answer under the heading to correct language tags. Each rule carries an evidence tag, and the omnirank aeo command checks them without writing anything or inventing copy.</div>
+<table>
+<thead><tr><th scope="col">#</th><th scope="col">Rule</th><th scope="col">Evidence tag</th></tr></thead>
+<tbody>
+<tr><th scope="row">1</th><td>A 40 to 60 word answer directly under the H1 and each question heading</td><td>experimental</td></tr>
+<tr><th scope="row">2</th><td>Question-shaped H2 and H3 headings, but never all of them</td><td>experimental</td></tr>
+<tr><th scope="row">3</th><td>Passages that make sense alone, without a bare opening pronoun</td><td>experimental</td></tr>
+<tr><th scope="row">4</th><td>Facts with units, dates and a source</td><td>guideline</td></tr>
+<tr><th scope="row">5</th><td>Real lists and tables, with header cells</td><td>guideline, and standard for header cells</td></tr>
+<tr><th scope="row">6</th><td>A definition sentence on entity pages</td><td>experimental</td></tr>
+<tr><th scope="row">7</th><td>The entity named consistently</td><td>experimental</td></tr>
+<tr><th scope="row">8</th><td>Visible freshness that matches <code>dateModified</code></td><td>guideline; staleness is correlational</td></tr>
+<tr><th scope="row">9</th><td>A visible author and an editorial policy link on article pages</td><td>guideline</td></tr>
+<tr><th scope="row">10</th><td>Semantic HTML: one main region, ordered headings</td><td>guideline</td></tr>
+<tr><th scope="row">11</th><td>Answers not hidden in script-toggled panels; short opening sentences</td><td>experimental</td></tr>
+<tr><th scope="row">12</th><td>Correct <code>lang</code>, including mixed Bengali and English text</td><td>standard and guideline</td></tr>
+</tbody></table>
+<h2>Run it</h2>
+<pre><code>omnirank aeo https://example.com/guide --root .
+omnirank aeo --file public/guide.html --json</code></pre>
+<p>Findings carry a file and line when a project root is given. The command never writes a sentence, number, date or source; where a fact is missing it inserts a TODO comment for you to resolve. This page follows its own checklist: the answer sits under the heading and the questions below are real definition-list pairs.</p>
+<p>Tags follow the project's evidence scheme: standard, guideline, correlational and experimental. See <a href="evidence-and-limits.html">evidence and limits</a>.</p>
+<h2>Common questions</h2>
+<dl>
+<dt>Is a 40 to 60 word answer proven to help?</dt>
+<dd>No. It is tagged experimental: it makes a page easy to quote, but no study cited here shows it raises citation rates.</dd>
+<dt>Does the checker work for Bengali pages?</dt>
+<dd>It handles Bengali text, uses character counts for scripts without word separators, and flags missing or contradictory language tags. Its Bengali word lists are heuristics.</dd>
+<dt>Will it rewrite my headings?</dt>
+<dd>Only by turning a heading into a question that the section's own first sentence already asks, and only when no content word is lost. Otherwise it reports advice.</dd>
+</dl>
+</main>
+<footer class="site">
+<p>OmniRank is open source: code under the MIT licence, documentation under CC BY 4.0. Source and issues: <a href="https://github.com/bemoshiur/OmniRank">the OmniRank repository on GitHub</a>. This site is static HTML and CSS with no scripts, no trackers and no external assets.</p>
+</footer>
+</body>
+</html>

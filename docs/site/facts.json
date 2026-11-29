@@ -1,0 +1,11 @@
+{
+  "name": "OmniRank",
+  "url": "https://bemoshiur.github.io/OmniRank",
+  "entityType": "SoftwareApplication",
+  "generatedAt": "2026-11-29T00:00:00Z",
+  "license": "CC-BY-4.0",
+  "attribution": "OmniRank contributors (https://github.com/bemoshiur/OmniRank)",
+  "sameAs": [
+    "https://github.com/bemoshiur/OmniRank"
+  ]
+}

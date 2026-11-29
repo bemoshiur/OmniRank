@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cost comparison: measured token costs</title>
+<meta name="description" content="A table that will hold the measured API cost of running OmniRank&#x27;s AI-answer tracker. No runs have been recorded yet, so every figure says not measured yet.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://bemoshiur.github.io/OmniRank/cost-comparison.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Cost comparison: measured token costs">
+<meta property="og:description" content="A table that will hold the measured API cost of running OmniRank&#x27;s AI-answer tracker. No runs have been recorded yet, so every figure says not measured yet.">
+<meta property="og:url" content="https://bemoshiur.github.io/OmniRank/cost-comparison.html">
+<meta property="og:image" content="https://bemoshiur.github.io/OmniRank/assets/og.png">
+<link rel="stylesheet" href="assets/style.css">
+<!-- omnirank:jsonld:start -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "name": "OmniRank",
+      "url": "https://bemoshiur.github.io/OmniRank/",
+      "@id": "https://bemoshiur.github.io/OmniRank/#organization",
+      "sameAs": [
+        "https://github.com/bemoshiur/OmniRank"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "name": "OmniRank",
+      "url": "https://bemoshiur.github.io/OmniRank/",
+      "@id": "https://bemoshiur.github.io/OmniRank/#website",
+      "publisher": {
+        "@id": "https://bemoshiur.github.io/OmniRank/#organization"
+      }
+    },
+    {
+      "@type": "WebPage",
+      "url": "https://bemoshiur.github.io/OmniRank/cost-comparison.html",
+      "@id": "https://bemoshiur.github.io/OmniRank/cost-comparison.html#webpage",
+      "name": "Cost comparison: measured token costs",
+      "description": "A table that will hold the measured API cost of running OmniRank's AI-answer tracker. No runs have been recorded yet, so every figure says not measured yet.",
+      "inLanguage": "en",
+      "isPartOf": {
+        "@id": "https://bemoshiur.github.io/OmniRank/#website"
+      }
+    }
+  ]
+}
+</script>
+<!-- omnirank:jsonld:end -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+<a class="brand" href="index.html">OmniRank</a>
+<nav aria-label="Site"><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="seo-for-claude-code.html">SEO for Claude Code</a></li>
+<li><a href="schema-org-generator.html">Schema.org generator</a></li>
+<li><a href="aeo-checklist.html">AEO checklist</a></li>
+<li><a href="evidence-and-limits.html">Evidence and limits</a></li>
+<li><a href="comparison.html">Comparison</a></li>
+<li><a href="cost-comparison.html" aria-current="page">Cost comparison</a></li>
+<li><a href="state-of-geo.html">State of GEO</a></li>
+<li><a href="faq.html">FAQ</a></li>
+</ul></nav>
+</header>
+<main id="main">
+<h1>Cost comparison: what tracking costs with your own keys</h1>
+<div class="answer-block">This page will show what it costs to run OmniRank's AI-answer tracker with your own API keys, using token costs recorded from real runs. No runs are published yet, so every figure reads not measured yet. We do not estimate savings or compare against vendor subscriptions without measured numbers.</div>
+<!-- cost-table:start -->
+<h2>Measured cost of one tracker run</h2>
+<table>
+<caption>OmniRank with your own API keys</caption>
+<thead><tr><th scope="col">Measure</th><th scope="col">Value</th></tr></thead>
+<tbody>
+<tr><th scope="row">Prompts in the fixed set</th><td>not measured yet</td></tr>
+<tr><th scope="row">Total API cost of the run (US dollars)</th><td>not measured yet</td></tr>
+<tr><th scope="row">Mean cost per call (US dollars)</th><td>not measured yet</td></tr>
+<tr><th scope="row">Input and output tokens</th><td>not measured yet</td></tr>
+</tbody></table>
+<p>No tracker run has been recorded and published, so there is nothing to report. Subscription prices of other products are not compared here; see the <a href="comparison.html">comparison page</a> for their pricing links and dates.</p>
+<!-- cost-table:end -->
+<h2>How the numbers will be produced</h2>
+<p>Run <code>omnirank track ai</code> on a fixed prompt set, then feed the saved run records to <code>scripts/state-of-geo/cost_comparison.py</code>. The script sums the cost of calls whose price was computed from the API's reported token usage. Calls priced from an estimate are counted separately and never presented as measured.</p>
+<p>Subscription prices of other products are not copied here. See the <a href="comparison.html">comparison page</a> for pricing links and their dates.</p>
+<h2>Common questions</h2>
+<dl>
+<dt>Why is every cell empty?</dt>
+<dd>Because no tracker run has been recorded and published. Filling cells with guesses would be an invented saving.</dd>
+<dt>What will be measured?</dt>
+<dd>Input and output tokens, searches and dollars per engine and model, from saved run records, for one fixed prompt set and run count.</dd>
+<dt>Will it claim I save money?</dt>
+<dd>No. It will report what a run cost. Whether that is cheaper than a subscription depends on your prompts and engines, so we do not say.</dd>
+</dl>
+</main>
+<footer class="site">
+<p>OmniRank is open source: code under the MIT licence, documentation under CC BY 4.0. Source and issues: <a href="https://github.com/bemoshiur/OmniRank">the OmniRank repository on GitHub</a>. This site is static HTML and CSS with no scripts, no trackers and no external assets.</p>
+</footer>
+</body>
+</html>

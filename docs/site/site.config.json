@@ -1,0 +1,15 @@
+{
+  "site": {
+    "name": "OmniRank",
+    "url": "https://bemoshiur.github.io/OmniRank",
+    "entityType": "SoftwareApplication"
+  },
+  "sameAs": {
+    "github": "https://github.com/bemoshiur/OmniRank"
+  },
+  "geo": {
+    "license": "CC-BY-4.0",
+    "attribution": "OmniRank contributors (https://github.com/bemoshiur/OmniRank)"
+  },
+  "audit": { "sampleSize": 50 }
+}
