@@ -632,6 +632,8 @@ def _build_parser() -> argparse.ArgumentParser:
     add_logs_parser(sub)
     from .packs.runner import add_local_parsers
     add_local_parsers(sub, pack_sub)
+    from .report_cmd.runner import add_parsers as add_report_parsers
+    add_report_parsers(sub)
     return parser
 
 
@@ -684,6 +686,11 @@ def main(argv: list[str] | None = None) -> int:
         from .mcp_server import run_cli
 
         return run_cli(args)
+
+    if args.command in {"report", "monitor", "portfolio"}:
+        from .report_cmd.runner import run_command
+
+        return run_command(args)
 
     if args.command == "brief":
         from .brief.runner import run_brief

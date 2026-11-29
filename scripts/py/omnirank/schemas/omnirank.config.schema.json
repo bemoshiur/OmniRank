@@ -194,6 +194,14 @@
         }
       }
     },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Settings for `omnirank report`. `cta: false` removes the consulting footer line from HTML and Markdown reports (the same as --no-cta); it never appears in JSON, SARIF, JUnit or CSV.",
+      "properties": {
+        "cta": { "type": "boolean", "default": true }
+      }
+    },
     "track": {
       "type": "object",
       "additionalProperties": false,

@@ -1,0 +1,99 @@
+name: OmniRank Monitor
+description: >-
+  Weekly (or any schedule) regression monitor. Sweeps a site, compares the result with the
+  previous run kept in the Actions cache, and on a regression opens a GitHub issue and/or
+  posts to a Slack incoming webhook. Writes happen only for the channels you configure.
+author: OmniRank contributors
+branding:
+  icon: activity
+  color: blue
+
+inputs:
+  url:
+    description: Site root to sweep, for example https://example.com
+    required: true
+  github-issue:
+    description: >-
+      Open a GitHub issue on a regression (explicit opt-in: set "true"). Needs
+      issues: write on the job. Nothing is sent unless you opt in here or pass a Slack
+      webhook.
+    required: false
+    default: "false"
+  slack-webhook:
+    description: >-
+      Slack incoming-webhook URL (pass it from a repository secret). Empty disables Slack.
+    required: false
+    default: ""
+  github-token:
+    description: Token used to open the issue.
+    required: false
+    default: ${{ github.token }}
+  state-dir:
+    description: >-
+      Relative directory (inside the workspace) that holds current.json and previous.json.
+    required: false
+    default: .omnirank/monitor
+  python-version:
+    description: Python version used to run OmniRank.
+    required: false
+    default: "3.12"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install OmniRank from this action's checkout
+      shell: bash
+      env:
+        OMNIRANK_SRC: ${{ github.action_path }}/../scripts/py
+      run: python -m pip install "$OMNIRANK_SRC"
+
+    - name: Restore the previous sweep result
+      uses: actions/cache@v4
+      with:
+        path: ${{ inputs.state-dir }}
+        key: omnirank-monitor-${{ github.run_id }}
+        restore-keys: |
+          omnirank-monitor-
+
+    - name: Sweep and keep the previous result for comparison
+      shell: bash
+      env:
+        OMNIRANK_URL: ${{ inputs.url }}
+        OMNIRANK_STATE: ${{ inputs.state-dir }}
+      run: |
+        mkdir -p "$OMNIRANK_STATE"
+        if [ -f "$OMNIRANK_STATE/current.json" ]; then
+          mv "$OMNIRANK_STATE/current.json" "$OMNIRANK_STATE/previous.json"
+        fi
+        set +e
+        omnirank sweep "$OMNIRANK_URL" --out "$OMNIRANK_STATE/current.json"
+        rc=$?
+        set -e
+        # 0 = clean, 1 = a fail-on gate tripped (the report exists); anything else is a
+        # real failure of the sweep itself.
+        if [ "$rc" -gt 1 ]; then exit "$rc"; fi
+
+    - name: Compare with the previous run and notify on a regression
+      shell: bash
+      env:
+        OMNIRANK_STATE: ${{ inputs.state-dir }}
+        OMNIRANK_GITHUB_ISSUE: ${{ inputs.github-issue }}
+        OMNIRANK_SLACK_WEBHOOK: ${{ inputs.slack-webhook }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+      run: |
+        args=(--input "$OMNIRANK_STATE/current.json" --root .)
+        if [ -f "$OMNIRANK_STATE/previous.json" ]; then
+          args+=(--previous "$OMNIRANK_STATE/previous.json")
+        fi
+        if [ "$OMNIRANK_GITHUB_ISSUE" = "true" ]; then
+          args+=(--github-issue --send --yes)
+        fi
+        if [ -n "$OMNIRANK_SLACK_WEBHOOK" ]; then
+          args+=(--slack --send --yes)
+        fi
+        omnirank monitor "${args[@]}"
