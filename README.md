@@ -1,11 +1,13 @@
 <div align="center">
 
+<img src="docs/assets/hero.svg" alt="OmniRank banner: One page. Every engine. An open-source CLI that checks a page's HTML for SEO, AEO and GEO signals. Pipeline: sweep, prescribe, apply, track." width="100%">
+
 # OmniRank
 
 **One page. Every engine.**
 
-Score a site's SEO, AEO and GEO signals against its real HTML, then generate the
-machine-readable ground truth AI engines can cite.
+An open-source CLI that checks your site's real HTML for the signals search engines, answer
+engines and AI crawlers read, and shows each fix as a diff before anything is written.
 
 [![CI](https://github.com/bemoshiur/OmniRank/actions/workflows/ci.yml/badge.svg)](https://github.com/bemoshiur/OmniRank/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/bemoshiur/OmniRank)](https://github.com/bemoshiur/OmniRank/releases)
@@ -13,6 +15,8 @@ machine-readable ground truth AI engines can cite.
 [![Content: CC BY 4.0](https://img.shields.io/badge/content-CC%20BY%204.0-lightgrey.svg)](LICENSE-CONTENT)
 [![Python 3.11 | 3.12 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](docs/getting-started.md#prerequisites)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-5A32FB.svg)](docs/claude-code-setup.md)
+
+[See it work](#see-it-work) · [Quickstart](#quickstart) · [Commands](#commands-at-a-glance) · [Safety](#safety-guarantees) · [Status](#status-what-is-verified-and-what-is-not) · [Architecture](docs/ARCHITECTURE.md) · [Docs](docs/README.md)
 
 </div>
 
@@ -24,9 +28,130 @@ can generate `llms.txt` [experimental] (not a ranking or citation lever), `llms-
 `facts.json`: agent- and developer-convenience files that state your site's facts and your reuse
 terms. They are not a promise of citations or rankings.
 
-![Terminal recording of `omnirank audit` scoring a live site and printing a prioritised fix list](.github/assets/demo.gif)
+## See it work
 
-*Real terminal output from `omnirank audit https://example.com` — nothing staged, nothing cropped. The command was named `audit` (now `sweep`) when this was recorded.*
+Every screenshot below is drawn from a real captured run of the CLI, nothing typed by hand.
+The fetching commands ran against the committed fixture site in
+[`scripts/fixtures/demo-site/`](scripts/fixtures/demo-site/), served by an in-process mock
+transport (no network), so you can reproduce them byte for byte:
+
+```bash
+PYTHONPATH=scripts/py python scripts/capture-terminal.py      # re-run the CLI, rewrite docs/assets/terminal/*.txt
+python scripts/render-terminal-svg.py                         # redraw the SVGs from those captures
+```
+
+The raw text of each capture, with its exact command on the first line, sits next to its
+SVG in [`docs/assets/terminal/`](docs/assets/terminal/). Colours are added by the renderer;
+the CLI prints plain text. A screenshot that is cut short says so on its last line.
+
+**1. `sweep`: score the HTML, grouped by severity, with the fix for each group**
+
+<img src="docs/assets/terminal/sweep.svg" alt="Terminal output of omnirank sweep on the demo fixture site: overall 95/100, two canonical errors, a compression warning, and the fix text for each group." width="100%">
+
+**2. `prescribe`: the exact diff OmniRank would apply, located in your source files (writes nothing)**
+
+<img src="docs/assets/terminal/prescribe.svg" alt="Terminal output of omnirank prescribe: unified diffs adding an absolute canonical link to index.html and about/index.html, and one finding it could not fix." width="100%">
+
+<details>
+<summary><b>More captures:</b> <code>aeo</code>, <code>schema validate</code>, <code>geo</code>, <code>doctor</code></summary>
+
+**`aeo`: on-page answer-engine rules, with an evidence tag on every finding**
+
+<img src="docs/assets/terminal/aeo.svg" alt="Terminal output of omnirank aeo on a fixture page: an experimental answer-length finding with a TODO block instead of invented copy, and a guideline finding with advice only." width="100%">
+
+**`schema validate`: valid markup versus markup that lacks Google's rich-result properties**
+
+<img src="docs/assets/terminal/schema.svg" alt="Terminal output of omnirank schema validate on docs/site/index.html: valid, with seven missing recommended or required properties listed." width="100%">
+
+**`geo`: generate the GEO files (and say plainly when no reuse licence is granted)**
+
+<img src="docs/assets/terminal/geo.svg" alt="Terminal output of omnirank geo writing llms.txt and llms-full.txt ([experimental] convenience files, not a ranking or citation lever) and facts.json, with a notice that no reuse licence was set." width="100%">
+
+**`doctor --offline`: setup check that never prints a secret**
+
+<img src="docs/assets/terminal/doctor.svg" alt="Terminal output of omnirank doctor in offline mode on a clean machine: dependencies ok, every credential absent, values never shown." width="100%">
+
+</details>
+
+**Dogfooding.** OmniRank sweeps its own project site: [`docs/site/`](docs/site/), served
+offline by the same capture script, scores **95/100**
+([capture](docs/assets/terminal/dogfood.txt)). The points it loses are `perf`
+(no compression), because the mock transport sends no `Content-Encoding` or security
+headers. It is not a measurement of a deployed site: the public site is not deployed yet.
+
+An older animated recording, made when `sweep` was still called `audit`, is in
+[`.github/assets/demo.gif`](.github/assets/demo.gif).
+
+## Quickstart
+
+```bash
+# 1. Install from git into a virtual environment (not on PyPI yet)
+python3 -m venv .venv && source .venv/bin/activate
+pip install "git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py"
+
+# 2. Score a site (read-only)
+omnirank sweep https://example.com
+
+# 3. See the diffs it would make in your repository (writes nothing)
+omnirank prescribe https://example.com --root .
+
+# 4. Apply them: a dry run unless you add --write; every write is journaled and undoable
+omnirank apply https://example.com --root .
+```
+
+Exit codes: `0` clean · `1` a `--fail-on` gate failed · `2` usage or config error. Full
+install options are under [Download and install OmniRank](#download-and-install-omnirank).
+
+## Commands at a glance
+
+| Command | What it does | Writes or sends? |
+|---|---|---|
+| `omnirank sweep <url>` | Scores SEO, AEO, GEO, perf, security and structured-data gates; JSON, SARIF, JUnit | Writes a report under `.omnirank/` |
+| `omnirank prescribe <url> --root .` | Locates each mechanical finding in your source and prints the diff | Nothing |
+| `omnirank apply` / `omnirank undo` | Writes the `prescribe` diffs; restores them from the journal | Dry run unless `--write` |
+| `omnirank geo <url>` | Generates `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt`, `facts.json` | Writes those three files to `--out` |
+| `omnirank schema generate\|list\|validate` | Schema.org JSON-LD from real page data; gaps listed, never invented | Nothing |
+| `omnirank aeo` | 12 on-page answer-engine rules with evidence tags and proposed diffs | Nothing |
+| `omnirank pack blog\|product\|entity\|local` | Read-only checks over a blog, an AI-product repo, entity and local SEO files | Nothing |
+| `omnirank crawl <url>` | Polite crawler: redirects, broken links, orphans, duplicates, hreflang | Sends GET requests; writes reports to `--out` |
+| `omnirank connect …` | Search Console, GA4, Bing, IndexNow, Yandex, Naver | Read-only; writes are dry runs unless `--send`, then `y/N` |
+| `omnirank track` / `track ai` | Search Console deltas; sampled AI-answer tracking with your own keys | `track ai` spends money only after an estimate and `y/N` |
+| `omnirank mcp --root .` | Read-only MCP server over stdio for AI agents | Nothing |
+| `omnirank doctor` | Python, dependencies, config, credential presence | Nothing (optional `--fix-gitignore` asks first) |
+
+Every command, with its limits, is documented in the sections below and in
+[docs/README.md](docs/README.md).
+
+## Safety guarantees
+
+- **Dry run by default.** `apply`, connector writes, `cms wordpress apply` and
+  `monitor --send` change nothing without an explicit flag.
+- **Confirm before any write or spend.** Writes print the exact request and need `y/N`
+  (or `--yes`); a non-interactive stdin without `--yes` is refused. `track ai` prints a cost
+  estimate and stops at `--max-cost`.
+- **Journaled, reversible file writes.** `apply --write` is hash-checked, atomic,
+  all-or-nothing and confined to `--root`; it refuses symlinks, `.env` files, keys and
+  lockfiles, and `omnirank undo` restores the files.
+- **Egress guard.** The MCP server, scanner and portfolio refuse private, loopback and
+  cloud-metadata addresses unless `--allow-private-network`.
+- **Secrets are pointers.** Config holds `env:NAME` only; `doctor` reports where a
+  credential comes from, never its value.
+- **No fabrication.** No invented ratings, reviews, statistics or search volumes; an
+  unevaluated gate is reported as not evaluated, never as passed.
+- **No promised outcome.** Nothing here guarantees rankings or AI citations.
+
+How these rails map to modules: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Status: what is verified and what is not
+
+- **Verified by tests in CI:** every command above, on fixtures and mocked HTTP responses.
+- **Not run against real accounts:** the Search Console, GA4, Bing, IndexNow, Yandex,
+  WordPress and AI-provider connectors (mocked responses only).
+- **Not done:** PyPI release, a deployed project site, a public scanner instance, the
+  GitHub Marketplace listing, and `crawl --render` against a real browser.
+
+The plan, with a status for every item, is in [ROADMAP.md](ROADMAP.md) (a plan, not a
+promise).
 
 ## SEO, AEO and GEO read the same HTML
 
