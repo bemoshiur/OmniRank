@@ -13,7 +13,7 @@ branch.
   cost-comparison page, State of GEO and an FAQ. Its JSON-LD blocks are produced by
   OmniRank's own `omnirank schema generate`; `scripts/build-site.py` regenerates them, the
   sitemap, `llms.txt`, `llms-full.txt` and `facts.json` deterministically (`--check` exits 1
-  when committed files are out of date). `llms.txt` is marked `[experimental]`. Tests check
+  when committed files are out of date). `llms.txt` is marked `[experimental]` (not a ranking or citation lever). Tests check
   that the committed site is in sync and that `omnirank sweep`, run in-process against the
   files, finds no error-level finding and scores 90 or more overall. That Pages is enabled
   for the repository, and the live scores, are UNVERIFIED.
@@ -82,7 +82,8 @@ path (`tests/_site_support.py`). No MCP allow-list change is proposed.
   currency, percentage improvements, "best-in-class", "Pages is live") and each
   UNVERIFIED item is asserted by its specific sentence.
 - The evidence page links the Ahrefs 1,885-page study (opened 2026-11-29). For Google and
-  llms.txt it links Google's AI-features documentation, which does not name llms.txt, and
-  says the narrower statement comes from press summaries and is unverified.
+  llms.txt (`[experimental]`, not a ranking or citation lever) it links Google's AI-features
+  documentation, which does not name llms.txt, and says the narrower statement comes from
+  press summaries and is unverified.
 - The generator strips the trailing slash of `site.url`, so `build-site.py` rewrites a
   `url` equal to the slash-less root to the canonical form with the slash.

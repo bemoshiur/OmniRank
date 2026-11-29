@@ -66,7 +66,7 @@ Answer engine optimization starts with a page that states its answer plainly. Th
 
 URL: https://bemoshiur.github.io/OmniRank/evidence-and-limits.html
 
-What OmniRank claims and does not claim: evidence tags, why llms.txt is not a ranking lever, why there is no single AI score, and what is still unverified.
+What OmniRank claims and does not claim: evidence tags, why llms.txt [experimental] is not a ranking or citation lever, no single AI score, what is unverified.
 
 OmniRank labels every check by how strong its evidence is: standard, guideline, correlational or experimental. It reports separate layer scores, not one blended AI number, and it never promises a rank, traffic or a citation. Several parts of the project are untested against real accounts, and this page lists them.
 
