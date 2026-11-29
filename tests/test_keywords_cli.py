@@ -203,3 +203,66 @@ def test_safe_cell():
     assert report.safe_cell("কেন") == "কেন"
     assert report.safe_cell(12) == "12" and report.safe_cell(None) == ""
     assert report.safe_cell("\rx") == "'\rx"
+
+
+# --- review fixes -------------------------------------------------------------------------------
+
+def test_property_requests_only_the_read_only_scope(capsys, monkeypatch):
+    from omnirank.connect import google_auth
+    from omnirank.connect.constants import SCOPE_GSC_READONLY
+    seen = {}
+
+    def fake_resolve(scopes, **kw):
+        seen["scopes"] = list(scopes)
+        raise google_auth.AuthError("stop here")
+    monkeypatch.setattr(google_auth, "resolve_token_source", fake_resolve)
+    code, _, _ = run(capsys, "--property", "https://e.com/", "--striking")
+    assert code == 2 and seen["scopes"] == [SCOPE_GSC_READONLY]
+
+
+def test_loader_errors_are_clean_messages(capsys):
+    code, _, err = run(capsys, "--gsc-csv", "/no/such.csv")
+    assert code == 2 and "cannot open" in err and "unexpected error" not in err
+
+
+def test_max_queries_hard_ceiling(capsys):
+    assert run(capsys, "--gsc-csv", QP, "--max-queries", "50001")[0] == 2
+    assert run(capsys, "--gsc-csv", QP, "--max-queries", "50000", "--cluster")[0] == 0
+
+
+def test_truncation_notes_name_the_real_cap(capsys, monkeypatch):
+    class Trunc(FakeClient):
+        def query(self, *a, **k):
+            r = super().query(*a, **k)
+            r.truncated = True
+            return r
+    monkeypatch.setenv("OMNIRANK_AS_OF", "2026-11-29")
+    monkeypatch.setattr(runner, "_make_client", lambda root: Trunc())
+    _, out, _ = run(capsys, "--property", "https://e.com/", "--striking", "--format", "json")
+    notes = json.loads(out)["notes"]
+    assert any("Search Analytics pull stopped at the 100,000-row cap" in n for n in notes)
+    assert source.API_MAX_ROWS == 100_000
+
+
+def test_default_modes_with_prev_csv_on_queries_only_export(tmp_path, capsys):
+    p = tmp_path / "q.csv"
+    p.write_text("Query,Clicks,Impressions,Position\nfoo bar,1,100,10\n", encoding="utf-8")
+    code, out, err = run(capsys, "--gsc-csv", str(p), "--gsc-prev-csv", str(p))
+    assert code == 0, err
+    assert "decay skipped" in out
+    assert run(capsys, "--gsc-csv", str(p), "--gsc-prev-csv", str(p), "--decay")[0] == 2
+
+
+def test_decay_window_flag(tmp_path, capsys):
+    from datetime import date, timedelta
+    p = tmp_path / "d.csv"
+    rows = ["Page,Clicks,Date"]
+    for i in range(14):
+        d = (date(2026, 11, 1) + timedelta(days=i)).isoformat()
+        rows.append(f"https://e.com/a,{50 if i < 7 else 10},{d}")
+    p.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    code, out, err = run(capsys, "--gsc-csv", str(p), "--decay", "--decay-window", "7",
+                         "--format", "json")
+    assert code == 0, err
+    assert json.loads(out)["decay"]["decayed"][0]["drop_pct"] == 80.0
+    assert run(capsys, "--gsc-csv", str(p), "--decay")[0] == 2          # default needs 180 days

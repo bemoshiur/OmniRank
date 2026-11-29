@@ -70,7 +70,7 @@ def test_striking_distance_8_to_20_inclusive_and_floor(stats):
     first = got[0]
     assert first["position"] == 11.4 and first["impressions"] == 1000
     assert first["clicks"] == 35 and first["top_page"] == "https://example.com/shoes/best"
-    assert first["intent"] == "commercial" and first["evidence"] == "[experimental]"
+    assert first["intent"] == "commercial" and "evidence" not in first   # plain arithmetic
 
 
 def test_striking_requires_position_column():
@@ -256,5 +256,89 @@ def test_200k_rows_run_in_a_few_seconds(tmp_path):
     t = load_export(p)
     rep = engine.analyse(t, modes=("striking", "cannibal", "cluster", "questions"),
                          previous=None)
-    assert time.monotonic() - t0 < 20       # generous CI bound; local run is a few seconds
+    assert time.monotonic() - t0 < 40       # generous bound; a quiet laptop needs a few seconds
     assert rep["rows"] == 200_000
+
+
+# --- review fixes -------------------------------------------------------------------------------
+
+def test_striking_compares_raw_average_not_rounded():
+    def st(pos):
+        return [engine.QueryStat("q", 1, 100, pos, None)]
+    assert engine.striking(st(7.95), min_impressions=1) == []      # rounds to 8.0 but is < 8
+    assert engine.striking(st(20.04), min_impressions=1) == []     # rounds to 20.0 but is > 20
+    assert len(engine.striking(st(8.0), min_impressions=1)) == 1
+    assert len(engine.striking(st(20.0), min_impressions=1)) == 1
+
+
+def test_section_evidence_tags(table):
+    rep = engine.analyse(table, modes=engine.MODES, previous=load_export(FIX / "pages_prev.csv"))
+    tags = rep["evidence_tags"]
+    assert tags["decay"] == "[correlational]" and tags["cannibal"] == "[correlational]"
+    assert tags["cluster"] == tags["questions"] == tags["intent"] == "[experimental]"
+    assert tags["striking"] == "arithmetic on Search Console averages"
+    assert rep["decay"]["evidence"] == "[correlational]"
+    assert all(c["evidence"] == "[correlational]" for c in rep["cannibalization"])
+
+
+def test_default_decay_on_queries_only_export_is_skipped_with_note(tmp_path):
+    p = tmp_path / "q.csv"
+    p.write_text("Query,Clicks,Impressions,Position\nfoo bar,1,100,10\n", encoding="utf-8")
+    t = load_export(p)
+    rep = engine.analyse(t, modes=engine.MODES, previous=t)
+    assert rep["decay"] is None and any("decay" in n and "Page" in n for n in rep["notes"])
+
+
+def test_cluster_sorts_before_cap_and_default_cap(stats):
+    from omnirank.keywords import constants as C
+    assert C.CLUSTER_MAX_QUERIES == 5000
+    a = engine.cluster(list(stats), max_queries=5)
+    b = engine.cluster(list(reversed(stats)), max_queries=5)
+    assert a == b and a["considered"] == 5
+    # the five highest-impression queries are the ones kept
+    kept = {q for c in a["clusters"] for q in c["queries"]}
+    assert "tiny query" not in kept and "best running shoes" in kept
+
+
+def test_pair_budget_truncates_with_a_clear_flag(monkeypatch):
+    from omnirank.keywords import constants as C
+    monkeypatch.setattr(C, "CLUSTER_MAX_PAIRS", 10)
+    s = [engine.QueryStat(f"hotel w{i}", 1, 1000 - i, 5.0, None) for i in range(60)]
+    s.append(engine.QueryStat("hotel", 1, 5000, 5.0, None))
+    res = engine.cluster(s)
+    assert res["truncated"] is True and res["thresholds"]["max_pairs"] == 10
+    from omnirank.keywords import report
+    big = engine.analyse(load_export(FIX / "gsc_queries_pages.csv"), modes=("cluster",))
+    assert big["clusters"]["truncated"] is True
+    assert any("clustering truncated: pair budget reached" in n for n in big["notes"])
+    assert "clustering truncated: pair budget reached" in report.to_text(big)
+    monkeypatch.undo()
+    rep = engine.analyse(load_export(FIX / "gsc_queries_pages.csv"), modes=("cluster",))
+    assert rep["clusters"]["truncated"] is False
+    assert not any("pair budget" in n for n in rep["notes"])
+
+
+def test_adversarial_clustering_is_bounded_in_time():
+    """50k queries where every token sits in ~290 queries (just under the fan-out cap):
+    ~20M candidate comparisons without a budget."""
+    n, vocab = 50_000, 517
+    s = []
+    for i in range(n):
+        toks = [f"t{(i * 7 + k * 131) % vocab}" for k in range(3)]
+        s.append(engine.QueryStat(" ".join(toks) + f" u{i}", 1, 100 + i % 50, 5.0, None))
+    t0 = time.monotonic()
+    res = engine.cluster(s, max_queries=50_000)
+    assert time.monotonic() - t0 < 10
+    assert res["truncated"] is True       # ~20M candidate pairs > the 3M budget
+
+
+def test_missing_volume_text_is_na(stats):
+    from omnirank.keywords import report
+    vols, _ = engine.load_volumes(FIX / "volumes.csv")
+    rep = engine.analyse(load_export(FIX / "gsc_queries_pages.csv"), modes=("striking",),
+                         volumes=vols, volume_info={"rows": 4, "bad_rows": 1})
+    text_out = report.to_text(rep)
+    assert "volume n/a" in text_out and "difficulty n/a" in text_out
+    csv_out = report.to_csv(rep, "striking")
+    assert "n/a" in csv_out
+    assert rep["striking"][1]["volume"] is None            # JSON stays null

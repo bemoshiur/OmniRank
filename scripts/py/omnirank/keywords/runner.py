@@ -13,6 +13,7 @@ from ..connect.constants import GOOGLE_API_HOSTS, SCOPE_GSC_READONLY
 from ..connect.gsc import GscClient, GscError, validate_property
 from ..connect.http import ApiClient, ApiError
 from ..connect.secrets import redact
+from ..packs.gsc import GscError as CsvError
 from . import constants as C
 from . import engine, report, source
 
@@ -41,7 +42,7 @@ def _positive(value: int, name: str, maximum: int = 1_000_000) -> int:
 def run_keywords(args) -> int:
     try:
         return _run(args)
-    except (UsageError, engine.KeywordsError, source.SourceError, GscError,
+    except (UsageError, engine.KeywordsError, source.SourceError, GscError, CsvError,
             google_auth.AuthError, ApiError, ValueError) as exc:
         _err(exc)
         return 2
@@ -63,7 +64,8 @@ def _run(args) -> int:
     modes = tuple(explicit) or engine.MODES
     min_imp = _positive(args.min_impressions, "--min-impressions")
     limit = _positive(args.limit, "--limit")
-    max_queries = _positive(args.max_queries, "--max-queries", 200_000)
+    max_queries = _positive(args.max_queries, "--max-queries", C.CLUSTER_HARD_MAX_QUERIES)
+    decay_window = _positive(args.decay_window, "--decay-window", 365)
     if args.format == "csv" and len(modes) != 1:
         raise UsageError("--format csv needs exactly one mode (for example --striking)")
     volumes = vinfo = None
@@ -84,13 +86,19 @@ def _run(args) -> int:
         if "decay" in modes:
             previous = source.fetch_table(client, site, *prev)
     rep = engine.analyse(table, modes=modes, previous=previous, min_impressions=min_imp,
-                         volumes=volumes, max_queries=max_queries, volume_info=vinfo)
+                         volumes=volumes, max_queries=max_queries, volume_info=vinfo,
+                         decay_window=decay_window)
     if previous is not None and previous.bad_rows:
         rep["notes"].append(f"previous period: {previous.bad_rows} row(s) skipped")
+    if previous is not None and previous.truncated:
+        rep["notes"].append("previous period: the pull/read hit its row cap; decay may be "
+                            "understated or overstated")
     if "decay" in explicit and rep.get("decay") is None:
-        raise UsageError("decay needs a second, earlier export (--gsc-prev-csv FILE) or "
-                         "--property (which compares two equal windows); a single undated "
-                         "export cannot show decay")
+        why = next((n for n in rep["notes"] if n.startswith("decay skipped")), "")
+        raise UsageError("decay cannot run: a single undated export cannot show it; give an "
+                         "earlier export with --gsc-prev-csv FILE, a Date column covering two "
+                         f"--decay-window windows (default 90 days each, 180 in all), or "
+                         f"--property. {why}")
     for key in ("striking", "questions", "cannibalization"):
         if isinstance(rep.get(key), list):
             rep[key] = rep[key][:limit]
@@ -139,7 +147,10 @@ def add_parsers(sub) -> None:
                                                           "(default 25)")
     kw.add_argument("--max-queries", type=int, default=C.CLUSTER_MAX_QUERIES,
                     help=f"Queries clustered, highest impressions first (default "
-                         f"{C.CLUSTER_MAX_QUERIES})")
+                         f"{C.CLUSTER_MAX_QUERIES}, at most {C.CLUSTER_HARD_MAX_QUERIES})")
+    kw.add_argument("--decay-window", type=int, default=90, metavar="DAYS",
+                    help="--decay with a Date column: length of each of the two windows "
+                         "(default 90, so 180 days of data are needed)")
     kw.add_argument("--days", type=int, default=28,
                     help="--property: window length in days, 7..90 (default 28)")
     kw.add_argument("--end", metavar="YYYY-MM-DD",
