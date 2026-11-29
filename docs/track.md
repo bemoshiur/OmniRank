@@ -1,6 +1,6 @@
 # Tracking (`omnirank track`)
 
-Unreleased (newer than v0.4.0). Two parts:
+New in v0.5.0. Two parts:
 
 - `omnirank track`: saves a Search Console snapshot (read-only) and prints what changed since
   the previous run.

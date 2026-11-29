@@ -1,6 +1,6 @@
 # Quick Start
 
-> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new in v0.5.0; `audit` and `fix` were the only names up to v0.4.0. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
 
 This page takes a fresh checkout of OmniRank from zero to a first audit report in seven
 numbered steps: clone the repository, create a virtual environment, install the CLI, run

@@ -5,7 +5,7 @@ Environment: macOS sandbox, Python 3.14.7, venv at `/tmp/claude-501/venv` (edita
 
 Scores from 0.3.0 and 0.4.0 are not comparable (CHANGELOG, v0.4.0 "Changed": gate weighting was rebalanced).
 
-Note (crawler-policy / llms.txt [experimental] (not a ranking or citation lever) reframing, CHANGELOG [Unreleased]): the `geo` figures printed below (for example `geo 47`) predate that change. A missing `llms.txt`, `llms-full.txt` or `robots.txt` no longer costs `geo` points, so the same sites now score higher on `geo`; a missing `facts.json` costs the same 13 points as before.
+Note (crawler-policy / llms.txt [experimental] (not a ranking or citation lever) reframing, CHANGELOG [0.5.0]): the `geo` figures printed below (for example `geo 47`) predate that change. A missing `llms.txt`, `llms-full.txt` or `robots.txt` no longer costs `geo` points, so the same sites now score higher on `geo`; a missing `facts.json` costs the same 13 points as before.
 
 ## Commands and measured results
 

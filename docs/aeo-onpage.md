@@ -5,7 +5,7 @@ omnirank aeo https://example.com/guide --root .     # locate the source file, th
 omnirank aeo --file public/guide.html --json        # check a local HTML file
 ```
 
-Unreleased. `omnirank aeo` reads one page, extracts its target question(s), primary
+New in v0.5.0. `omnirank aeo` reads one page, extracts its target question(s), primary
 entity and intent, evaluates the twelve on-page rules from the plan (section 7), and
 prints each finding with `file:line`, the text before and after, an evidence tag, and one
 unified diff for the edits it can make safely. **It writes nothing.** Applying the diff

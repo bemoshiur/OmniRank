@@ -1,6 +1,6 @@
 # IndexNow (`omnirank connect indexnow`)
 
-Unreleased. Read [README.md](README.md) first for the safety rules.
+New in v0.5.0. Read [README.md](README.md) first for the safety rules.
 
 IndexNow tells participating search engines that a URL changed. Submissions to
 `https://api.indexnow.org/indexnow` are shared with every participating engine

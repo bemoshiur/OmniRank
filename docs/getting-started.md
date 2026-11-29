@@ -1,6 +1,6 @@
 # Getting started
 
-> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr. Recorded terminal output below was captured under the old names.
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new in v0.5.0; `audit` and `fix` were the only names up to v0.4.0. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr. Recorded terminal output below was captured under the old names.
 
 Zero-to-first-audit, in order. Every command below was run against the actual repository
 at v0.1.1 and the output is pasted verbatim — if your output differs, something in your

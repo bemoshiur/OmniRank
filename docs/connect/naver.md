@@ -1,6 +1,6 @@
 # Naver Search Advisor helper (`omnirank connect naver`)
 
-Unreleased. Naver matters mainly for sites with **Korea-facing audiences** (Korean-language
+New in v0.5.0. Naver matters mainly for sites with **Korea-facing audiences** (Korean-language
 content, Korean users). For other audiences it is optional.
 
 **There is no Naver API in this connector.** No official API for site verification, sitemap

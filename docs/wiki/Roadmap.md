@@ -1,7 +1,7 @@
 # Roadmap
 
 OmniRank version 0.4.0 ships two working Claude Code skills, `audit` and `geo-artifacts`,
-plus the `omnirank fix` CLI diff preview (renamed `prescribe` on the unreleased branch). Six further skills are designed and specified
+plus the `omnirank fix` CLI diff preview (renamed `prescribe` in v0.5.0). Six further skills are designed and specified
 but not yet built. This page separates what exists today from what is planned, so nobody
 adopts the project expecting capability that has not been written yet.
 
@@ -16,7 +16,7 @@ once — see "Why the targets below have already slipped" below.
 |---|---|
 | **`audit`** | Scores a site's SEO, AEO, GEO, perf and security gates against its real HTML — including a site-level cross-URL pass and an indexability-contradictions pass — and emits a prioritised fix list with `observed` / `expected` / `fix` / `fixTier` per finding. Runs with no configuration beyond a URL. See [[Audit-Skill]], [[Security-Layer]], [[Contradictions]]. |
 | **`geo-artifacts`** | Generates `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt` and `facts.json`, each carrying an explicit reuse-licence statement (no licence granted by default as of v0.2.1). Python crawl path works on any stack; Node path imports a site's own content layer. See [[GEO-Artifacts-Skill]]. |
-| **`omnirank fix`** *(CLI, not a registered skill; now `prescribe`, unreleased)* | Resolves a finding's URL to its source file and prints the diff for the 4 `mechanical` finding ids, when locator confidence and blast radius both allow it. Writes nothing — no `--write` flag exists. See [[Fix-Preview]]. |
+| **`omnirank fix`** *(CLI, not a registered skill; now `prescribe` in v0.5.0)* | Resolves a finding's URL to its source file and prints the diff for the 4 `mechanical` finding ids, when locator confidence and blast radius both allow it. Writes nothing — no `--write` flag exists. See [[Fix-Preview]]. |
 
 Supporting surface that also ships: the `omnirank.config.json` schema
 ([[Configuration-Reference]]), the shared report format including `fixTier` and
@@ -61,7 +61,7 @@ files later.
 Three targets have slipped so far, not one. `aeo-onpage`'s "v0.2" target predates this
 table: 0.2.0 shipped as a site-level-gates / script-aware-AnswerBlock-bands / `perf`-layer
 release instead, folded into the existing `audit` skill rather than shipped as a new one.
-v0.3.0 then shipped the locator and `omnirank fix` (now `prescribe`, unreleased) — also not on this table when it was
+v0.3.0 then shipped the locator and `omnirank fix` (now `prescribe` in v0.5.0) — also not on this table when it was
 first written. `offsite-entity`'s "v0.4" target has now slipped too: v0.4.0 shipped, and
 none of `offsite-entity`'s `sameAs` gap analysis or peer mention-gap detection is built —
 the release spent its budget on the `security` layer, the contradiction gates, and the
