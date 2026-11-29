@@ -32,6 +32,9 @@ TERMINAL = ROOT / "docs" / "assets" / "terminal"
 DEFAULTS: dict[str, tuple[int | None, str]] = {
     "sweep": (26, "omnirank sweep"),
     "prescribe": (None, "omnirank prescribe"),
+    "apply": (None, "omnirank apply (dry run)"),
+    "apply-write": (None, "omnirank apply --write"),
+    "undo": (None, "omnirank undo"),
     "aeo": (None, "omnirank aeo"),
     "schema": (None, "omnirank schema validate"),
     "geo": (None, "omnirank geo"),
@@ -97,18 +100,20 @@ def parse_ansi(line: str) -> list[Span]:
 
 # --- plain-text highlighting (presentation only) -----------------------------------
 HEADINGS = {"ERRORS": "red bold", "WARNINGS": "amber bold", "INFO": "blue bold",
-            "NOT FIXED": "amber bold", "NOT EVALUATED": "dim bold", "VALID": "green bold",
+            "NOT FIXED": "amber bold", "SKIPPED": "amber bold", "NOT EVALUATED": "dim bold",
+            "VALID": "green bold",
             "NOT ELIGIBLE": "amber bold", "Notes": "dim bold"}
 DOCTOR_STATE = re.compile(r"^(  \S.*?\s{2,})(ok|warning|absent|not checked|problem|error)(\b.*)$")
 SCORE = re.compile(r"(overall \d+/100)")
-PREFIX = re.compile(r"^(\s+)(fix:|e\.g\.|observed:|before:|after:|todo:|expected:|report:|wrote)(.*)$")
+PREFIX = re.compile(r"^(\s+)(fix:|e\.g\.|observed:|before:|after:|todo:|expected:|report:"
+                    r"|wrote|restored|journal:|undo:)(.*)$")
 TAG = re.compile(r"^(\s+)(\[\d+×\]|\[experimental\]|\[guideline\]|\[required\]|\[recommended\]"
                  r"|\[correlational\])(.*)$")
 STATE_CLS = {"ok": "green", "warning": "amber", "absent": "dim", "not checked": "dim",
              "problem": "red", "error": "red"}
 PREFIX_CLS = {"fix:": "green", "e.g.": "dim", "observed:": "dim", "before:": "red",
               "after:": "green", "todo:": "amber", "expected:": "dim", "report:": "dim",
-              "wrote": "green"}
+              "wrote": "green", "restored": "green", "journal:": "dim", "undo:": "dim"}
 
 
 def highlight(line: str, in_diff: bool) -> list[Span]:

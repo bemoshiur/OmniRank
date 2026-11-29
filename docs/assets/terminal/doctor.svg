@@ -21,7 +21,7 @@ font-size:13px;white-space:pre}
 <text class="title" x="427" y="20" text-anchor="middle" style="font-size:12px">omnirank doctor</text>
 <text x="20" y="48" xml:space="preserve"><tspan class="green bold">$ </tspan><tspan class="t bold">omnirank doctor --offline</tspan></text>
 <text x="20" y="67" xml:space="preserve"><tspan class="dim"># capture: empty directory, credential variables unset, HOME shown as ~; no network; exit 0</tspan></text>
-<text x="20" y="86" xml:space="preserve"><tspan class="t bold">OmniRank 0.4.0 — doctor</tspan></text>
+<text x="20" y="86" xml:space="preserve"><tspan class="t bold">OmniRank 0.5.0 — doctor</tspan></text>
 <text x="20" y="105" xml:space="preserve"><tspan class="t">  python                                         </tspan><tspan class="green">ok</tspan><tspan class="dim">  3.14.7</tspan></text>
 <text x="20" y="124" xml:space="preserve"><tspan class="t">  dependency httpx                               </tspan><tspan class="green">ok</tspan><tspan class="dim">  0.29.0</tspan></text>
 <text x="20" y="143" xml:space="preserve"><tspan class="t">  dependency beautifulsoup4                      </tspan><tspan class="green">ok</tspan><tspan class="dim">  4.15.0</tspan></text>

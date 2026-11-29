@@ -21,7 +21,7 @@ font-size:13px;white-space:pre}
 <text class="title" x="427" y="20" text-anchor="middle" style="font-size:12px">omnirank sweep</text>
 <text x="20" y="48" xml:space="preserve"><tspan class="green bold">$ </tspan><tspan class="t bold">omnirank sweep https://trailhead.example/ --top 3 --out .omnirank/demo-sweep.json</tspan></text>
 <text x="20" y="67" xml:space="preserve"><tspan class="dim"># capture: scripts/fixtures/demo-site served by an in-process mock transport (no network); exit 0</tspan></text>
-<text x="20" y="86" xml:space="preserve"><tspan class="t bold">OmniRank 0.4.0 — https://trailhead.example</tspan></text>
+<text x="20" y="86" xml:space="preserve"><tspan class="t bold">OmniRank 0.5.0 — https://trailhead.example</tspan></text>
 <text x="20" y="105" xml:space="preserve"><tspan class="t">  </tspan><tspan class="cyan bold">overall 95/100</tspan><tspan class="t">  aeo 100  geo 100  perf 85  security 100  seo 93</tspan></text>
 <text x="20" y="124" xml:space="preserve"><tspan class="t">  3 URLs checked · 25 findings in 13 groups</tspan></text>
 <text x="20" y="143" xml:space="preserve"></text>

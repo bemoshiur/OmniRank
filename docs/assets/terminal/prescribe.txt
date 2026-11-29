@@ -1,6 +1,6 @@
 $ omnirank prescribe https://trailhead.example/ --root scripts/fixtures/demo-site
 # capture: scripts/fixtures/demo-site served by an in-process mock transport (no network); exit 1
-OmniRank 0.4.0 — fix preview (writes nothing)
+OmniRank 0.5.0 — fix preview (writes nothing)
   framework: static (confidence high; evidence: index.html)
   2 diff(s) ready · 1 finding(s) not fixable here
 
