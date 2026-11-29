@@ -76,11 +76,30 @@ def test_confidence_is_low_with_an_unverified_price():
 
 
 def test_confidence_is_never_high_even_with_verified_prices():
-    _, est = est_for("gemini", "openai")
+    _, est = est_for("gemini", "anthropic")
     c = estimate_view.confidence(est)
     assert c["level"] == "medium"
     assert any("bytes" in r and "heuristic" in r for r in c["reasons"])
     assert any("search" in r for r in c["reasons"])
+
+
+def test_openai_search_token_uncertainty_lowers_the_confidence():
+    _, est = est_for("openai")
+    c = estimate_view.confidence(est)
+    assert c["level"] == "low"
+    assert any("openai" in r and "UNVERIFIED" in r and "8,000" in r for r in c["reasons"])
+
+
+def test_what_if_repeats_the_unverified_price_warning():
+    w = estimate_view.what_if([A, B], prices("gemini", "perplexity"), 1, max_output=800)
+    assert w["engines"]["perplexity"]["price_status"] == "UNVERIFIED"
+    assert w["engines"]["gemini"]["price_status"] == "verified"
+    text = estimate_view.format_what_if(w)
+    assert "UNVERIFIED price" in text
+    assert "VERIFY BEFORE RELYING" in text
+    plain = estimate_view.format_what_if(
+        estimate_view.what_if([A], prices("gemini"), 1, max_output=800))
+    assert "UNVERIFIED price" not in plain and "VERIFY BEFORE RELYING" in plain
 
 
 def test_confidence_mentions_config_override():

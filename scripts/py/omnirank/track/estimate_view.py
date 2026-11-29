@@ -95,6 +95,9 @@ def confidence(est: dict) -> dict:
         if p["overridden"]:
             reasons.append(f"the {engine} price comes from your config (not checked by "
                            "OmniRank)")
+        elif str(p.get("note") or "").startswith("UNVERIFIED"):
+            level = "low"
+            reasons.append(f"the {engine} cost has an UNVERIFIED part: {p['note'][11:].strip()}")
         elif not p["verified"]:
             level = "low"
             reasons.append(f"the {engine} price is UNVERIFIED (not confirmed on the "
@@ -131,6 +134,10 @@ def format_details(prompts: Sequence, prices: dict[str, cost.Price], est: dict, 
     return "\n".join(lines)
 
 
+def _price_status(price: cost.Price) -> str:
+    return "config" if price.overridden else ("verified" if price.verified else "UNVERIFIED")
+
+
 def what_if(prompts: Sequence, prices: dict[str, cost.Price], budget: float, *,
             max_output: int) -> dict:
     """How much of ``prompts`` x runs fits ``budget``. Exact decimal arithmetic on the
@@ -157,11 +164,12 @@ def what_if(prompts: Sequence, prices: dict[str, cost.Price], budget: float, *,
             per_engine[engine] = {"run_cost_usd": float(run_cost), "full_runs": full,
                                   "extra_prompts": extra,
                                   "calls_fit": full * len(prompts) + extra,
-                                  "meets_min_runs": full >= MIN_RUNS, "model": price.model}
+                                  "meets_min_runs": full >= MIN_RUNS, "model": price.model,
+                                  "price_status": _price_status(price)}
         else:                                   # a zero price in the config: no bound
             per_engine[engine] = {"run_cost_usd": 0.0, "full_runs": None, "extra_prompts": 0,
                                   "calls_fit": None, "meets_min_runs": True,
-                                  "model": price.model}
+                                  "model": price.model, "price_status": _price_status(price)}
     if total_run > 0:
         full_all = int((b / total_run).to_integral_value(rounding=ROUND_FLOOR))
     else:
@@ -187,7 +195,8 @@ def format_what_if(w: dict) -> str:
                 if g["extra_prompts"] else "")
         lines.append(f"  {label:<20} {g['full_runs']} full run(s) of all {n} prompt(s) "
                      f"({g['full_runs'] * n} calls){part}; one run costs "
-                     f"~${g['run_cost_usd']:.4f}")
+                     f"~${g['run_cost_usd']:.4f}"
+                     + ("  UNVERIFIED price" if g.get("price_status") == "UNVERIFIED" else ""))
         short = short or not g["meets_min_runs"]
     a = w["all_engines"]
     if a["full_runs"] is None:
@@ -196,6 +205,7 @@ def format_what_if(w: dict) -> str:
         lines.append(f"  All engines together: {a['full_runs']} full run(s) per engine "
                      f"(one run of every engine costs ~${a['run_cost_usd']:.4f})")
         short = short or not a["meets_min_runs"]
+    lines.append("  " + C.PRICING_WARNING)
     if short:
         lines.append(f"  Below {w['min_runs']} runs per prompt `track ai` needs "
                      "--allow-few-runs, and run-to-run variance is unreliable.")

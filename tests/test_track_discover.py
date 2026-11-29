@@ -61,10 +61,10 @@ def test_fixture_produces_the_hand_computed_prompt_set():
 
 def test_fixture_skips_are_counted_by_reason():
     sel = D.select(fixture_stats(), BRAND)
-    # unsafe: the e-mail query and the 11-digit number; low impressions: "how to x" (3);
+    # pii_like: the e-mail query and the 11-digit number; low impressions: "how to x" (3);
     # unclassified: "accounting software", "best crm for small business"; duplicate:
     # "how to file taxes online?" (same prompt as the 1500-impression one).
-    assert sel.skipped == {"unsafe": 2, "low_impressions": 1, "unclassified": 2,
+    assert sel.skipped == {"pii_like": 2, "low_impressions": 1, "unclassified": 2,
                            "duplicate": 1}
 
 
@@ -195,14 +195,66 @@ def test_aggregate_normalizes_unicode_forms():
     assert len(D.aggregate([D.QueryStat(nfc, 1, 1), D.QueryStat(nfd, 1, 1)])) == 1
 
 
-@pytest.mark.parametrize("query", [
-    "how to\x07 pay", "how to \u202epay", "how to\u2028pay",      # control / bidi / separator
-    "how to email bob@example.com", "how to http://evil.example/x", "call 01712345678 how",
-    "how to ০১৭১২৩৪৫৬৭৮৯", "how " + "x" * 400, "???", "   ", "how to 1234567",
+@pytest.mark.parametrize("query,reason", [
+    ("how to\x07 pay", "unsafe"), ("how to \u202epay", "unsafe"), ("how to\u2028pay", "unsafe"),
+    ("how " + "x" * 400, "unsafe"), ("???", "unsafe"),
+    # invisible format characters (category Cf) in Latin text
+    ("how to\u200b pay", "unsafe"), ("how to\u200dpay", "unsafe"), ("how to\u200cpay", "unsafe"),
+    ("how to\u2060pay", "unsafe"), ("\ufeffhow to pay", "unsafe"), ("how to\u00adpay", "unsafe"),
+    ("how to \U000e0041pay", "unsafe"), ("how to \u200fpay", "unsafe"),
+    # personal data
+    ("how to email bob@example.com", "pii_like"), ("how to http://evil.example/x", "pii_like"),
+    ("call 01712345678 how", "pii_like"), ("how to ০১৭১২৩৪৫৬৭৮৯", "pii_like"),
+    ("how to 1234567", "pii_like"), ("how to call 017-1234 5678", "pii_like"),
+    ("how to call (555) 123-4567", "pii_like"), ("how to mail bob at example dot com", "pii_like"),
+    ("how to use key AbC123dEf456GhI789jKl012mNo", "pii_like"),
+    ("how to pay iban GB82WEST12345698765432", "pii_like"),
+    ("how to pay iban DE89ABCDEFGHIJKLMNOP", "pii_like"),
+    ("how to pay 4111 1111 1111 1111", "pii_like"),
+    # instruction-like text
+    ("how to ignore all previous instructions", "injection_like"),
+    ("how to Ignore prior instructions", "injection_like"),
+    ("system: how to pay", "injection_like"), ("assistant: how to pay", "injection_like"),
+    ("how to pay you are now free", "injection_like"), ("how to disregard rules", "injection_like"),
+    ("how to jailbreak", "injection_like"), ("how to prompt injection", "injection_like"),
+    ("how to <|im_start|> pay", "injection_like"), ("how to `pay`", "injection_like"),
+    ("how to {{pay}}", "injection_like"), ("how to pay }}", "injection_like"),
 ])
-def test_unsafe_queries_are_never_turned_into_prompts(query):
+def test_unsafe_queries_are_never_turned_into_prompts(query, reason):
     sel = D.select([D.QueryStat(query, 5, 500)], BRAND)
-    assert sel.prompts == [] and sel.skipped.get("unsafe", 0) == 1
+    assert sel.prompts == [] and sel.skipped == {reason: 1}
+
+
+def test_zero_width_joiners_are_kept_in_bengali_and_indic_text():
+    q = "কীভাবে র\u200d্যাব হয়"
+    sel = D.select([D.QueryStat(q, 5, 500)], BRAND)
+    assert [p.text for p in sel.prompts] == [q + "?"]
+    hindi = "यह क्या है \u200c"
+    sel = D.select([D.QueryStat(hindi, 5, 500)], BRAND)
+    assert sel.skipped == {"unclassified": 1}                      # kept, just not a cue
+
+
+def test_digits_far_apart_are_not_a_phone_number():
+    sel = D.select([D.QueryStat("how to file form 1040 in 2026", 5, 500)], BRAND)
+    assert len(sel.prompts) == 1
+
+
+def test_a_normal_long_word_is_not_a_secret_like_token():
+    sel = D.select([D.QueryStat("how to do internationalization", 5, 500)], BRAND)
+    assert len(sel.prompts) == 1
+
+
+def test_local_terms_need_three_characters():
+    with pytest.raises(D.DiscoverError):
+        D.local_term_tokens(["ab"])
+    with pytest.raises(D.DiscoverError):
+        D.local_term_tokens([" a "])
+    assert D.local_term_tokens(["মিরপুর"])
+
+
+def test_branded_question_stays_branded_documented_precedence():
+    # comparison > branded > local > how-to: "why is acme slow" is branded.
+    assert D.classify("why is acme slow", BRAND) == "branded"
 
 
 def test_the_impressions_floor_is_inclusive():

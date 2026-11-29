@@ -7,6 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 from omnirank.cli import main
+from omnirank.track import discover_cli
 
 from .test_track_cli import QURL, TOKEN, Stdin, env, set_keys  # noqa: F401
 from .test_track_discover import EXPECTED, FIXTURE
@@ -40,7 +41,7 @@ def test_preview_lists_prompts_prints_the_estimate_and_writes_nothing(proj, caps
     assert "Cost estimate" in out and "Per-engine breakdown:" in out
     # 15 prompts x 5 runs x 4 engines
     assert "300 call(s)" in out
-    assert "Skipped" in out and "2 unsafe" in out and "1 duplicate" in out
+    assert "Skipped" in out and "2 that look like personal data" in out and "1 duplicate" in out
     assert "Nothing was written" in out
     assert not (proj["root"] / ".omnirank").exists()
     assert not proj["rx"].calls
@@ -67,6 +68,10 @@ def test_caps_are_options(proj, capsys):
 def test_bad_options_are_refused(proj, capsys, args):
     assert discover(*args) == 2
     assert not (proj["root"] / "out.json").exists()
+
+
+def test_a_short_local_term_is_refused(proj):
+    assert discover("--local-term", "ab") == 2
 
 
 def test_local_terms_extend_the_cues(proj, capsys):
@@ -147,12 +152,29 @@ def test_confirmation_shows_every_prompt_before_asking(proj, capsys, monkeypatch
 
 def test_existing_file_needs_force(proj, capsys):
     target = proj["root"] / "prompts-gen.json"
-    target.write_text("keep me", encoding="utf-8")
+    old = {"version": 1, "prompts": [{"id": "a-1", "category": "branded", "text": "old"}]}
+    target.write_text(json.dumps(old), encoding="utf-8")
     assert discover("--out", "prompts-gen.json", "--yes") == 2
-    assert target.read_text() == "keep me"
+    assert json.loads(target.read_text()) == old
     assert discover("--out", "prompts-gen.json", "--yes", "--force") == 0
     assert "overwrite" in capsys.readouterr().out
     assert written(proj["root"]) == EXPECTED
+
+
+@pytest.mark.parametrize("content", ["keep me", '{"a": 1}', '{"version": 1, "prompts": []}',
+                                     "[]"])
+def test_force_never_overwrites_a_file_that_is_not_a_prompt_set(proj, content):
+    target = proj["root"] / "notes.json"
+    target.write_text(content, encoding="utf-8")
+    assert discover("--out", "notes.json", "--yes", "--force") == 2
+    assert target.read_text() == content
+
+
+def test_force_cannot_clobber_project_files(proj):
+    cfg = proj["root"] / "omnirank.config.json"
+    before = cfg.read_text()
+    assert discover("--out", "omnirank.config.json", "--yes", "--force") == 2
+    assert cfg.read_text() == before
 
 
 def test_a_blocked_log_blocks_the_write(proj, capsys, tmp_path):
@@ -173,16 +195,53 @@ def test_absolute_path_inside_the_root_is_allowed(proj):
 @pytest.mark.parametrize("out", [
     "../escape.json", "sub/../../escape.json", "/tmp/omnirank-escape.json", "x.txt", "x",
     ".env.json", ".ENV.json", "package-lock.json", "id_rsa.json", "service-account.json",
+    "omnirank.config.json", "OmniRank.Config.json", "package.json", "tsconfig.json",
+    "app.config.json", "composer.json", "x.config.js", "x.JSON.txt", "p.json.bak",
+    ".GIT/x.json", ".Omnirank/x.json", "NODE_MODULES/x.json",
     "nodir/x.json", ".git/x.json", ".omnirank/x.json", "a b.json", "x\n.json", "",
 ])
 def test_out_paths_are_confined_and_deny_listed(proj, tmp_path, out):
-    for d in (".git", ".omnirank"):                     # exist, so only the deny-list stops them
+    for d in (".git", ".omnirank", ".GIT", ".Omnirank", "NODE_MODULES"):  # exist: only the deny-list stops them
         (proj["root"] / d).mkdir(exist_ok=True)
     assert discover("--out", out, "--yes") == 2
     assert not (tmp_path / "escape.json").exists()
     assert not Path("/tmp/omnirank-escape.json").exists()
     assert [p.name for p in proj["root"].iterdir()
             if p.suffix == ".json"] == ["omnirank.config.json", "prompts.json"]
+
+
+def test_dotdot_inside_the_root_is_refused_by_the_dotdot_guard(proj):
+    (proj["root"] / "a").mkdir()
+    assert discover("--out", "a/../p.json", "--yes") == 2
+    assert not (proj["root"] / "p.json").exists()
+
+
+@pytest.mark.parametrize("d", [".GIT", ".Git", ".OMNIRANK", "Node_Modules"])
+def test_case_variants_of_protected_directories_are_refused_by_name(proj, monkeypatch, d):
+    # even where the file system is case-sensitive and the samefile check cannot see them
+    monkeypatch.setattr(discover_cli, "_same_dir", lambda cur, other: False)
+    (proj["root"] / d).mkdir(exist_ok=True)
+    assert discover("--out", f"{d}/p.json", "--yes") == 2
+    assert not (proj["root"] / d / "p.json").exists()
+
+
+def test_a_directory_that_is_the_state_dir_under_another_name_is_refused(proj, monkeypatch):
+    (proj["root"] / "alias").mkdir()
+    (proj["root"] / ".git").mkdir()
+    real = discover_cli._same_dir
+    monkeypatch.setattr(discover_cli, "_same_dir",
+                        lambda cur, other: cur.name == "alias" or real(cur, other))
+    assert discover("--out", "alias/p.json", "--yes") == 2
+    assert not (proj["root"] / "alias" / "p.json").exists()
+
+
+def test_absolute_out_through_a_symlinked_prefix_is_not_falsely_refused(proj, tmp_path):
+    alias = tmp_path / "alias"
+    alias.symlink_to(proj["root"], target_is_directory=True)
+    assert main(["track", "discover", "--gsc-csv", "queries.csv", "--root",
+                 str(proj["root"].resolve()), "--out", str(alias / "viaalias.json"),
+                 "--yes"]) == 0
+    assert (proj["root"] / "viaalias.json").exists()
 
 
 def test_symlinked_directory_or_target_is_refused(proj, tmp_path):
@@ -244,6 +303,23 @@ def test_property_source_reads_search_console_read_only(proj, capsys, monkeypatc
         {"id": "local-1", "category": "local", "text": "accountant near me"}]}
     out = capsys.readouterr().out
     assert out.index("Cost estimate") < out.index("Wrote ")
+
+
+def test_property_asks_for_the_read_only_scope_only(proj, monkeypatch):
+    from omnirank.connect import google_auth
+    from omnirank.connect.constants import SCOPE_GSC_READONLY
+    monkeypatch.setenv("OMNIRANK_GOOGLE_ACCESS_TOKEN", TOKEN)
+    seen = []
+    real = google_auth.resolve_token_source
+
+    def spy(scopes, **kw):
+        seen.append(list(scopes))
+        return real(scopes, **kw)
+
+    monkeypatch.setattr(google_auth, "resolve_token_source", spy)
+    proj["rx"].post(QURL).mock(return_value=httpx.Response(200, json={"rows": []}))
+    main(["track", "discover", "--property", "https://example.com/"])
+    assert seen == [[SCOPE_GSC_READONLY]]
 
 
 def test_property_is_validated(proj, capsys, monkeypatch):

@@ -20,6 +20,11 @@ Branch `feat/s5-tracker2`. Commit `feat(track): prompt discovery from GSC querie
   status), a confidence note (never "high"), an assumptions list, and `--budget USD`, a what-if
   that prints how many runs of the prompt set fit a budget (implies `--estimate`).
 
+Review-fix note for the CHANGELOG bullet: discover also filters instruction-like and
+personal-data-like queries (best-effort heuristic; the owner must review the file, because queries
+come from strangers and prompts go to third-party LLMs), refuses to overwrite any existing file
+that is not a valid prompt set (even with `--force`) and denies project/tool config names.
+
 ## (b) README / ROADMAP / AGENTS.md text
 
 README, in the `track` section (after the `track ai` example):

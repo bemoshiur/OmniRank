@@ -35,12 +35,32 @@ from . import discover as D
 from . import discover_constants as DC
 from .runner import UsageError, _config, _engines, _max_output
 
-_DENY_NAME = re.compile(r"(?i)(?:\.env.*|package-lock\.json|npm-shrinkwrap\.json|"
-                        r".*(?:^|[._-])(?:id_rsa|id_ed25519|credentials?|secrets?|"
-                        r"private[-_]?key|service[-_]?account)(?:[._-].*)?)")
-_DENY_DIRS = {".git", ".omnirank", "node_modules"}
-_LABELS = {"unsafe": "unsafe", "low_impressions": "below the impressions floor",
+_DENY_NAME = re.compile(
+    r"(?i)(?:\.env.*|package-lock\.json|npm-shrinkwrap\.json|package\.json|composer\.json|"
+    r"tsconfig(?:\..+)?\.json|deno\.json|omnirank\.config\.json|.+\.config\.json|"
+    r".*(?:^|[._-])(?:id_rsa|id_ed25519|credentials?|secrets?|private[-_]?key|"
+    r"service[-_]?account)(?:[._-].*)?)")
+_DENY_DIRS = (".git", ".omnirank", "node_modules")        # compared casefolded
+_LABELS = {"unsafe": "unsafe (control or invisible characters, too long)",
+           "injection_like": "that look like instructions to an AI",
+           "pii_like": "that look like personal data",
+           "low_impressions": "below the impressions floor",
            "unclassified": "without a cue (unclassified)", "duplicate": "duplicate"}
+
+
+def _same_dir(cur: Path, other: Path) -> bool:
+    try:
+        return other.exists() and cur.samefile(other)
+    except OSError:
+        return False
+
+
+def _existing_is_prompt_set(target: Path) -> bool:
+    try:
+        ai_prompts.load_prompts(target)
+    except ai_prompts.PromptError:
+        return False
+    return True
 
 
 def confine_out(root: Path, out: str, *, force: bool) -> tuple[Path, str]:
@@ -50,10 +70,11 @@ def confine_out(root: Path, out: str, *, force: bool) -> tuple[Path, str]:
     p = Path(out)
     if ".." in p.parts:
         raise UsageError("--out must not contain '..'")
+    rroot = root.resolve()
     if p.is_absolute():
-        for base in (root, root.resolve()):
+        for base, cand in ((root, p), (rroot, p), (rroot, p.parent.resolve() / p.name)):
             try:
-                rel = p.relative_to(base)
+                rel = cand.relative_to(base)
                 break
             except ValueError:
                 continue
@@ -66,23 +87,26 @@ def confine_out(root: Path, out: str, *, force: bool) -> tuple[Path, str]:
         raise UsageError("--out needs a file name like prompts.json")
     cur = root
     for part in rel.parts[:-1]:
-        if part in _DENY_DIRS:
+        if part.casefold() in _DENY_DIRS:
             raise UsageError(f"--out may not write inside {part}/")
         cur = cur / part
         if cur.is_symlink():
             raise UsageError(f"{cur} is a symlink; refusing to write through it")
         if not cur.is_dir():
             raise UsageError(f"the directory {cur} does not exist (it is not created)")
+        if any(_same_dir(cur, root / d) for d in _DENY_DIRS):
+            raise UsageError(f"{cur} is the same directory as a protected one "
+                             f"({', '.join(_DENY_DIRS)}); refusing")
     name = rel.parts[-1]
     try:
         storage._check_name(name)
     except storage.StorageError:
         raise UsageError("--out must be a file name made of letters, digits, '.', '_' or "
                          "'-', ending in .json") from None
-    if _DENY_NAME.fullmatch(name):
-        raise UsageError(f"--out {name!r} looks like an env file, key, credential or lock "
-                         "file; refusing to write it")
-    if not cur.resolve().is_relative_to(root.resolve()):
+    if not name.endswith(".json") or _DENY_NAME.fullmatch(name):
+        raise UsageError(f"--out {name!r} is not allowed (.json only; not an env file, key, "
+                         "credential, lock file or project/tool config)")
+    if not cur.resolve().is_relative_to(rroot):
         raise UsageError(f"{cur} resolves outside the project root")
     target = cur / name
     if target.is_symlink():
@@ -92,6 +116,10 @@ def confine_out(root: Path, out: str, *, force: bool) -> tuple[Path, str]:
             raise UsageError(f"{target} exists and is not a regular file")
         if not force:
             raise UsageError(f"{target} already exists; pass --force to overwrite it")
+        if not _existing_is_prompt_set(target):
+            raise UsageError(f"{target} exists and is not a valid prompt set file; "
+                             "refusing to overwrite it even with --force (choose another "
+                             "name)")
     return cur, name
 
 
@@ -171,6 +199,7 @@ def run_discover(args, root: Path) -> int:
           + (" (a how-to gets a trailing '?')" if any(
               p.category == "how-to" for p in sel.prompts) else "") + ":")
     _show_prompts(sel)
+    print(f"  {DC.FILTER_NOTE}.")
     print(f"  [heuristic] categories come from cue words ({DC.CHECKED_ON}); "
           f"{DC.TEMPLATE_NOTE.split(': ', 1)[1]}.")
     prompts = ai_prompts.parse_prompts(D.prompt_file(sel.prompts))
