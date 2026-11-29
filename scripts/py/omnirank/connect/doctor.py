@@ -10,7 +10,8 @@ Network calls happen only when a connector has credentials and ``--offline`` is 
 and only the cheapest read endpoint is called (Search Console: ``sites.list``; Bing:
 ``GetUserSites``). GA4 is not called (it needs a property ID); IndexNow has no credential.
 The Yandex token is checked for presence only (no call, never its value); Naver has no
-credential and no API.
+credential and no API. The four `track ai` LLM keys (Gemini, Anthropic, OpenAI, Perplexity)
+are checked for presence only: no call is made, because every call to them costs money.
 """
 from __future__ import annotations
 
@@ -21,6 +22,8 @@ from importlib import metadata
 from pathlib import Path
 
 from ..config import ConfigError, load_config
+from ..track.constants import ENGINE_LABELS as TRACK_LABELS
+from ..track.constants import ENV_KEYS as TRACK_ENV_KEYS
 from . import bing, google_auth, yandex
 from .confirm import ConfirmError, WriteAction
 from .constants import GOOGLE_API_HOSTS, SCOPE_GA4_READONLY, SCOPE_GSC_READONLY
@@ -184,7 +187,9 @@ def other_credential_checks() -> list[dict]:
     out = []
     for var, what in ((bing.ENV_BING_KEY, "Bing Webmaster API key"),
                       (ENV_INDEXNOW_KEY, "IndexNow key (public by design)"),
-                      (yandex.ENV_YANDEX_TOKEN, "Yandex Webmaster OAuth token")):
+                      (yandex.ENV_YANDEX_TOKEN, "Yandex Webmaster OAuth token"),
+                      *((var, f"{TRACK_LABELS[e]} API key for `track ai` (spends money)")
+                        for e, var in TRACK_ENV_KEYS.items())):
         present = bool(os.environ.get(var, "").strip())
         out.append(_check(f"credential env:{var}", "present" if present else "absent",
                           f"{what}; value not shown"))

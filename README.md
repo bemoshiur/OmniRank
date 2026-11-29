@@ -446,6 +446,26 @@ checklist and reports on your own sitemap, robots.txt and pages offline (it neve
 allowing or blocking its crawler). Nothing was run against a real Yandex or Naver account;
 the auth scheme word and Naver details are marked UNVERIFIED in the docs.
 
+## Track Search Console history and AI answers
+
+```bash
+omnirank track --since 7d                                  # Search Console: deltas vs the previous run
+omnirank track ai --prompts prompts.json --estimate        # cost estimate only: no key, nothing sent
+omnirank track ai --prompts prompts.json --max-cost 0.50   # estimate, then y/N, then run
+```
+
+Unreleased. `track` saves a read-only Search Console snapshot in `.omnirank/history/` and
+prints changes computed from stored numbers ("clicks +12 vs previous run"). `track ai`
+uses your own Gemini, Claude, OpenAI or Perplexity API keys (environment variables only).
+It sends each prompt at least 5 times per engine and reports per engine, never blended:
+"your brand appeared in X of Y runs", citation rate (n/a when the API returns no
+citations), order of first mention, a heuristic sentiment label, competitor co-mentions,
+run-to-run variance and cross-engine source overlap. It is sampled model output, not
+user-panel data. A real run always prints a cost estimate from a dated pricing table
+(verify before relying), needs `y/N` or `--yes`, and stops at `--max-cost` (default $1.00).
+Tested against mocked responses only; no real-account run yet. See
+[docs/track.md](docs/track.md).
+
 ## Use OmniRank as a CI gate
 
 `omnirank sweep --fail-on <gates>` exits `1` when a named gate has an error-severity
@@ -654,6 +674,7 @@ applicable, and every command shown was actually run (recorded terminal output w
 | [connect/naver.md](docs/connect/naver.md) | `omnirank connect naver`: guided checklist and offline readiness report |
 | [connect/bing.md](docs/connect/bing.md) | `omnirank connect bing`: Bing Webmaster stats and quota-aware submission |
 | [connect/indexnow.md](docs/connect/indexnow.md) | `omnirank connect indexnow`: key file and changed-URL submission |
+| [track.md](docs/track.md) | `omnirank track` and `track ai`: Search Console deltas; BYOK AI-answer tracking with a cost estimate and a spending ceiling |
 | [geo-artifacts-guide.md](docs/geo-artifacts-guide.md) | Generating the three GEO artifacts and the OpenNext/CloudFront 403 trap |
 | [ci-integration.md](docs/ci-integration.md) | GitHub Actions, GitLab CI, shell examples, and choosing `--fail-on` gates |
 | [claude-code-setup.md](docs/claude-code-setup.md) | Installing as a Claude Code plugin and the real trigger phrases per skill |

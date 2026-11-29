@@ -200,9 +200,27 @@ the CJK band sets `byScript.cjk` explicitly (step 1), which always wins.
 | `wayback` | boolean | Enable Wayback Machine submission |
 | `priorityUrls` | string | Path to a priority-URL list |
 
-**Status: Schema-only.** This entire section belongs to the `indexing` skill on the
-roadmap (target v0.3, per the README) and is validated but not read by anything shipped
-in v0.2.0.
+**Status: mostly schema-only.** This section belongs to the `indexing` skill on the
+roadmap (target v0.3, per the README). It is validated but not read by anything shipped
+in v0.2.0. Since then (unreleased), `omnirank track` reads `gscProperty` as its default
+Search Console property; the other fields are still not read.
+
+## `track`
+
+Settings for `omnirank track ai` (see [track.md](track.md)). API keys are never stored
+here: they come from `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and
+`PERPLEXITY_API_KEY`. The brand is `site.name`, plus `site.legalName`. Competitors come
+from the top-level `competitors` list.
+
+| Field | Type | Description |
+|---|---|---|
+| `brandAliases` | array of strings (at most 20, 1-100 characters each) | Other names that count as your brand (for example a Bengali spelling) |
+| `brandDomains` | array of host names (at most 20) | Hosts that count as your site when an engine cites sources. The host of `site.url` is included automatically, along with sub-domains |
+| `models` | object: `gemini`, `anthropic`, `openai`, `perplexity` → model id | Which model each engine uses. A model missing from OmniRank's dated pricing table also needs a `pricing` entry |
+| `pricing` | object: engine → `{model, inputPerMTok, outputPerMTok, perSearch?, perRequest?, searchInputTokens?, checkedOn?, source?}` | Your own prices in US dollars, used instead of OmniRank's table for that engine's cost estimate |
+
+`omnirank track` (Search Console history) reads `indexing.gscProperty` when `--site` is
+not given.
 
 ## `tracking`
 

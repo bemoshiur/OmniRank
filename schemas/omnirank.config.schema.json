@@ -184,6 +184,33 @@
         }
       }
     },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Settings for `omnirank track ai` (BYOK AI-answer tracking). Brand = site.name (+ site.legalName and brandAliases); competitors come from the top-level `competitors` list. API keys are NEVER stored here: they are read from GEMINI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY and PERPLEXITY_API_KEY.",
+      "properties": {
+        "brandAliases": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 100 } },
+        "brandDomains": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 253 }, "description": "Bare host names (example.com) counted as your site when engines cite sources; the host of site.url is included automatically." },
+        "models": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Model per engine. A model missing from OmniRank's dated pricing table needs a `pricing` entry.",
+          "properties": {
+            "gemini": { "type": "string" }, "anthropic": { "type": "string" },
+            "openai": { "type": "string" }, "perplexity": { "type": "string" }
+          }
+        },
+        "pricing": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Your own prices (USD) per engine; they replace OmniRank's dated table for that engine.",
+          "properties": {
+            "gemini": { "$ref": "#/$defs/price" }, "anthropic": { "$ref": "#/$defs/price" },
+            "openai": { "$ref": "#/$defs/price" }, "perplexity": { "$ref": "#/$defs/price" }
+          }
+        }
+      }
+    },
     "secrets": {
       "type": "object",
       "additionalProperties": {
@@ -194,6 +221,21 @@
     }
   },
   "$defs": {
+    "price": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "inputPerMTok", "outputPerMTok"],
+      "properties": {
+        "model": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "inputPerMTok": { "type": "number", "minimum": 0 },
+        "outputPerMTok": { "type": "number", "minimum": 0 },
+        "perSearch": { "type": "number", "minimum": 0 },
+        "perRequest": { "type": "number", "minimum": 0 },
+        "searchInputTokens": { "type": "integer", "minimum": 0 },
+        "checkedOn": { "type": "string" },
+        "source": { "type": "string" }
+      }
+    },
     "band": {
       "type": "object",
       "additionalProperties": false,
