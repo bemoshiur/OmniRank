@@ -8,7 +8,7 @@ what is planned is in [ROADMAP.md](../ROADMAP.md) (a plan, not a promise).
 
 - Open an issue first for anything beyond a typo or a small doc fix. For a new framework
   adapter, use the **Adapter request** template so the surface is agreed before code.
-- Starter tasks are drafted in [docs/good-first-issues.md](../docs/good-first-issues.md).
+- Starter tasks are open issues labelled `good first issue`; the list is in [docs/good-first-issues.md](../docs/good-first-issues.md).
 - Only document what exists. The skills in the README's Roadmap table (`aeo-onpage`,
   `indexing`, `offsite-entity`, `measure`, `smm-content`, `smm-publish`) are planned, not
   present; do not write docs, issues or release notes implying they ship.

@@ -59,13 +59,16 @@ def test_labels_yml_parses_with_unique_names():
     assert required <= set(names)
 
 
-def test_good_first_issues_has_exactly_ten_drafts():
+def test_good_first_issues_page_links_real_issues():
+    # The tasks are real GitHub issues now (opened 2026-11-29), each with a number that links
+    # to it. The page must not go back to calling them drafts.
     body = (ROOT / "docs" / "good-first-issues.md").read_text()
-    entries = re.findall(r"^### \d+\. ", body, flags=re.MULTILINE)
-    assert len(entries) == 10
-    assert body.count("**Files:**") == 10
-    assert body.count("**Acceptance check:**") == 10
-    assert "drafts" in body
+    links = re.findall(r"\[#(\d+)\]\(https://github\.com/bemoshiur/OmniRank/issues/(\d+)\)", body)
+    assert len(links) >= 7
+    assert all(label == number for label, number in links)
+    assert "drafts" not in body.lower()
+    template = ROOT / ".github" / "ISSUE_TEMPLATE" / "good_first_issue.yml"
+    assert "good first issue" in template.read_text()
 
 
 def test_roadmap_states_no_guarantee_and_governance_makes_no_promises():
