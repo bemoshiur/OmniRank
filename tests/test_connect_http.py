@@ -218,7 +218,7 @@ def test_token_is_fetched_per_attempt_and_never_in_errors():
 
 @respx.mock
 def test_api_key_in_url_is_not_in_errors():
-    key = "AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q"
+    key = "AIza" + "FAKE" * 8 + "000"
     respx.get(URL).mock(side_effect=httpx.ConnectError(f"cannot reach {URL}?key={key}"))
     client = ApiClient(None, sleep=lambda s: None, rng=lambda: 1.0, now=lambda: 0.0,
                        max_retries=0)
