@@ -302,7 +302,8 @@ def changed_files(root: str | Path, base: str, *,
            f"{base}..HEAD", "--"]
     env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C", "GIT_PAGER": "cat"}
     try:
-        done = runner(cmd, capture_output=True, timeout=GIT_TIMEOUT, check=False, env=env)
+        done = runner(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=GIT_TIMEOUT,
+                      check=False, env=env)
     except (OSError, subprocess.SubprocessError) as exc:
         raise IndexNowError(f"git diff could not run: {exc}") from None
     if done.returncode != 0:

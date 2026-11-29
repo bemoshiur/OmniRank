@@ -67,7 +67,8 @@ def root(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     for var in ("GOOGLE_APPLICATION_CREDENTIALS", "OMNIRANK_GOOGLE_ACCESS_TOKEN",
                 "OMNIRANK_GOOGLE_OAUTH_CLIENT", "OMNIRANK_USE_KEYCHAIN",
-                "OMNIRANK_BING_API_KEY", "OMNIRANK_INDEXNOW_KEY", "OMNIRANK_YANDEX_TOKEN"):
+                "OMNIRANK_BING_API_KEY", "OMNIRANK_INDEXNOW_KEY", "OMNIRANK_YANDEX_TOKEN",
+                "OMNIRANK_CONFIG_DIR", "XDG_CONFIG_HOME"):
         monkeypatch.delenv(var, raising=False)
     project = tmp_path / "project"
     project.mkdir()
@@ -184,6 +185,7 @@ def test_modern_unsupported_version_is_32022(server):
     assert r["error"]["code"] == -32022
     assert r["error"]["data"]["requested"] == "1900-01-01"
     assert MODERN in r["error"]["data"]["supported"]
+    assert LEGACY in r["error"]["data"]["supported"]
 
 
 def test_modern_request_missing_capabilities_is_invalid_params(server):
@@ -493,7 +495,7 @@ SPACE = "whitespace, a control character or a backslash"
     ("http:///nohost", "no valid host"), ("http://exa mple.com/", SPACE),
     ("http://example.com\\@x/", SPACE), ("http://example.com/\nX-Injected: 1", SPACE),
     ("http://example.com:99999/", "port"), ("http://example.com:0/", "port"),
-    ("http://internal.test/", "could not resolve"), ("http://a..b/", "empty host label"),
+    ("http://internal.test/", "not allowed"), ("http://a..b/", "empty host label"),
     ("http://ex_ample.com/", "not a valid domain"),
 ])
 def test_ssrf_targets_are_blocked(server, url, reason):
@@ -523,9 +525,14 @@ def test_dns_name_resolving_to_private_address_is_blocked(root):
                                                  "mixed.example": [PUBLIC_IP, "10.1.2.3"]}))
     try:
         ready(srv)
-        for host in ("rebind.example", "mixed.example"):
-            err = tool_error(call(srv, "schema_validate", {"url": f"https://{host}/"}))
-            assert "not a public address" in err
+        errors = [tool_error(call(srv, "schema_validate", {"url": f"https://{host}/"}))
+                  for host in ("rebind.example", "mixed.example", "nxdomain.example")]
+        # one generic message: no resolved address, no "exists / does not exist" oracle
+        assert [e.replace(h, "H") for e, h in zip(errors, ("rebind.example", "mixed.example",
+                                                           "nxdomain.example"), strict=True)
+                ] == [errors[0].replace("rebind.example", "H")] * 3
+        assert "not allowed" in errors[0]
+        assert "169.254" not in " ".join(errors) and "10.1.2.3" not in " ".join(errors)
     finally:
         srv.close()
 
@@ -570,7 +577,7 @@ def test_guard_blocks_private_ip_at_connect_time():
     backend = M.GuardedBackend(policy)
     with pytest.raises(httpcore.ConnectError) as exc:
         backend.connect_tcp("rebind.example", 443)
-    assert "not a public address" in str(exc.value)
+    assert "not allowed" in str(exc.value) and "10.0.0.7" not in str(exc.value)
 
 
 def test_guard_connects_to_the_checked_ip_not_a_fresh_lookup(monkeypatch):
@@ -919,10 +926,10 @@ def test_timeout_returns_a_tool_error_and_refuses_while_busy(root, monkeypatch):
             time.sleep(0.01)
         return []
     monkeypatch.setattr(catalog, "listing", slow)
-    srv = M.Server(root, resolver=fake_resolver(), timeout=0.2)
+    srv = M.Server(root, resolver=fake_resolver(), timeout=0.2, cancel_grace=0.2)
     try:
         ready(srv)
-        assert "timed out" in tool_error(call(srv, "schema_list", {}))
+        assert "did not stop" in tool_error(call(srv, "schema_list", {}))
         assert "busy" in tool_error(call(srv, "schema_list", {}, id_=2))
         # ping still answers while a timed-out call is running
         assert send(srv, {"jsonrpc": "2.0", "id": 3, "method": "ping"})["result"] == {}
@@ -1070,3 +1077,309 @@ def test_stdout_pollution_over_pipes_print_fd_and_child_process(root):
     assert [r["id"] for r in replies] == [1, 2]
     assert b"forged" not in out
     assert b"forged-fd" in err and b"forged-child" in err    # moved to stderr, not lost
+
+
+
+# --- review round: bounded fetches, cancellation, root guard, denylist, minor --------------
+
+class Drip(httpx.SyncByteStream):
+    """An endless body: one byte, then a short pause, forever (until told to stop)."""
+
+    def __init__(self, stop_after=30.0):
+        self.sent = 0
+        self.stop_at = time.monotonic() + stop_after
+
+    def __iter__(self):
+        while time.monotonic() < self.stop_at:
+            self.sent += 1
+            yield b"a" * 1024
+            time.sleep(0.01)
+
+
+def test_response_over_the_byte_budget_is_refused(root):
+    srv = M.Server(root, resolver=fake_resolver(), max_response_bytes=10_000)
+    try:
+        ready(srv)
+        with respx.mock(assert_all_called=True) as rx:
+            rx.get("https://example.com/big").mock(
+                return_value=httpx.Response(200, content=b"x" * 10_001))
+            err = tool_error(call(srv, "schema_validate", {"url": "https://example.com/big"}))
+        assert "larger than 10000 bytes" in err
+    finally:
+        srv.close()
+
+
+def test_default_byte_budget_is_5_mib():
+    assert M.MAX_RESPONSE_BYTES == 5 * 1024 * 1024
+
+
+def test_slow_drip_body_hits_the_fetch_deadline(root):
+    srv = M.Server(root, resolver=fake_resolver(), fetch_deadline=0.3, timeout=30)
+    drip = Drip()
+    try:
+        ready(srv)
+        with respx.mock(assert_all_called=True) as rx:
+            rx.get("https://example.com/drip").mock(
+                side_effect=lambda req: httpx.Response(200, stream=drip))
+            started = time.monotonic()
+            err = tool_error(call(srv, "schema_validate", {"url": "https://example.com/drip"}))
+        assert time.monotonic() - started < 5
+        assert "deadline" in err
+    finally:
+        drip.stop_at = 0
+        srv.close()
+
+
+def test_a_timed_out_drip_is_cancelled_and_the_server_stays_usable(root):
+    srv = M.Server(root, resolver=fake_resolver(), timeout=0.5, fetch_deadline=60,
+                   max_response_bytes=1 << 40)
+    drip = Drip()
+    try:
+        ready(srv)
+        with respx.mock(assert_all_called=False) as rx:
+            rx.get("https://example.com/drip").mock(
+                side_effect=lambda req: httpx.Response(200, stream=drip))
+            assert "timed out" in tool_error(call(srv, "schema_validate",
+                                                  {"url": "https://example.com/drip"}))
+            # the very next call works: the worker was cancelled, not left running
+            resp = call(srv, "schema_list", {}, id_=2)
+            assert resp["result"]["isError"] is False
+            sent = drip.sent
+            time.sleep(0.3)
+            assert drip.sent == sent, "the cancelled download must stop"
+    finally:
+        drip.stop_at = 0
+        srv.close()
+
+
+def test_cancelled_worker_cannot_start_new_requests(root):
+    policy = M.EgressPolicy(resolver=fake_resolver())
+    flag = M.CallState(policy)
+    flag.cancel.set()
+    t = M.GuardedTransport(policy)
+    with M._call_state(flag), pytest.raises(httpx.ConnectError, match="cancelled"):
+        t.handle_request(httpx.Request("GET", "https://example.com/"))
+    t.close()
+
+
+def _home(monkeypatch, tmp_path):
+    home = tmp_path / "h"
+    home.mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("OMNIRANK_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    return home
+
+
+@pytest.mark.parametrize("which", ["slash", "home", "home_parent", "config_dir",
+                                   "under_config", "contains_config"])
+def test_dangerous_roots_are_refused(tmp_path, monkeypatch, which):
+    home = _home(monkeypatch, tmp_path)
+    cfg = home / ".config" / "omnirank"
+    (cfg / "sub").mkdir(parents=True)
+    if which == "contains_config":
+        other = tmp_path / "elsewhere"
+        (other / "cfg").mkdir(parents=True)
+        monkeypatch.setenv("OMNIRANK_CONFIG_DIR", str(other / "cfg"))
+    root = {"slash": Path("/"), "home": home, "home_parent": home.parent,
+            "config_dir": cfg, "under_config": cfg / "sub",
+            "contains_config": tmp_path / "elsewhere"}[which]
+    reason = {"slash": "filesystem root", "home": "home directory",
+              "home_parent": "home directory", "config_dir": "credential directory",
+              "under_config": "credential directory",
+              "contains_config": "credential directory"}[which]
+    with pytest.raises(M.RootRefused, match=reason):
+        M.Server(root, resolver=fake_resolver())
+
+
+def test_cli_refuses_a_home_or_slash_root(tmp_path, monkeypatch, capsys):
+    from omnirank.cli import main
+    home = _home(monkeypatch, tmp_path)
+    assert main(["mcp", "--root", "/"]) == 2
+    assert "refused" in capsys.readouterr().err
+    monkeypatch.chdir(home)
+    assert main(["mcp"]) == 2
+    err = capsys.readouterr().err
+    assert "refused" in err and "--root" in err
+
+
+def test_root_replacement_matches_whole_components_only():
+    text = "/a/proj /a/proj/x.html /a/project2/y /b/a/proj/z (/a/proj) x=/a/proj;"
+    assert M.sanitize(text, root="/a/proj") == (
+        "<root> <root>/x.html /a/project2/y /b/a/proj/z (<root>) x=<root>;")
+    assert M.sanitize("/ab /a/b", root="/a") == "/ab <root>/b"
+
+
+@pytest.mark.parametrize("rel", [
+    ".omnirank/connect-log.jsonl", ".omnirank/history/x.json", "google-oauth.json",
+    ".git-credentials", ".config/gh/hosts.json", ".docker/config.json", ".kube/config",
+    ".pgpass", ".my.cnf", ".boto", ".s3cfg", ".terraform/x.json", ".terraformrc",
+    "prod.tfstate", "prod.tfstate.backup", ".vault-token", ".gem/credentials",
+    ".cargo/credentials.toml", ".composer/auth.json", ".yarnrc.yml", "vault.kdbx",
+    "AuthKey.p8", "key.asc", "secret.gpg", "known_hosts", "authorized_keys", "app.sqlite",
+    "app.sqlite3", "data.db",
+])
+def test_extended_credential_denylist(server, root, rel):
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_text("{}")
+    ready(server)
+    err = tool_error(call(server, "schema_validate", {"file": rel}))
+    assert "credential" in err
+
+
+def test_config_dir_inside_root_is_refused_as_a_path(root, monkeypatch):
+    cfg = root / "cfgdir"
+    cfg.mkdir()
+    (cfg / "x.json").write_text("{}")
+    srv = M.Server(root, resolver=fake_resolver())
+    try:
+        ready(srv)
+        monkeypatch.setenv("OMNIRANK_CONFIG_DIR", str(cfg))
+        assert "credential" in tool_error(call(srv, "schema_validate", {"file": "cfgdir/x.json"}))
+    finally:
+        srv.close()
+
+
+@pytest.mark.parametrize("name,args", [
+    ("aeo", {"file": "page.php"}), ("aeo", {"file": "org.json"}),
+    ("schema_validate", {"file": "notes.csv"}), ("schema_generate", {"type": "Article",
+                                                                    "file": "x.exe"}),
+    ("pack_blog", {"gsc_csv": "org.json"}), ("track_estimate", {"prompts": "p.txt"}),
+    ("naver_check", {"sitemap": "page.html"}), ("naver_check", {"robots": "org.json"}),
+    ("naver_check", {"files": ["notes.csv"]}), ("doctor", {"config": "page.html"}),
+    ("sweep", {"config": "page.html"}),
+])
+def test_file_arguments_have_a_per_tool_extension_allow_list(server, root, name, args):
+    for f in ("page.php", "org.json", "notes.csv", "x.exe", "p.txt"):
+        (root / f).write_text("x")
+    ready(server)
+    assert "file type" in tool_error(call(server, name, args))
+
+
+def test_connect_time_guard_fails_closed(root, monkeypatch):
+    class NoPool(httpx.BaseTransport):
+        def handle_request(self, request):  # pragma: no cover - never reached
+            raise AssertionError
+    monkeypatch.setattr(M.httpx, "HTTPTransport", NoPool)
+    with pytest.raises(RuntimeError, match="connect-time"):
+        M.GuardedTransport(M.EgressPolicy(resolver=fake_resolver()))
+    with pytest.raises(RuntimeError, match="connect-time"):
+        M.Server(root, resolver=fake_resolver())
+
+
+class Dribble(io.BytesIO):
+    def write(self, data):
+        return super().write(bytes(data[:7]))
+
+
+def test_short_writes_are_completed(server):
+    out = Dribble()
+    server.serve(io.BytesIO(b'{"jsonrpc":"2.0","id":1,"method":"ping"}\n' * 2), out)
+    assert out.getvalue() == b'{"jsonrpc":"2.0","id":1,"result":{}}\n' * 2
+
+
+def test_capture_is_per_thread_not_a_global_swap(server, monkeypatch, capsys):
+    import threading
+
+    from omnirank.schema import catalog
+    seen = {}
+
+    def listing():
+        print("worker-noise")
+        t = threading.Thread(target=lambda: print("other-thread-visible"))
+        t.start()
+        t.join()
+        seen["stdout"] = sys.stdout
+        return []
+    ready(server)
+    call(server, "schema_list", {})           # installs the per-thread router once
+    before = sys.stdout
+    monkeypatch.setattr(catalog, "listing", listing)
+    assert call(server, "schema_list", {})["result"]["isError"] is False
+    assert seen["stdout"] is before is sys.stdout
+    out = capsys.readouterr().out
+    assert "other-thread-visible" in out and "worker-noise" not in out
+
+
+def _record_run(monkeypatch, module):
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append((cmd, kw))
+        return subprocess.CompletedProcess(cmd, 1, b"", b"x")
+    monkeypatch.setattr(module.subprocess, "run", fake)
+    return calls
+
+
+def test_git_children_get_no_stdin_and_no_helpers(monkeypatch, tmp_path):
+    from omnirank.apply import engine
+    from omnirank.connect import indexnow
+    from omnirank.packs import refresh
+    calls = _record_run(monkeypatch, refresh)
+    with pytest.raises(refresh._GitFailed):
+        refresh._git(tmp_path, "log", "-n1")
+    cmd, kw = calls[0]
+    assert kw["stdin"] is subprocess.DEVNULL
+    assert "log.showSignature=false" in cmd and "core.fsmonitor=false" in cmd
+    calls = _record_run(monkeypatch, engine)
+    engine._Git(tmp_path).run("status")
+    assert calls[0][1]["stdin"] is subprocess.DEVNULL
+    seen = []
+    with pytest.raises(indexnow.IndexNowError):
+        indexnow.changed_files(tmp_path, "HEAD~1",
+                               runner=lambda cmd, **kw: seen.append(kw) or
+                               subprocess.CompletedProcess(cmd, 1, b"", b""))
+    assert seen[0]["stdin"] is subprocess.DEVNULL
+
+
+def test_blog_history_reads_blobs_without_textconv(monkeypatch, tmp_path):
+    from omnirank.packs import refresh
+    calls = _record_run(monkeypatch, refresh)
+    with pytest.raises(refresh._GitFailed):
+        refresh._git(tmp_path, "show", "abc:x.md")
+    assert "--no-textconv" in calls[0][0]
+
+
+class Chunks(httpx.SyncByteStream):
+    def __init__(self, n, size):
+        self.n, self.size = n, size
+
+    def __iter__(self):
+        for _ in range(self.n):
+            yield b"x" * self.size
+
+
+def test_streamed_body_without_length_is_cut_at_the_budget(root):
+    srv = M.Server(root, resolver=fake_resolver(), max_response_bytes=10_000)
+    try:
+        ready(srv)
+        with respx.mock(assert_all_called=True) as rx:
+            rx.get("https://example.com/s").mock(
+                side_effect=lambda req: httpx.Response(200, stream=Chunks(10, 2000)))
+            err = tool_error(call(srv, "schema_validate", {"url": "https://example.com/s"}))
+        assert "larger than 10000 bytes" in err
+    finally:
+        srv.close()
+
+
+class Counted(Chunks):
+    iterated = 0
+
+    def __iter__(self):
+        Counted.iterated += 1
+        yield from super().__iter__()
+
+
+def test_declared_oversize_length_is_refused_before_reading(root):
+    srv = M.Server(root, resolver=fake_resolver(), max_response_bytes=10_000)
+    Counted.iterated = 0
+    try:
+        ready(srv)
+        with respx.mock(assert_all_called=True) as rx:
+            rx.get("https://example.com/l").mock(side_effect=lambda req: httpx.Response(
+                200, headers={"content-length": "20000"}, stream=Counted(1, 100)))
+            err = tool_error(call(srv, "schema_validate", {"url": "https://example.com/l"}))
+        assert "larger than 10000 bytes" in err
+        assert Counted.iterated == 0
+    finally:
+        srv.close()
