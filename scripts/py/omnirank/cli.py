@@ -636,6 +636,8 @@ def _build_parser() -> argparse.ArgumentParser:
     add_report_parsers(sub)
     from .cms.runner import add_parsers as add_cms_parsers
     add_cms_parsers(sub)
+    from .scanner.cli import add_parser as add_scanner_parser
+    add_scanner_parser(sub)
     return parser
 
 
@@ -688,6 +690,11 @@ def main(argv: list[str] | None = None) -> int:
         from .cms.runner import run_cms
 
         return run_cms(args)
+
+    if args.command == "scanner":
+        from .scanner.cli import run_cli as run_scanner
+
+        return run_scanner(args)
 
     if args.command == "mcp":
         from .mcp_server import run_cli

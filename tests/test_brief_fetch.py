@@ -156,7 +156,7 @@ def robots_404(handler):
     return wrapped
 
 
-def test_asks_for_an_uncompressed_body():
+def test_asks_only_for_encodings_the_shared_layer_can_bound():
     seen = []
 
     def h(req):
@@ -166,16 +166,19 @@ def test_asks_for_an_uncompressed_body():
     mock_inner(f, robots_404(h))
     assert f.get_page("https://ok.example/a").ok
     f.close()
-    assert seen == ["identity"]
+    assert seen and all(v == "gzip, deflate" for v in seen)
 
 
 BOMB = gzip.compress(b"<p>" + b"a " * 25_000_000 + b"</p>", 9)
 
 
-@pytest.mark.parametrize("encoding,body", [
-    ("gzip", BOMB), ("deflate", zlib.compress(b"a " * 25_000_000, 9)),
-    ("br", b"\x1b\xff\xff\xff" * 100), ("x-gzip", BOMB), ("gzip, identity", BOMB)])
-def test_compressed_responses_are_refused_without_decoding(encoding, body):
+@pytest.mark.parametrize("encoding,body,reason", [
+    ("gzip", BOMB, "larger"), ("deflate", zlib.compress(b"a " * 25_000_000, 9), "larger"),
+    ("x-gzip", BOMB, "larger"),
+    ("br", b"\x1b\xff\xff\xff" * 100, "encoding"), ("gzip, identity", BOMB, "encoding")])
+def test_compressed_responses_are_bounded_or_refused(encoding, body, reason):
+    """gzip/deflate bombs are cut at the DECODED cap by the shared layer; stacked or
+    un-offered encodings are refused outright. Memory stays small either way."""
     def h(req):
         # an iterator, so the mock itself does not pre-read (and pre-decode) the body:
         # httpx.Response(content=bytes) calls read() at construction
@@ -189,8 +192,8 @@ def test_compressed_responses_are_refused_without_decoding(encoding, body):
     _cur, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
     f.close()
-    assert not got.ok and "encoding" in got.reason and got.html == ""
-    assert peak < 5_000_000
+    assert not got.ok and reason in got.reason and got.html == ""
+    assert peak < 20_000_000
 
 
 def test_identity_encoding_is_fine():
