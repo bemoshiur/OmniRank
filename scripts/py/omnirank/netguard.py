@@ -92,6 +92,19 @@ class ParsedUrl:
     ip: ipaddress.IPv4Address | ipaddress.IPv6Address | None
 
 
+def _numeric_host(host: str, scheme: str, port: int | None,
+                  error: type[Exception]) -> ParsedUrl | None:
+    """A dotted-quad IPv4 literal, None for a name, an error for other numeric forms."""
+    labels = host.split(".")
+    if not (all(_NUMERIC_LABEL.fullmatch(lb) for lb in labels)
+            or _NUMERIC_LABEL.fullmatch(labels[-1])):
+        return None
+    if not host.isascii() or not _CANONICAL_V4.fullmatch(host):
+        raise error("url host is a non-canonical numeric address (decimal, octal, "
+                    "hex or short form); write it as a dotted quad")
+    return ParsedUrl(scheme, host, port, ipaddress.IPv4Address(host))
+
+
 def parse_url(text: object, *, error: type[Exception] = PolicyError) -> ParsedUrl:
     if not isinstance(text, str):
         raise error("url must be a string")
@@ -126,16 +139,21 @@ def parse_url(text: object, *, error: type[Exception] = PolicyError) -> ParsedUr
     labels = host.split(".")
     if not host or any(not label for label in labels):
         raise error("url has an empty host label")
-    if all(_NUMERIC_LABEL.fullmatch(lb) for lb in labels) or \
-            _NUMERIC_LABEL.fullmatch(labels[-1]):
-        if not _CANONICAL_V4.fullmatch(host):
-            raise error("url host is a non-canonical numeric address (decimal, octal, "
-                        "hex or short form); write it as a dotted quad")
-        return ParsedUrl(scheme, host, port, ipaddress.IPv4Address(host))
+    numeric = _numeric_host(host, scheme, port, error)
+    if numeric is not None:
+        return numeric
     try:
         ascii_host = host.encode("idna").decode("ascii").lower()
     except UnicodeError:
         raise error("url host is not a valid domain name") from None
+    # IDNA maps fullwidth digits and ideographic full stops to ASCII ("８.８.８.８",
+    # "127。0。0。1"): check the NORMALISED host for an IP literal again.
+    ascii_host = ascii_host.removesuffix(".")
+    if not ascii_host or any(not lb for lb in ascii_host.split(".")):
+        raise error("url has an empty host label")
+    numeric = _numeric_host(ascii_host, scheme, port, error)
+    if numeric is not None:
+        return numeric
     if len(ascii_host) > 253 or not all(_LABEL.fullmatch(lb) for lb in ascii_host.split(".")):
         raise error("url host is not a valid domain name")
     return ParsedUrl(scheme, ascii_host, port, None)
@@ -384,6 +402,12 @@ def _content_encoding(response: httpx.Response) -> str:
     return ",".join(response.headers.get_list("content-encoding")).strip().lower()
 
 
+def _bodiless(request: httpx.Request, response: httpx.Response) -> bool:
+    return (request.method == "HEAD" or response.status_code in (204, 304)
+            or 100 <= response.status_code < 200
+            or response.headers.get("content-length", "").strip() == "0")
+
+
 class GuardedTransport(httpx.BaseTransport):
     """Every request: optional ``check_request`` hook, URL policy, then the guarded
     connection pool; the body is bounded. Environment proxies are not used (an explicit
@@ -437,7 +461,10 @@ class GuardedTransport(httpx.BaseTransport):
         response = self._inner.handle_request(request)
         encoding = _content_encoding(response)
         decoder = None
-        if encoding in ("gzip", "x-gzip", "deflate"):
+        bodiless = _bodiless(request, response)
+        if bodiless:
+            pass                    # nothing to decode: the encoding header is moot
+        elif encoding in ("gzip", "x-gzip", "deflate"):
             decoder = DecodedSize(encoding)
         elif encoding not in ("", "identity"):
             response.close()
@@ -446,7 +473,8 @@ class GuardedTransport(httpx.BaseTransport):
                                   f"cannot be bounded; refused by {self.label}",
                                   request=request)
         length = response.headers.get("content-length", "")
-        if length.isdigit() and int(length) > self._policy.max_response_bytes:
+        if not bodiless and length.isdigit() and \
+                int(length) > self._policy.max_response_bytes:
             response.close()
             raise httpx.ReadError(f"response body larger than "
                                   f"{self._policy.max_response_bytes} bytes; refused by "

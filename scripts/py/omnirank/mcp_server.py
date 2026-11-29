@@ -217,10 +217,11 @@ BoundedStream = netguard.BoundedStream
 class GuardedTransport(netguard.GuardedTransport):
     """Every request made while the server runs: URL policy first, then the guarded
     connection pool; the body is bounded (bytes, deadline, cancel) and limits count
-    DECODED bytes (identity encoding only). Environment proxies are not used (an explicit
-    transport disables them in httpx), so the connect-time check sees the real
-    destination. If the connect-time hook cannot be installed, it refuses to exist (fail
-    closed)."""
+    DECODED bytes (only gzip/deflate are offered; compressed bodies are decoded alongside
+    the download in bounded steps; any other encoding is refused). Environment proxies are
+    not used (an explicit transport disables them in httpx), so the connect-time check
+    sees the real destination. If the connect-time hook cannot be installed, it refuses to
+    exist (fail closed)."""
 
     label = "omnirank mcp"
     backend_cls = GuardedBackend

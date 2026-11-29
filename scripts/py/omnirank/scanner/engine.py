@@ -9,9 +9,11 @@ paranoid fetch layer.
   that cannot be read (5xx, network error, redirect) means no scan (RFC 9309 treats an
   unreachable robots.txt as "disallow all"); 4xx means no rules. Rules this Python's
   matcher cannot evaluate exactly (wildcards / longest match before 3.14) mean no scan.
-* Every request: same host only (http or https), ports 80/443, robots-allowed, no
-  credentials or cookies forwarded, identity encoding, per-response byte cap and
-  deadline, and a shared budget (requests, total bytes, total time).
+* Every request: same host only (http or https; the IDNA/punycode host is compared), ports
+  80/443, robots-allowed, no credentials or cookies forwarded, only gzip/deflate offered
+  with limits on DECODED bytes, per-response byte cap and deadline, and a shared budget
+  (requests, total bytes, total time) whose remaining time also caps every connect/read
+  timeout, so an in-flight read cannot outlast the scan.
 * Scope: a sample of the site's sitemap (``max_pages``) or the homepage.
 * Requests the scanner refused are listed under ``scanner.notFetched`` and are not scored
   as site errors; a scan that hit its budget, or parsed no page, is marked incomplete.
@@ -149,8 +151,10 @@ class ScanTransport(netguard.GuardedTransport):
         for name in _STRIPPED:
             request.headers.pop(name, None)
         url = str(request.url)
-        if request.url.host != self.target.host or request.url.scheme not in ("http",
-                                                                               "https"):
+        # httpx's ``host`` is the Unicode form ("münchen.de"); the target is the ASCII/IDNA
+        # form, so compare the raw (punycode) host, case- and trailing-dot-insensitively.
+        host = request.url.raw_host.decode("ascii", "replace").lower().removesuffix(".")
+        if host != self.target.host or request.url.scheme not in ("http", "https"):
             self._refuse(url, "other-host", "request to another host refused: the public "
                          "scanner only fetches the target site")
         if request.url.port not in (None, *ALLOWED_PORTS):
@@ -159,6 +163,14 @@ class ScanTransport(netguard.GuardedTransport):
             self._refuse(url, "robots", "robots.txt disallows this path for OmniRank-Scanner")
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
+        # The whole scan has ONE wall-clock budget: no connect/read/write/pool wait of this
+        # request may outlast what is left of it (an in-flight read included).
+        remaining = max(0.001, self._budget.deadline - self._budget.now())
+        timeouts = dict(request.extensions.get("timeout") or {})
+        for key in ("connect", "read", "write", "pool"):
+            value = timeouts.get(key)
+            timeouts[key] = remaining if value is None else min(value, remaining)
+        request.extensions = {**request.extensions, "timeout": timeouts}
         try:
             return super().handle_request(request)
         except netguard.BudgetExceeded:

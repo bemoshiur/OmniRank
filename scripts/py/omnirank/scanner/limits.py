@@ -1,10 +1,26 @@
 """Rate limiting for the public scanner: token buckets with an injectable clock."""
 from __future__ import annotations
 
+import ipaddress
 import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
+
+
+def client_key(ip: str) -> str:
+    """The unit a client is limited by: an IPv4 address (IPv4-mapped IPv6 unwrapped), or
+    an IPv6 /64 -- one subscriber usually holds a whole /64, so counting /128s would give
+    a single client 2**64 separate buckets."""
+    try:
+        addr = ipaddress.ip_address(ip.split("%", 1)[0])
+    except ValueError:
+        return ip
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped is not None:
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.IPv6Network((addr, 64), strict=False))
+    return str(addr)
 
 
 class TokenBucket:
@@ -64,6 +80,7 @@ class RateLimiter:
 
     def allow(self, ip: str) -> tuple[bool, float]:
         """(allowed, seconds to wait before retrying)."""
+        ip = client_key(ip)
         with self._lock:
             bucket = self._buckets.get(ip)
             if bucket is None:

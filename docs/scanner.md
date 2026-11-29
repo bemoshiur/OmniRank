@@ -35,7 +35,7 @@ Only `GET` and `HEAD`; only these paths (anything else is 404, other methods 405
 | `/` | Minimal HTML form (`?url=` pre-fills it, `?id=` shows a stored result). No scripts; strict CSP; every value HTML-escaped and stripped of control/bidi characters. |
 | `/scan?url=` | Scan (or reuse a recent scan of the same site) and return JSON. |
 | `/r/<id>` | A stored result by id (32 hex characters = first 128 bits of the SHA-256 of the result). |
-| `/badge.svg?url=` or `?id=` | Shields-style SVG: `OmniRank readiness | <band> <score>/100`, or `incomplete scan`, `not scanned`, `try later`, `unknown result`. Cacheable (`max-age=3600`, `ETag`) except the neutral ones. |
+| `/badge.svg?url=` or `?id=` | Shields-style SVG: `OmniRank readiness | <band> <score>/100`, or `incomplete scan`, `not scanned`, `try later`, `unknown result`. Caching: any stored result (complete or `incomplete scan`) is `public, max-age=3600` with an `ETag` (the result id); `not scanned` (robots/target refusal) is `public, max-age=300`; `try later` (rate-limited or busy), `unknown result` and a bad query are `no-store`. |
 
 The pure function `omnirank.scanner.service.handle_request(method, path, query, headers,
 body, *, client_ip=None) -> (status, headers, body)` is the whole surface; the stdlib
@@ -57,7 +57,11 @@ hit a budget, or parsed no page, is `incomplete` and the badge shows no number.
 ## Safety model (it is a public service)
 
 * **Target validation** (`omnirank.netguard`, shared with `omnirank mcp`): http/https only,
-  no userinfo, no whitespace/control/backslash, IDNA host, no non-canonical numeric hosts,
+  no userinfo, no whitespace/control/backslash, IDNA host (internationalised names such as
+  `münchen.de` or Bengali-script domains are scanned under their punycode form, and every
+  request is compared with that form), no non-canonical numeric hosts (also after IDNA
+  normalisation, so fullwidth digits or ideographic dots such as `８.８.８.８` or
+  `127。0。0。1` are IP literals),
   **DNS names only** (IP literals refused), ports 80/443 only. `localhost`, `*.localhost`,
   `*.internal`, `*.local`, `*.home.arpa`, `*.localdomain` refused; the name must resolve
   and **every** address must be public (private, loopback, link-local/metadata, CGNAT,
@@ -76,12 +80,21 @@ hit a budget, or parsed no page, is `incomplete` and the badge shows no number.
   rules. 5xx, network error or a redirect: refused (403 `robots-unavailable`; an
   unreachable robots.txt is treated as disallow-all, as in RFC 9309). Rules the running
   Python cannot evaluate exactly (wildcards / longest-match before 3.14, see
-  `omnirank/robots.py`): refused (403 `robots-unsupported`). The same rules are applied to
+  `omnirank/robots.py`): refused (403 `robots-unsupported`). On Python 3.11-3.13 this means
+  any site whose robots.txt uses `*`/`$` wildcards, or overlapping Allow/Disallow rules, is
+  not scanned at all (conservative: a wrong "allowed" would ignore the site's wishes); on
+  3.14+ those rules are evaluated. A pure-Python RFC 9309 matcher would remove this gap; it
+  is not in this code base yet. The same rules are applied to
   the `http://` variant used by the HTTPS-redirect check.
 * **Budgets per scan** (defaults): 5 pages (sitemap sample, or the homepage), 40 requests,
   8 MiB total and 2 MiB per response — counted as **decoded** bytes — 15 s per request,
   60 s per scan, 512 KiB result (findings dropped from the end and `truncated: true` past
-  it).
+  it). The scan's remaining time also caps every connect/read/write timeout of each
+  request, so a read in flight cannot run on past the budget by more than one socket wait.
+  **Worst case** for one scan request: about 60 s + 15 s (the last request's per-request
+  limit) = **~75 s**, plus the system DNS resolver's own time (`getaddrinfo` has no timeout
+  OmniRank can set; usually well under a second, tens of seconds on a broken resolver) and
+  a little CPU time for parsing.
 * **Compression:** requests offer only `gzip, deflate`; the body is decoded alongside the
   download in 64 KiB steps and the limits apply to the decoded size, so a gzip/deflate
   bomb is cut at the limit and never inflated. Any other `Content-Encoding` (br, zstd,
@@ -90,10 +103,19 @@ hit a budget, or parsed no page, is `incomplete` and the badge shows no number.
 * **Rate limits** (token buckets, injectable clock): every request 60 burst then 1/s per
   IP (600 / 50/s globally); scans 3 burst then 1 per 2 minutes per IP (20 burst, 30/min
   globally). The per-IP bucket is checked before the global one is charged. At most 10,000
-  IPs are tracked (LRU). A site is scanned at most once per 15 minutes (result reused;
-  robots/target refusals remembered too), which also protects scanned sites.
-* **Concurrency:** 2 scans at once (503 + `Retry-After` beyond); the stdlib server caps
-  open connections at 32 and has a 10 s socket timeout.
+  clients are tracked (LRU). A "client" is an IPv4 address (IPv4-mapped IPv6 unwrapped) or
+  an **IPv6 /64** (one subscriber usually holds a whole /64; counting /128s would hand a
+  single client 2^64 buckets). A site is scanned at most once per 15 minutes (result
+  reused; robots/target refusals remembered too), which also protects scanned sites; that
+  reuse is keyed by **scheme + host (+ non-default port)**, so `http://` and `https://` of
+  one site are separate entries, and any path in the pasted URL is ignored.
+* **Concurrency:** 2 scans at once (503 + `Retry-After` beyond). The stdlib server caps open
+  connections at 32 in total and 4 per client (IPv4 address / IPv6 /64), uses a 10 s
+  per-operation socket timeout, and gives each connection a **10 s total deadline** to send
+  its whole request (line, headers, body); a slow-loris client past it is dropped unanswered.
+  It is still a small thread-per-connection server: `--public` should only ever sit behind
+  a **buffering reverse proxy** (which absorbs slow clients, terminates TLS and supplies the
+  real client IP); `serve --public` prints a loud warning saying so.
 * **Requests:** path <= 2048, query <= 4096 characters, at most 10 query fields, no repeated
   or unknown parameters, headers <= 100 and 16 KiB, no request body (a declared body above
   1 KiB is refused unread). Response headers carry only constants or the hash id.
@@ -110,8 +132,8 @@ hit a budget, or parsed no page, is `incomplete` and the badge shows no number.
 
 Nothing below has been run.
 
-* **Behind a reverse proxy** on a small VM: `omnirank scanner serve --host 127.0.0.1` and
-  proxy to it. The client IP the rate limiter sees is the proxy's; to rate-limit per
+* **Behind a buffering reverse proxy** on a small VM: `omnirank scanner serve --host
+  127.0.0.1` and proxy to it (request buffering on, so slow clients never reach Python). The client IP the rate limiter sees is the proxy's; to rate-limit per
   visitor, wrap `handle_request` yourself and pass the proxy-verified client IP as
   `client_ip` (the scanner never trusts `X-Forwarded-For` on its own).
 * **As a Python worker/serverless function:** call
@@ -121,7 +143,8 @@ Nothing below has been run.
   add the platform's own rate limiting and a shared cache, or limits multiply.
 * The platform must allow outbound HTTP(S) and DNS. The connect-time DNS pinning relies on
   httpx/httpcore internals; the service fails closed if they change.
-* Keep the platform's request timeout above the 60 s scan budget.
+* Keep the platform's request timeout at **120 s or more**: the worst case is ~75 s plus
+  DNS resolver time (see the budgets above).
 
 ## Residual risks
 
