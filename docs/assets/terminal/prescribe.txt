@@ -1,0 +1,34 @@
+$ omnirank prescribe https://trailhead.example/ --root scripts/fixtures/demo-site
+# capture: scripts/fixtures/demo-site served by an in-process mock transport (no network); exit 1
+OmniRank 0.4.0 — fix preview (writes nothing)
+  framework: static (confidence high; evidence: index.html)
+  2 diff(s) ready · 1 finding(s) not fixable here
+
+--- a/index.html
++++ b/index.html
+@@ -8,6 +8,7 @@
+ <script type="application/ld+json">
+ {"@context": "https://schema.org", "@type": "Organization", "name": "Trailhead Coffee Roasters"}
+ </script>
++<link rel="canonical" href="https://trailhead.example/">
+ </head>
+ <body>
+ <h1>Trailhead Coffee Roasters</h1>
+
+--- a/about/index.html
++++ b/about/index.html
+@@ -4,7 +4,7 @@
+ <meta charset="utf-8">
+ <title>About Trailhead Coffee Roasters — Our Story</title>
+ <meta name="description" content="How Trailhead Coffee Roasters grew from a Portland garage into a small nationwide roastery.">
+-<link rel="canonical" href="/about/">
++<link rel="canonical" href="https://trailhead.example/about/">
+ <meta property="og:title" content="About Trailhead Coffee Roasters">
+ <meta property="og:image" content="/og-about.png">
+ <script type="application/ld+json">
+
+  NOT FIXED (1 finding(s) in 1 group(s))
+  [1×] pricing/index.html has no </head> to insert before
+        e.g. seo.canonical.missing https://trailhead.example/pricing/
+
+  This release writes nothing; --write is not available.

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="hero-title hero-desc">
+<title id="hero-title">OmniRank: One page. Every engine.</title>
+<desc id="hero-desc">OmniRank banner. An open-source CLI that checks one page's HTML for SEO, AEO and GEO signals. Its pipeline: Sweep, Prescribe, Apply, Track. Dry run by default.</desc>
+<style>
+.bg{fill:#0d1117}.panel{fill:#161b22;stroke:#30363d}.ink{fill:#e6edf3}.mute{fill:#8b949e}
+.chip{fill:#0d1117;stroke:#30363d}.arrow{stroke:#56d4dd}.accent{fill:#56d4dd}
+.seo{fill:#79c0ff}.aeo{fill:#7ee787}.geo{fill:#d2a8ff}
+@media (prefers-color-scheme: light){
+.bg{fill:#ffffff}.panel{fill:#f6f8fa;stroke:#d0d7de}.ink{fill:#1f2328}.mute{fill:#57606a}
+.chip{fill:#ffffff;stroke:#d0d7de}.arrow{stroke:#1b7c83}.accent{fill:#1b7c83}
+.seo{fill:#0550ae}.aeo{fill:#116329}.geo{fill:#8250df}}
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.mono{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
+</style>
+<rect class="bg" width="1200" height="360" rx="16"/>
+<rect class="panel" x="16.5" y="16.5" width="1167" height="327" rx="12" stroke-width="1"/>
+
+<text class="ink" x="64" y="104" font-size="60" font-weight="800">OmniRank</text>
+<text class="accent" x="64" y="150" font-size="28" font-weight="600">One page. Every engine.</text>
+<text class="mute" x="64" y="190" font-size="18">Checks a page's real HTML for the signals search engines,</text>
+<text class="mute" x="64" y="214" font-size="18">answer engines and AI crawlers read, then shows the fix as a diff.</text>
+
+<g font-size="15" font-weight="700">
+  <rect class="chip" x="64" y="244" width="76" height="34" rx="17" stroke-width="1"/>
+  <text class="seo" x="102" y="266" text-anchor="middle">SEO</text>
+  <rect class="chip" x="152" y="244" width="76" height="34" rx="17" stroke-width="1"/>
+  <text class="aeo" x="190" y="266" text-anchor="middle">AEO</text>
+  <rect class="chip" x="240" y="244" width="76" height="34" rx="17" stroke-width="1"/>
+  <text class="geo" x="278" y="266" text-anchor="middle">GEO</text>
+</g>
+<text class="mute mono" x="64" y="312" font-size="14">MIT · Python 3.11+ · dry run by default · no telemetry</text>
+
+<g font-weight="600">
+  <rect class="chip" x="690" y="56" width="200" height="64" rx="10" stroke-width="1"/>
+  <text class="ink mono" x="790" y="84" font-size="17" text-anchor="middle">sweep</text>
+  <text class="mute" x="790" y="106" font-size="13" font-weight="400" text-anchor="middle">score the HTML</text>
+  <rect class="chip" x="930" y="56" width="200" height="64" rx="10" stroke-width="1"/>
+  <text class="ink mono" x="1030" y="84" font-size="17" text-anchor="middle">prescribe</text>
+  <text class="mute" x="1030" y="106" font-size="13" font-weight="400" text-anchor="middle">show the diff</text>
+  <rect class="chip" x="690" y="168" width="200" height="64" rx="10" stroke-width="1"/>
+  <text class="ink mono" x="790" y="196" font-size="17" text-anchor="middle">apply</text>
+  <text class="mute" x="790" y="218" font-size="13" font-weight="400" text-anchor="middle">writes only with --write</text>
+  <rect class="chip" x="930" y="168" width="200" height="64" rx="10" stroke-width="1"/>
+  <text class="ink mono" x="1030" y="196" font-size="17" text-anchor="middle">track</text>
+  <text class="mute" x="1030" y="218" font-size="13" font-weight="400" text-anchor="middle">your data, your keys</text>
+</g>
+<g class="arrow" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M895 88h30m-7-6l7 6-7 6"/>
+  <path d="M1030 123v16H790v24m-6-7l6 7 6-7"/>
+  <path d="M895 200h30m-7-6l7 6-7 6"/>
+</g>
+<text class="mute" x="910" y="282" font-size="14" text-anchor="middle">No ranking or citation outcome is promised.</text>
+</svg>

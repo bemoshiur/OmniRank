@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="854" height="788" viewBox="0 0 854 788" role="img" aria-labelledby="t d">
+<title id="t">omnirank doctor</title>
+<desc id="d">Terminal screenshot rendered from a real captured run of: omnirank doctor --offline. The text is the program's actual output.</desc>
+<style>
+.bg{fill:#0d1117}.bar{fill:#161b22}.edge{stroke:#30363d}.title{fill:#8b949e}
+.t{fill:#e6edf3}.dim{fill:#8b949e}.red{fill:#ff7b72}.green{fill:#7ee787}
+.amber{fill:#e3b341}.blue{fill:#79c0ff}.cyan{fill:#56d4dd}.magenta{fill:#d2a8ff}
+.bold{font-weight:700}
+@media (prefers-color-scheme: light){
+.bg{fill:#ffffff}.bar{fill:#f6f8fa}.edge{stroke:#d0d7de}.title{fill:#57606a}
+.t{fill:#1f2328}.dim{fill:#6e7781}.red{fill:#cf222e}.green{fill:#116329}
+.amber{fill:#9a6700}.blue{fill:#0550ae}.cyan{fill:#1b7c83}.magenta{fill:#8250df}}
+text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+font-size:13px;white-space:pre}
+</style>
+<rect class="bg edge" x="0.5" y="0.5" width="853" height="787" rx="10" stroke-width="1"/>
+<path class="bar" d="M1 30V11a10 10 0 0 1 10-10h832a10 10 0 0 1 10 10v19z"/>
+<circle cx="20" cy="16" r="6" fill="#ff5f57"/>
+<circle cx="40" cy="16" r="6" fill="#febc2e"/>
+<circle cx="60" cy="16" r="6" fill="#28c840"/>
+<text class="title" x="427" y="20" text-anchor="middle" style="font-size:12px">omnirank doctor</text>
+<text x="20" y="48" xml:space="preserve"><tspan class="green bold">$ </tspan><tspan class="t bold">omnirank doctor --offline</tspan></text>
+<text x="20" y="67" xml:space="preserve"><tspan class="dim"># capture: empty directory, credential variables unset, HOME shown as ~; no network; exit 0</tspan></text>
+<text x="20" y="86" xml:space="preserve"><tspan class="t bold">OmniRank 0.4.0 — doctor</tspan></text>
+<text x="20" y="105" xml:space="preserve"><tspan class="t">  python                                         </tspan><tspan class="green">ok</tspan><tspan class="dim">  3.14.7</tspan></text>
+<text x="20" y="124" xml:space="preserve"><tspan class="t">  dependency httpx                               </tspan><tspan class="green">ok</tspan><tspan class="dim">  0.29.0</tspan></text>
+<text x="20" y="143" xml:space="preserve"><tspan class="t">  dependency beautifulsoup4                      </tspan><tspan class="green">ok</tspan><tspan class="dim">  4.15.0</tspan></text>
+<text x="20" y="162" xml:space="preserve"><tspan class="t">  dependency lxml                                </tspan><tspan class="green">ok</tspan><tspan class="dim">  6.2.0</tspan></text>
+<text x="20" y="181" xml:space="preserve"><tspan class="t">  dependency jsonschema                          </tspan><tspan class="green">ok</tspan><tspan class="dim">  4.26.0</tspan></text>
+<text x="20" y="200" xml:space="preserve"><tspan class="t">  optional cryptography                          </tspan><tspan class="dim">absent</tspan><tspan class="dim">  not installed (needed only for service-account</tspan></text>
+<text x="20" y="219" xml:space="preserve"><tspan class="t">    </tspan><tspan class="dim">auth)</tspan></text>
+<text x="20" y="238" xml:space="preserve"><tspan class="t">  config                                         </tspan><tspan class="dim">not checked</tspan><tspan class="dim">  no omnirank.config.json in .</tspan></text>
+<text x="20" y="257" xml:space="preserve"><tspan class="t">  .omnirank ignored by git                       </tspan><tspan class="amber">warning</tspan><tspan class="dim">  not a git repository; add `.omnirank/` to</tspan></text>
+<text x="20" y="276" xml:space="preserve"><tspan class="t">    </tspan><tspan class="dim">.gitignore (or run `omnirank doctor --fix-gitignore`): connector logs and quota counts live there;</tspan></text>
+<text x="20" y="295" xml:space="preserve"><tspan class="t">    </tspan><tspan class="dim">they hold no secrets but are per-machine</tspan></text>
+<text x="20" y="314" xml:space="preserve"><tspan class="t">  credential env:OMNIRANK_GOOGLE_ACCESS_TOKEN    </tspan><tspan class="dim">absent</tspan></text>
+<text x="20" y="333" xml:space="preserve"><tspan class="t">  credential env:GOOGLE_APPLICATION_CREDENTIALS  </tspan><tspan class="dim">absent</tspan></text>
+<text x="20" y="352" xml:space="preserve"><tspan class="t">  credential env:OMNIRANK_GOOGLE_OAUTH_CLIENT    </tspan><tspan class="dim">absent</tspan></text>
+<text x="20" y="371" xml:space="preserve"><tspan class="t">  credential keychain                            </tspan><tspan class="dim">absent</tspan><tspan class="dim">  not enabled (OMNIRANK_USE_KEYCHAIN=1 to opt in)</tspan></text>
+<text x="20" y="390" xml:space="preserve"><tspan class="t">  credential token cache                         </tspan><tspan class="dim">absent</tspan><tspan class="dim">  path: ~/.config/omnirank/google-oauth.json</tspan></text>
+<text x="20" y="409" xml:space="preserve"><tspan class="t">  credential env:OMNIRANK_BING_API_KEY           </tspan><tspan class="dim">absent</tspan><tspan class="dim">  Bing Webmaster API key; value not shown</tspan></text>
+<text x="20" y="428" xml:space="preserve"><tspan class="t">  credential env:OMNIRANK_INDEXNOW_KEY           </tspan><tspan class="dim">absent</tspan><tspan class="dim">  IndexNow key (public by design); value not</tspan></text>
+<text x="20" y="447" xml:space="preserve"><tspan class="t">    </tspan><tspan class="dim">shown</tspan></text>
+<text x="20" y="466" xml:space="preserve"><tspan class="t">  credential env:OMNIRANK_YANDEX_TOKEN           </tspan><tspan class="dim">absent</tspan><tspan class="dim">  Yandex Webmaster OAuth token; value not shown</tspan></text>
+<text x="20" y="485" xml:space="preserve"><tspan class="t">  credential env:GEMINI_API_KEY                  </tspan><tspan class="dim">absent</tspan><tspan class="dim">  Gemini (Google) API key for `track ai` (spends</tspan></text>
+<text x="20" y="504" xml:space="preserve"><tspan class="t">    </tspan><tspan class="dim">money); value not shown</tspan></text>
+<text x="20" y="523" xml:space="preserve"><tspan class="t">  credential env:ANTHROPIC_API_KEY               </tspan><tspan class="dim">absent</tspan><tspan class="dim">  Claude (Anthropic) API key for `track ai`</tspan></text>
+<text x="20" y="542" xml:space="preserve"><tspan class="t">    </tspan><tspan class="dim">(spends money); value not shown</tspan></text>
+<text x="20" y="561" xml:space="preserve"><tspan class="t">  credential env:OPENAI_API_KEY                  </tspan><tspan class="dim">absent</tspan><tspan class="dim">  OpenAI API key for `track ai` (spends money);</tspan></text>
+<text x="20" y="580" xml:space="preserve"><tspan class="t">    </tspan><tspan class="dim">value not shown</tspan></text>
+<text x="20" y="599" xml:space="preserve"><tspan class="t">  credential env:PERPLEXITY_API_KEY              </tspan><tspan class="dim">absent</tspan><tspan class="dim">  Perplexity API key for `track ai` (spends</tspan></text>
+<text x="20" y="618" xml:space="preserve"><tspan class="t">    </tspan><tspan class="dim">money); value not shown</tspan></text>
+<text x="20" y="637" xml:space="preserve"><tspan class="t">  connector gsc (Search Console API)             </tspan><tspan class="dim">not checked</tspan><tspan class="dim">  no credentials</tspan></text>
+<text x="20" y="656" xml:space="preserve"><tspan class="t">  connector ga4 (Analytics Data/Admin API)       </tspan><tspan class="dim">not checked</tspan><tspan class="dim">  no credentials</tspan></text>
+<text x="20" y="675" xml:space="preserve"><tspan class="t">  connector bing (Bing Webmaster API)            </tspan><tspan class="dim">not checked</tspan><tspan class="dim">  no credentials</tspan></text>
+<text x="20" y="694" xml:space="preserve"><tspan class="t">  connector indexnow                             </tspan><tspan class="dim">not checked</tspan><tspan class="dim">  no credential needed (the key is public);</tspan></text>
+<text x="20" y="713" xml:space="preserve"><tspan class="t">    </tspan><tspan class="dim">no key in OMNIRANK_INDEXNOW_KEY: `omnirank connect indexnow key` makes one</tspan></text>
+<text x="20" y="732" xml:space="preserve"></text>
+<text x="20" y="751" xml:space="preserve"><tspan class="t">  0 problem(s), 1 warning(s). Secrets are never printed: only where a credential comes from.</tspan></text>
+</svg>

@@ -1,0 +1,29 @@
+$ omnirank doctor --offline
+# capture: empty directory, credential variables unset, HOME shown as ~; no network; exit 0
+OmniRank 0.4.0 — doctor
+  python                                         ok  3.14.7
+  dependency httpx                               ok  0.29.0
+  dependency beautifulsoup4                      ok  4.15.0
+  dependency lxml                                ok  6.2.0
+  dependency jsonschema                          ok  4.26.0
+  optional cryptography                          absent  not installed (needed only for service-account auth)
+  config                                         not checked  no omnirank.config.json in .
+  .omnirank ignored by git                       warning  not a git repository; add `.omnirank/` to .gitignore (or run `omnirank doctor --fix-gitignore`): connector logs and quota counts live there; they hold no secrets but are per-machine
+  credential env:OMNIRANK_GOOGLE_ACCESS_TOKEN    absent
+  credential env:GOOGLE_APPLICATION_CREDENTIALS  absent
+  credential env:OMNIRANK_GOOGLE_OAUTH_CLIENT    absent
+  credential keychain                            absent  not enabled (OMNIRANK_USE_KEYCHAIN=1 to opt in)
+  credential token cache                         absent  path: ~/.config/omnirank/google-oauth.json
+  credential env:OMNIRANK_BING_API_KEY           absent  Bing Webmaster API key; value not shown
+  credential env:OMNIRANK_INDEXNOW_KEY           absent  IndexNow key (public by design); value not shown
+  credential env:OMNIRANK_YANDEX_TOKEN           absent  Yandex Webmaster OAuth token; value not shown
+  credential env:GEMINI_API_KEY                  absent  Gemini (Google) API key for `track ai` (spends money); value not shown
+  credential env:ANTHROPIC_API_KEY               absent  Claude (Anthropic) API key for `track ai` (spends money); value not shown
+  credential env:OPENAI_API_KEY                  absent  OpenAI API key for `track ai` (spends money); value not shown
+  credential env:PERPLEXITY_API_KEY              absent  Perplexity API key for `track ai` (spends money); value not shown
+  connector gsc (Search Console API)             not checked  no credentials
+  connector ga4 (Analytics Data/Admin API)       not checked  no credentials
+  connector bing (Bing Webmaster API)            not checked  no credentials
+  connector indexnow                             not checked  no credential needed (the key is public); no key in OMNIRANK_INDEXNOW_KEY: `omnirank connect indexnow key` makes one
+
+  0 problem(s), 1 warning(s). Secrets are never printed: only where a credential comes from.
