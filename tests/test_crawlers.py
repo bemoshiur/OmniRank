@@ -486,3 +486,23 @@ def test_group_with_crawl_delay_between_user_agent_lines_in_the_snippet_original
     original = "User-agent: *\nCrawl-delay: 2\nDisallow: /private/\n"
     s = crawlers.render_snippet({"training": "allow"}, original)
     assert "Crawl-delay" not in s          # only Allow/Disallow lines are copied
+
+
+def test_advisory_note_points_to_omnirank_logs_not_a_missing_roadmap_item():
+    note = crawlers.ADVISORY_NOTE
+    assert "omnirank logs" in note
+    assert "not built" not in note and "roadmap item 20" not in note
+    low = note.lower()
+    assert "claimed user-agent" in low and "ip ranges" in low
+    assert "not built" not in (crawlers.__doc__ or "")
+
+
+def test_crawler_policy_doc_points_to_omnirank_logs():
+    from pathlib import Path
+    doc = (Path(__file__).resolve().parents[1] / "docs" / "crawler-policy.md").read_text()
+    assert "omnirank logs" in doc and "is not built" not in doc
+
+
+def test_snippet_points_to_omnirank_logs():
+    s = crawlers.render_snippet({"training": "block"}, R1)
+    assert "omnirank logs" in s and "does not read logs" not in s
