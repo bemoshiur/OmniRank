@@ -14,9 +14,11 @@ inputs:
     required: true
   github-issue:
     description: >-
-      Open a GitHub issue on a regression. Needs issues: write on the job.
+      Open a GitHub issue on a regression (explicit opt-in: set "true"). Needs
+      issues: write on the job. Nothing is sent unless you opt in here or pass a Slack
+      webhook.
     required: false
-    default: "true"
+    default: "false"
   slack-webhook:
     description: >-
       Slack incoming-webhook URL (pass it from a repository secret). Empty disables Slack.

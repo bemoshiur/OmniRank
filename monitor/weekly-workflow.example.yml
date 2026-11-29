@@ -16,8 +16,8 @@ jobs:
   monitor:
     runs-on: ubuntu-latest
     steps:
-      - uses: bemoshiur/OmniRank/monitor@main
+      - uses: bemoshiur/OmniRank/monitor@<TAG-OR-SHA>   # pin a release tag or a full commit SHA
         with:
           url: https://example.com
-          github-issue: "true"
+          github-issue: "true"          # explicit opt-in; the default is "false" (nothing is sent)
           slack-webhook: ${{ secrets.OMNIRANK_SLACK_WEBHOOK }}   # optional; delete to disable

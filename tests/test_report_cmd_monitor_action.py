@@ -18,7 +18,7 @@ def test_composite_with_expected_inputs():
     assert ACTION["runs"]["using"] == "composite" and ACTION["name"]
     ins = ACTION["inputs"]
     assert ins["url"]["required"] is True
-    assert ins["github-issue"]["default"] == "true"
+    assert ins["github-issue"]["default"] == "false"
     assert ins["slack-webhook"].get("required", False) is False
     assert ins["state-dir"]["default"] == ".omnirank/monitor"
 

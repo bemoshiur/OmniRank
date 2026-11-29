@@ -53,7 +53,20 @@ Docs added: `docs/report.md`, `docs/portfolio.md`, `docs/monitor.md`.
   portfolio, runner). New `monitor/action.yml` and `monitor/weekly-workflow.example.yml`.
 * Schemas: `report.cta` added to BOTH `schemas/omnirank.config.schema.json` and
   `scripts/py/omnirank/schemas/omnirank.config.schema.json` (kept byte-identical).
-* MCP: nothing registered. `report` and `portfolio` (directory mode) are read-only and could
-  be added to the MCP allow-list by the controller; `monitor --send` must never be.
+* MCP: nothing registered. `report` WRITES a file by default (only `--out -` writes
+  nothing), so it is MCP-safe only if the MCP wrapper forces `--out -` and a non-pdf format.
+  `portfolio` directory mode is read-only; `portfolio` with a config file runs network
+  sweeps and writes history. `monitor` without `--send` is read-only; `monitor --send` must
+  never be exposed.
+* OPEN OWNER QUESTION (spec section 19 Q8): is the consulting CTA on by default? Default ON
+  is the controller's ruling pending owner confirmation. Flip: set `CTA_DEFAULT_ON = False`
+  in `report_cmd/render.py`; the README line is the controller's to add or not.
+* Action pinning: `monitor/action.yml` uses `actions/cache@v4` (a major-version tag; the
+  repo's ci.yml uses `actions/checkout@v7` and `actions/setup-python@v7`). UNVERIFIED: v4
+  was not checked against the Actions marketplace from this offline environment, and no SHA
+  is recorded. It is used only to carry `previous.json` between scheduled runs; if you
+  prefer no extra action, drop the cache step and commit `previous.json` instead. Pin it by
+  full SHA before relying on it. The example workflow uses a `<TAG-OR-SHA>` placeholder for
+  this repo's own action, and `github-issue` defaults to `"false"` (explicit opt-in).
 * Tests: `tests/test_report_cmd_{core,notify,portfolio,cli,monitor_action}.py` plus
   `tests/_report_cmd_support.py`.

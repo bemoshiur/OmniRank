@@ -28,6 +28,12 @@ omnirank portfolio ./clients                      # offline: reads reports alrea
   portfolio file's directory.
 * `policy.failOn` (optional) lists gate ids; a site with an error finding on one of them is
   marked `(policy)` in the table.
+* `allowPrivate` (optional, default false): site URLs whose host is `localhost`, an
+  `.internal`/`.local`/`.localhost` name or a private, loopback, link-local (including the
+  cloud metadata address), shared or reserved IP literal (decimal, hex and short forms
+  included) are refused, because the sweep would fetch them from your machine. The check is
+  literal (no DNS lookup). Set `"allowPrivate": true` on a site only when you really mean to
+  sweep a local or internal host.
 * `root` (optional) is recorded as a label in the JSON output only.
 
 ## How it runs
@@ -42,6 +48,10 @@ Each site's result is kept in `.omnirank/portfolio/` next to the config (`--root
 change); the next run compares against it, so `NEW REGR` counts new error and warning
 findings since then. The first run has no baseline and says so. In directory mode every
 sub-directory is a site and its two newest reports are compared.
+
+`--min-drop N` (default 1) sets how many points a layer must lose to count as a regression by
+itself. In directory mode a site whose newest report is unusable shows `error` (it is not
+compared against an older run), and one broken folder never stops the roll-up.
 
 `--fail-on-regression` exits 1 if any site regressed or broke its policy; otherwise a
 completed roll-up exits 0. Unusable input exits 2.

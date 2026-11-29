@@ -80,43 +80,64 @@ def issue_title(d: Delta) -> str:
     return clean(f"OmniRank monitor: regression ({what}) on {d.current['site']}", 200)
 
 
+RESERVE = 450            # room kept for the score table, the footer and the truncation line
+FOOTER = ("Opened by a scheduled run. Findings are automated checks on sampled "
+          "URLs, not a ranking or citation guarantee.")
+
+
 def issue_body(d: Delta) -> str:
+    """Markdown issue body. The size cap is applied per ITEM: an item (all its lines) is
+    added whole or not at all, so a code span is never cut open and untrusted text can
+    never become live Markdown. Omitted items are counted in a closing line."""
     cur, prev = d.current, d.previous
-    L = [f"# Regression detected on {md_code(cur['site'])}", ""]
+    head = [f"# Regression detected on {md_code(cur['site'])}", ""]
     if prev is None:
-        L.append("No previous run to compare with.")
+        head.append("No previous run to compare with.")
     else:
-        L.append(f"Compared with the previous run: {len(d.new_findings)} new finding(s), "
-                 f"{len(d.resolved)} resolved.")
-    L += ["", "## New regressions", ""]
+        head.append(f"Compared with the previous run: {len(d.new_findings)} new finding(s), "
+                    f"{len(d.resolved)} resolved.")
+    budget = MAX_BODY - RESERVE
+    used = len("\n".join(head)) + 1
+    omitted = 0
+    out: list[str] = list(head)
+
+    def add_items(blocks: list[str]) -> None:
+        nonlocal used, omitted
+        for i, block in enumerate(blocks):
+            if i >= MAX_LISTED or used + len(block) + 1 > budget:
+                omitted += len(blocks) - i
+                return
+            out.append(block)
+            used += len(block) + 1
+
+    out += ["", "## New regressions", ""]
     reg = d.regressions
     if not reg:
-        L.append("None. The score of at least one layer dropped (below).")
-    for f in reg[:MAX_LISTED]:
-        L.append(f"- **{f['severity']}** {md_code(f['id'])} · {md_text(f['layer'])} · "
-                 f"{md_code(f['url'])}")
-        L.append(f"  - observed: {md_code(f['observed'])}")
-        L.append(f"  - fix: {md_code(f['fix'])}")
-    if len(reg) > MAX_LISTED:
-        L.append(f"- … and {len(reg) - MAX_LISTED} more.")
-    L += ["", "## Score changes", "", "| Layer | Before | After | Change |",
-          "| --- | ---: | ---: | ---: |"]
-    for layer, change in sorted(d.score_changes.items()):
-        if change:
-            L.append(f"| {md_text(layer)} | {prev['score'][layer] if prev else ''} | "
-                     f"{cur['score'][layer]} | {change:+d} |")
-    if not any(d.score_changes.values()):
-        L.append("| (no layer score changed) |  |  |  |")
+        out.append("None. The score of at least one layer dropped (below).")
+    add_items([(f"- **{f['severity']}** {md_code(f['id'])} · {md_text(f['layer'])} · "
+                f"{md_code(f['url'])}\n  - observed: {md_code(f['observed'])}\n"
+                f"  - fix: {md_code(f['fix'])}") for f in reg])
+    out += ["", "## Score changes", "", "| Layer | Before | After | Change |",
+            "| --- | ---: | ---: | ---: |"]
+    changed = [(layer, c) for layer, c in sorted(d.score_changes.items()) if c]
+    for layer, change in changed[:20]:
+        out.append(f"| {md_text(layer)} | {prev['score'][layer] if prev else ''} | "
+                   f"{cur['score'][layer]} | {change:+d} |")
+    if not changed:
+        out.append("| (no layer score changed) |  |  |  |")
     if d.new_not_evaluated:
-        L += ["", "## Newly not evaluated", "",
-              "These gates could not run this time. They did not pass.", ""]
-        for e in d.new_not_evaluated[:MAX_LISTED]:
-            L.append(f"- {md_code(e['gate'])} {md_code(e['reason'])} {md_code(e['target'])}")
-    L += ["", "---", ("Opened by a scheduled run. Findings are automated checks on sampled "
-                      "URLs, not a ranking or citation guarantee.")]
-    body = "\n".join(L) + "\n"
-    if len(body) > MAX_BODY:
-        body = body[: MAX_BODY - 40] + "\n\n[truncated: body too long]\n"
+        out += ["", "## Newly not evaluated", "",
+                "These gates could not run this time. They did not pass.", ""]
+        add_items([f"- {md_code(e['gate'])} {md_code(e['reason'])} {md_code(e['target'])}"
+                   for e in d.new_not_evaluated])
+    if omitted:
+        out += ["", (f"truncated: {omitted} more item(s) not shown (size limit); "
+                     "see the full report.")]
+    out += ["", "---", FOOTER]
+    body = "\n".join(out) + "\n"
+    if len(body) > MAX_BODY:        # pathological: even the fixed parts do not fit
+        body = "\n".join([*head, "", ("truncated: the details do not fit in an issue body; "
+                                      "see the full report."), "", "---", FOOTER])[:MAX_BODY] + "\n"
     return body
 
 

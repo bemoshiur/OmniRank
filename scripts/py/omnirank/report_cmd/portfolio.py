@@ -13,12 +13,15 @@ a cap was hit is reported as ``skipped``, never as passing.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
+import socket
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from ..connect.secrets import redact
 from . import delta as deltamod
@@ -48,6 +51,7 @@ class Site:
     root: str | None = None
     config: str | None = None
     fail_on: tuple[str, ...] = ()
+    allow_private: bool = False
 
 
 @dataclass(frozen=True)
@@ -60,6 +64,28 @@ def _text(value: object, what: str, limit: int) -> str:
     if not isinstance(value, str) or not value or len(value) > limit or clean(value) != value:
         raise PortfolioError(f"{what} must be 1 to {limit} printable characters")
     return value
+
+
+PRIVATE_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home", ".corp",
+                    ".intranet", ".private")
+PRIVATE_NAMES = frozenset({"localhost", "metadata", "metadata.google.internal"})
+_SHARED = ipaddress.ip_network("100.64.0.0/10")
+
+
+def private_host_reason(url: str) -> str | None:
+    """Why ``url`` points at this machine or a private network, or None. Literal checks only
+    (no DNS lookup): host names, IP literals including decimal/hex/short forms."""
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    if host in PRIVATE_NAMES or host.endswith(PRIVATE_SUFFIXES):
+        return f"host {host!r} is a local or internal name"
+    try:
+        ip = ipaddress.ip_address(socket.inet_ntoa(socket.inet_aton(host)))
+    except (OSError, ValueError):
+        return None
+    if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
+            or ip.is_unspecified or ip.is_multicast or ip in _SHARED):
+        return f"host {host!r} is a private, loopback, link-local or reserved address"
+    return None
 
 
 def load_config(path: str | Path) -> PortfolioConfig:
@@ -93,6 +119,14 @@ def load_config(path: str | Path) -> PortfolioConfig:
         if not isinstance(url, str) or not _URL.fullmatch(url) or "@" in url.split("/")[2]:
             raise PortfolioError(f"site {clean(name, 80)!r}: url must be http(s)://host[/path] "
                                  "without credentials")
+        allow_private = item.get("allowPrivate", False)
+        if not isinstance(allow_private, bool):
+            raise PortfolioError(f"site {clean(name, 80)!r}: allowPrivate must be true or false")
+        why = None if allow_private else private_host_reason(url)
+        if why:
+            raise PortfolioError(
+                f"site {clean(name, 80)!r}: {why}. Set \"allowPrivate\": true on that site "
+                "only if you really mean to sweep a local or internal host")
         cfg = item.get("config")
         if cfg is not None:
             cfg = _text(cfg, "site config path", 300)
@@ -112,7 +146,7 @@ def load_config(path: str | Path) -> PortfolioConfig:
                 raise PortfolioError(f"site {clean(name, 80)!r}: policy.failOn must be a "
                                      "list of gate ids")
             fail_on = tuple(gates)
-        sites.append(Site(name, url, root, cfg, fail_on))
+        sites.append(Site(name, url, root, cfg, fail_on, allow_private))
     return PortfolioConfig(tuple(sites), base)
 
 
@@ -144,8 +178,9 @@ def _row(site: Site, status: str, error: str = "") -> dict:
             "policy_failed": False, "error": clean(error, 300)}
 
 
-def _fill(row: dict, current: dict, previous: dict | None, fail_on: tuple[str, ...]) -> dict:
-    d = deltamod.compute(previous, current)
+def _fill(row: dict, current: dict, previous: dict | None, fail_on: tuple[str, ...],
+          min_drop: int = 1) -> dict:
+    d = deltamod.compute(previous, current, min_drop)
     row["score"] = dict(current["score"])
     row["errors"] = sum(f["severity"] == "error" for f in current["findings"])
     row["warnings"] = sum(f["severity"] == "warning" for f in current["findings"])
@@ -174,7 +209,7 @@ def _load_previous(state_root: Path, rel: str) -> dict | None:
 def run_sweeps(config: PortfolioConfig, *, sweep: Callable[..., dict] | None = None,
                state_root: str | Path | None = None, max_sites: int = DEFAULT_MAX_SITES,
                max_seconds: float = DEFAULT_MAX_SECONDS,
-               sample_size: int = DEFAULT_SAMPLE_SIZE,
+               sample_size: int = DEFAULT_SAMPLE_SIZE, min_drop: int = 1,
                monotonic: Callable[[], float] = time.monotonic) -> list[dict]:
     sweep = sweep or default_sweep
     root = Path(state_root) if state_root is not None else config.base_dir
@@ -192,7 +227,7 @@ def run_sweeps(config: PortfolioConfig, *, sweep: Callable[..., dict] | None = N
         try:
             current = sweep(site, base_dir=config.base_dir, sample_size=sample_size)
             previous = _load_previous(root, rel)
-            row = _fill(_row(site, "ok"), current, previous, site.fail_on)
+            row = _fill(_row(site, "ok"), current, previous, site.fail_on, min_drop)
             files.write_text(root, rel, json.dumps(model.to_raw(current)))
         except Exception as exc:  # noqa: BLE001 - one site must not stop the roll-up
             rows.append(_row(site, "error", redact(exc)))
@@ -201,25 +236,35 @@ def run_sweeps(config: PortfolioConfig, *, sweep: Callable[..., dict] | None = N
     return rows
 
 
-def from_directory(directory: str | Path, *, max_sites: int = DEFAULT_MAX_SITES) -> list[dict]:
+def from_directory(directory: str | Path, *, max_sites: int = DEFAULT_MAX_SITES,
+                   min_drop: int = 1) -> list[dict]:
     base = Path(directory)
     if not base.is_dir():
         raise PortfolioError(f"{clean(base, 300)} is not a directory")
     rows = []
-    subs = sorted(p for p in base.iterdir()
-                  if p.is_dir() and not p.is_symlink() and not p.name.startswith("."))
+    try:
+        subs = sorted(p for p in base.iterdir()
+                      if p.is_dir() and not p.is_symlink() and not p.name.startswith("."))
+    except OSError as exc:
+        raise PortfolioError(f"cannot list {clean(base, 300)}: {clean(exc, 100)}") from None
     for index, sub in enumerate(subs):
         site = Site(clean(sub.name, 80), clean(sub.name, 80))
         if index >= max_sites:
             rows.append(_row(site, "skipped", f"beyond the --max-sites cap of {max_sites}"))
             continue
         try:
-            current, previous = model.load_pair(sub, None)
+            info = model.load_pair_info(sub, None)
         except model.ReportError as exc:
             rows.append(_row(site, "skipped", str(exc)))
             continue
-        row = _fill(_row(site, "ok"), current, previous, ())
-        row["url"] = clean(current["site"], 300)
+        except (RecursionError, MemoryError, OSError, ValueError, KeyError, TypeError) as exc:
+            rows.append(_row(site, "error", f"could not read reports: {clean(exc, 150)}"))
+            continue
+        if info.newest_broken:
+            rows.append(_row(site, "error", "; ".join(info.warnings())))
+            continue
+        row = _fill(_row(site, "ok"), info.current, info.previous, (), min_drop)
+        row["url"] = clean(info.current["site"], 300)
         rows.append(row)
     return rows
 

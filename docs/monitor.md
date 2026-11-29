@@ -36,6 +36,13 @@ omnirank monitor --issue-body out/issue.md                     # also write the 
 * Hosts are pinned (`api.github.com`, `hooks.slack.com`), redirects are not followed and a
   POST is never retried (a retry could open a second issue).
 * Nothing is sent when there is no regression. `--fail-on-regression` exits 1 on one.
+* `--min-drop N` (default 1): a layer score must fall by at least N points to count as a
+  regression by itself; a new error or warning finding always counts. The `overall` number
+  is never treated as a layer.
+* In directory mode the files used (`current=`, `previous=`) are printed to stderr. If the
+  NEWEST report file is invalid, unreadable or a symlink out of the directory, `monitor`
+  exits 2 and does not say "no regression"; `report` and `portfolio` warn loudly.
+* `--repo` / the Slack webhook are validated before `--issue-body` writes anything.
 * Text from audited pages is untrusted: in the issue body it sits in code spans (no
   `@mentions`, no HTML); in Slack it is entity-escaped (no `<!channel>`).
 
@@ -54,11 +61,16 @@ jobs:
   monitor:
     runs-on: ubuntu-latest
     steps:
-      - uses: bemoshiur/OmniRank/monitor@main
+      - uses: bemoshiur/OmniRank/monitor@<TAG-OR-SHA>
         with:
           url: https://example.com
+          github-issue: "true"        # explicit opt-in (the default is "false")
           slack-webhook: ${{ secrets.OMNIRANK_SLACK_WEBHOOK }}   # optional
 ```
+
+Replace `<TAG-OR-SHA>` in `uses:` with a release tag or a full commit SHA of this
+repository; do not follow a moving branch. The Action sends nothing unless you set
+`github-issue: "true"` or pass `slack-webhook`.
 
 Inputs reach the shell only through `env:` (never interpolated into the script), the webhook
 is never passed as an argument, and the only permissions it needs are `contents: read` and
