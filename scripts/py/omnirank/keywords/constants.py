@@ -14,6 +14,10 @@ def _words(block: str) -> frozenset[str]:
 
 LISTS_REVIEWED_ON = "2026-11-29"
 EVIDENCE = "[experimental]"
+EVIDENCE_ARITHMETIC = "arithmetic on Search Console averages"
+EVIDENCE_TAGS = {"striking": EVIDENCE_ARITHMETIC, "decay": "[correlational]",
+                 "cannibal": "[correlational]", "cluster": EVIDENCE, "questions": EVIDENCE,
+                 "intent": EVIDENCE}
 
 # Striking distance: average position 8..20 inclusive (the second page of results and the
 # bottom of the first). A convention, not a Google rule.
@@ -26,6 +30,8 @@ DEFAULT_MIN_IMPRESSIONS = 10
 # not directly similar; the report says so.
 CLUSTER_JACCARD_NUM, CLUSTER_JACCARD_DEN = 1, 2
 CLUSTER_MAX_QUERIES = 5000          # the highest-impression queries are clustered
+CLUSTER_HARD_MAX_QUERIES = 50_000   # ceiling for --max-queries
+CLUSTER_MAX_PAIRS = 3_000_000       # candidate comparisons before clustering stops early
 CLUSTER_MAX_TOKEN_FANOUT = 300      # a token shared by more queries than this makes no candidates
 CLUSTER_MEMBER_LIMIT = 25
 

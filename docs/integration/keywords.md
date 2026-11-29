@@ -3,7 +3,7 @@
 ## (a) CHANGELOG `[Unreleased]` bullet
 
 - `omnirank keywords`: first-party keyword engine over your own Search Console data (CSV
-  export or the read-only API via `--property`): striking distance (position 8-20), decay,
+  export or the read-only API via `--property`): striking distance (position 8-20, compared raw), decay,
   cannibalization (both reuse `packs/gsc.py`), deterministic query clusters, questions mined
   from your own queries (English and Bengali), heuristic intent labels, optional
   `--volumes` import. No volume or difficulty is ever invented. `--format text|json|csv`
@@ -29,6 +29,7 @@ from the user's `--volumes` file.
   the track parsers, and an `if args.command == "keywords"` dispatch before `mcp`.
 - MCP: not exposed (controller decides; the command is read-only, but `--property` uses
   stored credentials, so only `--gsc-csv` would be a safe MCP shape).
+- Clustering is bounded: `--max-queries` max 50,000, 3M candidate-comparison budget with an explicit "clustering truncated" note. Evidence tags: decay/cannibalization `[correlational]`, clusters/questions/intent `[experimental]`, striking distance plain arithmetic. `--decay-window` (default 90) is the only addition to the flag list.
 - Depends on `omnirank.packs.gsc` (loader, `cannibalization`, `decay`, `norm_query`, `_sniff`,
   `_header_key`: two underscore helpers are imported for the volumes CSV), `connect.gsc`,
   `connect.google_auth`, `track.analysis.printable`.

@@ -9,6 +9,7 @@ import json
 from ..track.analysis import printable
 
 CSV_DANGEROUS = ("=", "+", "-", "@", "\t", "\r")
+NA = "n/a"      # a volume/difficulty the user did not supply (JSON: null)
 
 
 def safe_cell(value: object) -> str:
@@ -60,6 +61,8 @@ def to_csv(rep: dict, mode: str) -> str:
                 v = " | ".join(v)
             elif c == "pages":
                 v = " | ".join(x["page"] for x in v)
+            elif c in ("volume", "difficulty") and v is None:
+                v = NA
             cells.append(safe_cell(v))
         w.writerow(cells)
     return buf.getvalue()
@@ -69,14 +72,14 @@ def _vol(r: dict) -> str:
     if "volume" not in r:
         return ""
     v, d = r["volume"], r["difficulty"]
-    if v is None:
-        return "  volume not supplied"
-    return f"  volume {v} (supplied)" + (f", difficulty {d:g} (supplied)" if d is not None else "")
+    vs = f"{v} (supplied)" if v is not None else NA
+    ds = f"{d:g} (supplied)" if d is not None else NA
+    return f"  volume {vs}, difficulty {ds}"
 
 
 def to_text(rep: dict, limit: int = 25) -> str:
     n_q = rep["queries"]
-    head = (f"Keyword report {rep['evidence']}: {rep['rows']} row(s), {n_q} distinct "
+    head = (f"Keyword report: {rep['rows']} row(s), {n_q} distinct "
             f"quer{'y' if n_q == 1 else 'ies'}")
     out = [head, f"  {rep['notice']}"]
     if "volumes" in rep:
@@ -84,7 +87,7 @@ def to_text(rep: dict, limit: int = 25) -> str:
         out.append(f"  volumes file: {v['rows']} row(s) read, {v['bad_rows']} skipped")
     if rep.get("striking") is not None and "striking" in rep["modes"]:
         s = rep["striking"]
-        out += ["", f"Striking distance (average position 8-20) [experimental]: {len(s)}"]
+        out += ["", f"Striking distance (average position 8-20; {rep['evidence_tags']['striking']}): {len(s)}"]
         for r in s[:limit]:
             out.append(f"  {p(r['query'])}  pos {r['position']:g}, {r['impressions']} impr, "
                        f"{r['clicks']} clicks, intent {r['intent']}{_vol(r)}")
@@ -94,7 +97,7 @@ def to_text(rep: dict, limit: int = 25) -> str:
             out.append(f"  ... {len(s) - limit} more (raise --limit or use --format json)")
     if rep.get("cannibalization") is not None and "cannibal" in rep["modes"]:
         c = rep["cannibalization"]
-        out += ["", f"Cannibalization (one query, 2+ pages) [experimental]: {len(c)}"]
+        out += ["", f"Cannibalization (one query, 2+ pages) [correlational]: {len(c)}"]
         for r in c[:limit]:
             out.append(f"  {p(r['query'])}  {len(r['pages'])} pages, "
                        f"{r['total_impressions']} impr")
@@ -105,7 +108,7 @@ def to_text(rep: dict, limit: int = 25) -> str:
     if rep.get("decay") is not None and "decay" in rep["modes"]:
         d = rep["decay"]
         pct = int(d["thresholds"]["drop_ratio"] * 100)
-        out += ["", (f"Decay ({d['mode']}): {len(d['decayed'])} page(s) lost >= {pct}% of "
+        out += ["", (f"Decay ({d['mode']}) [correlational]: {len(d['decayed'])} page(s) lost >= {pct}% of "
                      "clicks")]
         for r in d["decayed"][:limit]:
             out.append(f"  {p(r['page'])}  {r['previous_clicks']} -> {r['current_clicks']} "

@@ -17,7 +17,7 @@ from pathlib import Path
 from ..packs import gsc as pack_gsc
 from ..packs.gsc import GscError, Table, norm_query
 from . import constants as C
-from . import text
+from . import source, text
 
 MODES = ("striking", "decay", "cannibal", "cluster", "questions")
 MAX_VOLUME_ROWS = 1_000_000
@@ -195,12 +195,12 @@ def striking(stats: list[QueryStat], *, min_impressions: int = C.DEFAULT_MIN_IMP
     for s in stats:
         if s.position is None or s.impressions < min_impressions:
             continue
-        pos = round(s.position, 1)
-        if C.STRIKING_MIN_POSITION <= pos <= C.STRIKING_MAX_POSITION:
+        # the RAW average decides membership; the shown position is rounded to one decimal
+        if C.STRIKING_MIN_POSITION <= s.position <= C.STRIKING_MAX_POSITION:
             out.append(_with_volume({
-                "query": s.query, "position": pos, "impressions": s.impressions,
-                "clicks": s.clicks, "top_page": s.top_page, "intent": intent(s.query),
-                "evidence": C.EVIDENCE}, volumes))
+                "query": s.query, "position": round(s.position, 1),
+                "impressions": s.impressions, "clicks": s.clicks, "top_page": s.top_page,
+                "intent": intent(s.query)}, volumes))
     return out
 
 
@@ -218,11 +218,18 @@ def questions(stats: list[QueryStat], *, min_impressions: int = C.DEFAULT_MIN_IM
 # --- reused computations ------------------------------------------------------------------------
 
 def cannibalization(table: Table, **kw):
-    return pack_gsc.cannibalization(table, **kw)
+    got = pack_gsc.cannibalization(table, **kw)
+    if got is not None:
+        for c in got:
+            c["evidence"] = C.EVIDENCE_TAGS["cannibal"]
+    return got
 
 
 def decay(current: Table, previous: Table | None, **kw):
-    return pack_gsc.decay(current, previous, **kw)
+    got = pack_gsc.decay(current, previous, **kw)
+    if got is not None:
+        got["evidence"] = C.EVIDENCE_TAGS["decay"]
+    return got
 
 
 # --- clustering ---------------------------------------------------------------------------------
@@ -248,23 +255,34 @@ def cluster(stats: list[QueryStat], *, max_queries: int = C.CLUSTER_MAX_QUERIES,
     for i, ts in enumerate(sets):
         for t in ts:
             index.setdefault(t, []).append(i)
-    seen: set[tuple[int, int]] = set()
-    for t, members in index.items():
+    # No set of already-compared pairs: union-find makes a repeated comparison harmless, and
+    # such a set would grow without bound. Work is capped by CLUSTER_MAX_PAIRS instead.
+    budget = C.CLUSTER_MAX_PAIRS
+    truncated = False
+    num, den = C.CLUSTER_JACCARD_NUM, C.CLUSTER_JACCARD_DEN
+    for members in index.values():
         if len(members) > C.CLUSTER_MAX_TOKEN_FANOUT:
             continue
         for a in range(len(members)):
+            ia = members[a]
+            x = sets[ia]
             for b in range(a + 1, len(members)):
-                pair = (members[a], members[b])
-                if pair in seen:
-                    continue
-                seen.add(pair)
-                x, y = sets[pair[0]], sets[pair[1]]
+                budget -= 1
+                if budget < 0:
+                    truncated = True
+                    break
+                ib = members[b]
+                y = sets[ib]
                 inter = len(x & y)
                 union = len(x) + len(y) - inter
-                if union and inter * C.CLUSTER_JACCARD_DEN >= union * C.CLUSTER_JACCARD_NUM:
-                    rx, ry = find(pair[0]), find(pair[1])
+                if union and inter * den >= union * num:
+                    rx, ry = find(ia), find(ib)
                     if rx != ry:
                         parent[max(rx, ry)] = min(rx, ry)
+            if truncated:
+                break
+        if truncated:
+            break
     groups: dict[int, list[int]] = {}
     for i in range(len(used)):
         groups.setdefault(find(i), []).append(i)
@@ -294,9 +312,11 @@ def cluster(stats: list[QueryStat], *, max_queries: int = C.CLUSTER_MAX_QUERIES,
     clusters.sort(key=lambda c: (-c["impressions"], -c["size"], c["label"]))
     return {"clusters": clusters, "singletons": singletons, "considered": len(used),
             "skipped_beyond_cap": len(ordered) - len(used), "evidence": C.EVIDENCE,
+            "truncated": truncated,
             "thresholds": {"token_jaccard": f"{C.CLUSTER_JACCARD_NUM}/{C.CLUSTER_JACCARD_DEN}",
                            "max_queries": max_queries,
-                           "max_token_fanout": C.CLUSTER_MAX_TOKEN_FANOUT},
+                           "max_token_fanout": C.CLUSTER_MAX_TOKEN_FANOUT,
+                           "max_pairs": C.CLUSTER_MAX_PAIRS},
             "method": "content-token Jaccard + union-find; transitive, so a chain of "
                       "similar queries can merge queries that are not themselves similar"}
 
@@ -305,16 +325,23 @@ def cluster(stats: list[QueryStat], *, max_queries: int = C.CLUSTER_MAX_QUERIES,
 
 def analyse(table: Table, *, modes=MODES, previous: Table | None = None,
             min_impressions: int = C.DEFAULT_MIN_IMPRESSIONS, volumes=None,
-            max_queries: int = C.CLUSTER_MAX_QUERIES, volume_info: dict | None = None) -> dict:
+            max_queries: int = C.CLUSTER_MAX_QUERIES, volume_info: dict | None = None,
+            decay_window: int = 90) -> dict:
     notes: list[str] = []
-    rep: dict = {"notice": C.NOTICE_NO_VOLUME, "evidence": C.EVIDENCE, "modes": list(modes),
+    rep: dict = {"notice": C.NOTICE_NO_VOLUME, "modes": list(modes),
                  "rows": len(table.rows), "columns": table.columns,
-                 "lists_reviewed_on": C.LISTS_REVIEWED_ON, "notes": notes}
+                 "lists_reviewed_on": C.LISTS_REVIEWED_ON, "notes": notes,
+                 "evidence_tags": {m: C.EVIDENCE_TAGS[m] for m in (*modes, "intent")
+                                   if m in C.EVIDENCE_TAGS}}
     if table.bad_rows:
         notes.append(f"{table.bad_rows} row(s) skipped (non-numeric or short rows); first "
                      f"problem: {table.bad_sample or 'short row'}")
     if table.truncated:
-        notes.append(f"only the first {pack_gsc.MAX_ROWS} rows were read")
+        if table.delimiter == "api":
+            notes.append(f"the Search Analytics pull stopped at the {source.API_MAX_ROWS:,}-row "
+                         "cap; the data is incomplete")
+        else:
+            notes.append(f"only the first {pack_gsc.MAX_ROWS:,} rows were read")
     if len(table.rows) + table.bad_rows == pack_gsc.EXPORT_ROW_LIMIT:
         notes.append("the export has exactly 1,000 rows, Search Console's web-UI export "
                      "limit; it is probably truncated")
@@ -330,17 +357,28 @@ def analyse(table: Table, *, modes=MODES, previous: Table | None = None,
         if rep["striking"] is None:
             notes.append("striking distance skipped: the export has no Position column")
     if "cannibal" in modes:
-        rep["cannibalization"] = pack_gsc.cannibalization(table, min_impressions=min_impressions)
+        rep["cannibalization"] = cannibalization(table, min_impressions=min_impressions)
         if rep["cannibalization"] is None:
             notes.append("cannibalization skipped: the export needs Query and Page columns "
                          "together")
     if "decay" in modes:
-        rep["decay"] = pack_gsc.decay(table, previous)
-        if rep["decay"] is None:
-            notes.append("decay skipped: it needs a second, earlier export (--gsc-prev-csv or "
-                         "--property's previous window) or a Date column covering two windows")
+        try:
+            rep["decay"] = decay(table, previous, window_days=decay_window)
+        except GscError as exc:
+            rep["decay"] = None
+            notes.append(f"decay skipped: {exc}")
+        else:
+            if rep["decay"] is None:
+                notes.append("decay skipped: it needs a second, earlier export "
+                             "(--gsc-prev-csv or --property's previous window) or a Date "
+                             f"column covering two {decay_window}-day windows "
+                             f"({2 * decay_window} days)")
     if "questions" in modes:
         rep["questions"] = questions(stats, min_impressions=min_impressions, volumes=volumes)
     if "cluster" in modes:
         rep["clusters"] = cluster(stats, max_queries=max_queries, volumes=volumes)
+        if rep["clusters"]["truncated"]:
+            notes.append("clustering truncated: pair budget reached "
+                         f"({C.CLUSTER_MAX_PAIRS:,} comparisons); some similar queries may be "
+                         "unmerged")
     return rep

@@ -10,6 +10,7 @@ from ..packs.gsc import Table, norm_page
 
 DATA_LAG_DAYS = 3          # the newest days of Search Console data are still incomplete
 MIN_DAYS, MAX_DAYS = 7, 90
+API_MAX_ROWS = 100_000     # fetch_table's default row cap per window
 
 
 class SourceError(Exception):
@@ -39,7 +40,7 @@ def windows(days: int, end: str | None):
             (prev_start.isoformat(), prev_end.isoformat()))
 
 
-def fetch_table(client, site: str, start: str, end: str, *, max_rows: int = 100_000) -> Table:
+def fetch_table(client, site: str, start: str, end: str, *, max_rows: int = API_MAX_ROWS) -> Table:
     """Query x page rows for one window as a ``packs.gsc.Table``. Counts are rounded to
     whole numbers (the API reports integers); rows the client rejected count as bad rows."""
     res = client.query(site, start, end, ["query", "page"], max_rows=max_rows)
