@@ -1,0 +1,14 @@
+{
+  "site": {"name": "Dhaka Dental Care", "url": "https://dhakadental.example", "entityType": "LocalBusiness"},
+  "nap": {
+    "street": "12 Road 5", "city": "Dhaka", "region": "Dhaka Division", "postalCode": "1205",
+    "country": "BD", "phone": "+880 1712-345678", "email": "hello@dhakadental.example",
+    "geo": {"lat": 23.7465, "lng": 90.376},
+    "openingHours": ["Mo-Fr 09:00-17:00", "Sa 10:00-14:00"]
+  },
+  "sameAs": {
+    "facebook": "https://www.facebook.com/dhakadental",
+    "x": "https://x.com/dhakadental",
+    "linkedin": null
+  }
+}
