@@ -1,42 +1,138 @@
 name: Release
 
+# What this workflow can and cannot do (see docs/RELEASING.md):
+#
+# * It runs only on a pushed `v*` tag or a manual "Run workflow" (workflow_dispatch).
+#   Branch pushes and pull requests never trigger it.
+# * `build` makes the wheel, sdist and skill zip, runs `twine check`, and uploads them
+#   as a workflow artifact. It publishes nothing.
+# * `github-release` (tags only) attaches the artifacts to a DRAFT GitHub release.
+#   A draft is visible only to maintainers; a human must press "Publish release".
+# * `pypi` is OFF by default. It runs only for a tag AND when the repository variable
+#   PYPI_PUBLISH is exactly 'true', and only through the `pypi` environment, which must
+#   be configured with required reviewers (manual approval) and a PyPI trusted
+#   publisher. It uses OIDC (id-token), so no PyPI token is stored here or anywhere in
+#   the repository. Until a maintainer sets all of that up, the job is skipped.
+
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build skill archive
-        run: ./scripts/build-skill-zip.sh
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
 
-      - name: Normalise archive name
+      - name: Read the version and check it matches the tag
+        id: version
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          cp "dist/omnirank-skill-${version}.zip" dist/omnirank-skill.zip
-          ls -lh dist/
+          version="$(python -c "import json; print(json.load(open('.claude-plugin/plugin.json'))['version'])")"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF_NAME#v}"
+            # A pre-release tag such as v0.5.0-rc1 must start with the package version.
+            if [[ "${tag}" != "${version}" && "${tag}" != "${version}"-* ]]; then
+              echo "::error::tag ${GITHUB_REF_NAME} does not match package version ${version}"
+              exit 1
+            fi
+          fi
 
-      - name: Publish release
+      - name: Build wheel and sdist
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build scripts/py --outdir dist/python
+          python -m twine check --strict dist/python/*
+
+      - name: Build skill archive
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./scripts/build-skill-zip.sh "${VERSION}"
+          cp "dist/omnirank-skill-${VERSION}.zip" dist/omnirank-skill.zip
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum python/* omnirank-skill-*.zip omnirank-skill.zip | tee SHA256SUMS
+          ls -lh . python
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/
+          if-no-files-found: error
+
+  github-release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist/
+
+      - name: Pick release notes
+        id: notes
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          notes="docs/RELEASE_NOTES_${VERSION}.md"
+          if [[ ! -f "${notes}" ]]; then
+            echo "::error::${notes} is missing; write it before tagging"
+            exit 1
+          fi
+          echo "path=${notes}" >> "$GITHUB_OUTPUT"
+
+      - name: Create DRAFT release (a maintainer publishes it by hand)
         uses: softprops/action-gh-release@v3
         with:
+          draft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          body_path: ${{ steps.notes.outputs.path }}
           files: |
             dist/omnirank-skill.zip
             dist/omnirank-skill-*.zip
+            dist/python/*
+            dist/SHA256SUMS
             .github/assets/og.png
-          generate_release_notes: true
-          body: |
-            ## Install
 
-            **[Download omnirank-skill.zip](https://github.com/bemoshiur/OmniRank/releases/latest/download/omnirank-skill.zip)**
+  pypi:
+    needs: build
+    # Two independent locks: the repository variable must be set to 'true' on purpose,
+    # and the `pypi` environment must have required reviewers who approve the run.
+    if: startsWith(github.ref, 'refs/tags/v') && vars.PYPI_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/omnirank/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist/
 
-            ```bash
-            unzip omnirank-skill.zip -d ~/.claude/plugins/
-            ```
-
-            Or clone and run `./scripts/build-skill-zip.sh` yourself.
+      - name: Publish to PyPI (trusted publishing, no token)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/python/
