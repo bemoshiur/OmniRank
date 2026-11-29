@@ -630,6 +630,7 @@ def _changelog(run: _Run) -> None:
 
 
 def _llms(run: _Run, preview: bool) -> None:
+    # [experimental] llms.txt is a developer convenience, not a ranking or citation lever.
     found = run.find({"llms.txt"}, ("", "public", "static", "docs", "website/static"))
     full = run.find({"llms-full.txt"}, ("", "public", "static", "docs", "website/static"))
     if found is None:
@@ -641,6 +642,7 @@ def _llms(run: _Run, preview: bool) -> None:
         text = run.read_text(found) or ""
         first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
         if not first.startswith("# "):
+            # [experimental] llms.txt: not a ranking or citation lever
             run.add("product.llms.no-title", ADVICE,
                     "llms.txt does not start with a '# Title' line, the shape its proposal "
                     "describes (a developer convenience, not a ranking lever)",
@@ -651,6 +653,7 @@ def _llms(run: _Run, preview: bool) -> None:
     if not preview:
         return
     if not run.homepage or not run.name:
+        # [experimental] llms.txt preview: not a ranking or citation lever
         run.note("llms.txt preview needs a name and a homepage URL in the manifest; none was "
                  "found, so no preview was built")
         return

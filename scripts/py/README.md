@@ -1,6 +1,6 @@
 # omnirank
 
-Open-source SEO, AEO and GEO CLI: sweep a site, preview fixes, generate `llms.txt` [experimental] and `facts.json`.
+Open-source SEO, AEO and GEO CLI: sweep a site, preview fixes, generate `llms.txt` [experimental] (not a ranking or citation lever) and `facts.json`.
 
 Full documentation: https://github.com/bemoshiur/OmniRank
 

@@ -98,7 +98,7 @@ description: Use when asked to audit a site's SEO, check AEO or answer-engine re
 ```
 ---
 name: geo-artifacts
-description: Use when asked to generate or fix llms.txt [experimental], llms-full.txt or facts.json, make a site citable or ingestible by ChatGPT, Claude, Perplexity or Gemini, or publish machine-readable ground truth for AI crawlers.
+description: Use when asked to generate or fix llms.txt [experimental] (not a ranking or citation lever), llms-full.txt or facts.json, or publish machine-readable site facts for agents and developers.
 ---
 ```
 
@@ -124,10 +124,10 @@ description above, not because they are hardcoded trigger strings.
 
 ### To trigger `geo-artifacts`
 
-- "Generate `llms.txt` [experimental] for this site."
+- "Generate `llms.txt` [experimental] (not a ranking or citation lever) for this site."
 - "Fix `llms-full.txt`" / "Fix `facts.json`."
-- "Make our site citable by ChatGPT, Claude, Perplexity, or Gemini."
-- "Publish machine-readable ground truth for AI crawlers."
+- "Publish a facts.json for our site."
+- "Publish machine-readable site facts for agents and developers."
 
 ### What will not trigger either skill (by design)
 

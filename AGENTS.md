@@ -18,7 +18,7 @@ generated from `.agents/skills/`. Do not hand-edit them: edit `AGENTS.md` or
    Next.js and Astro pages, canonical fixes go through a framework adapter); only
    `omnirank apply <url> --root . --write` writes, journaled, and
    `omnirank undo --last --root .` restores. Run `--write` only when the user asked for it.
-5. `omnirank geo` generates `llms.txt` [experimental], `llms-full.txt` and `facts.json`.
+5. `omnirank geo` generates `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt` and `facts.json`.
 6. `omnirank schema generate <type> [--page URL|--file PATH] [--config PATH] [--data PATH] [--json]`
    prints Schema.org JSON-LD built only from real page, config, frontmatter or `--data` values,
    plus the gaps it left empty; `omnirank schema list` shows every supported type;
@@ -104,7 +104,7 @@ generated from `.agents/skills/`. Do not hand-edit them: edit `AGENTS.md` or
 
 - `audit`: SEO, AEO, GEO and crawl-hygiene checks (schema.org, JSON-LD, sitemap, robots,
   hreflang).
-- `geo-artifacts`: generate and fix `llms.txt` [experimental], `llms-full.txt` and `facts.json`.
+- `geo-artifacts`: generate and fix `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt` and `facts.json`.
 
 ## Develop
 

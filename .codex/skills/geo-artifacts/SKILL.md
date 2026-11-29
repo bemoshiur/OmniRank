@@ -1,6 +1,6 @@
 ---
 name: geo-artifacts
-description: Use when asked to generate or fix llms.txt [experimental], llms-full.txt or facts.json, make a site citable or ingestible by ChatGPT, Claude, Perplexity or Gemini, or publish machine-readable ground truth for AI crawlers (GEO, AEO, schema.org, JSON-LD, robots).
+description: Use when asked to generate or fix llms.txt [experimental] (not a ranking or citation lever), llms-full.txt or facts.json, or publish machine-readable site facts for agents and developers (GEO, AEO, schema.org, JSON-LD, robots).
 ---
 
 # GEO artifacts
@@ -14,8 +14,9 @@ citations from them; a missing one is an `info` finding that costs no score.
 
 ## When to use
 
-"Make us citable by AI", "generate llms.txt [experimental]", "why doesn't Perplexity know about us",
-"update facts.json after publishing".
+"Generate llms.txt [experimental]", "publish a facts.json", "update facts.json after
+publishing". (If the ask is to get cited or ranked, say plainly that these files are not a
+ranking or citation lever.)
 
 ## When NOT to use
 
@@ -79,7 +80,7 @@ Verify the files actually serve — generation succeeding locally proves nothing
 production:
 
 ```bash
-# llms.txt / llms-full.txt are [experimental]; same check for every artifact
+# llms.txt / llms-full.txt are [experimental] (not a ranking or citation lever); same check for every artifact
 curl -sI https://<site>/llms.txt      | head -1
 curl -sI https://<site>/llms-full.txt | head -1
 curl -sI https://<site>/facts.json    | head -1

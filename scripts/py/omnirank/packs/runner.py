@@ -136,7 +136,7 @@ def run_product_pack(args) -> int:
         out += ["", "robots.txt snippet from your choices (stdout only; nothing was written):",
                 rep.snippet]
     if rep.llms_preview:
-        out += ["", "llms.txt preview ([experimental]; stdout only):", rep.llms_preview_notice, "",
+        out += ["", "llms.txt preview ([experimental], not a ranking or citation lever; stdout only):", rep.llms_preview_notice, "",
                 rep.llms_preview]
     out += [f"  note: {n}" for n in rep.notes]
     print("\n".join(out))

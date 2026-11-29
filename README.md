@@ -19,9 +19,10 @@ machine-readable ground truth AI engines can cite.
 ---
 
 OmniRank scores a website's live HTML against the concrete rules that search engines,
-answer engines and generative AI systems use to crawl, quote and cite content, then
-generates `llms.txt` [experimental], `llms-full.txt` and `facts.json` so the page becomes machine-readable
-ground truth an AI engine can cite directly.
+answer engines and generative AI systems use to crawl and read content, then
+can generate `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt` and
+`facts.json`: agent- and developer-convenience files that state your site's facts and your reuse
+terms. They are not a promise of citations or rankings.
 
 ![Terminal recording of `omnirank audit` scoring a live site and printing a prioritised fix list](.github/assets/demo.gif)
 
@@ -37,7 +38,7 @@ all three at once — that is the entire bet OmniRank makes, and why it audits o
 |---|---|---|---|
 | **SEO** | Googlebot, Bingbot | Crawlable, canonical, correctly sized metadata, valid structured data | Checks `h1`, `canonical`, title/description length, OpenGraph, JSON-LD |
 | **AEO** | AI Overviews, Copilot, voice assistants | A short, liftable, factual answer near the top of the page | Checks for a 40–60 word AnswerBlock, an FAQ section, and `speakable` markup |
-| **GEO** | ChatGPT, Claude, Perplexity, Gemini | Machine-ingestible ground truth plus explicit permission to cite | Generates and verifies `llms.txt` [experimental], `llms-full.txt`, `facts.json` with a citation licence |
+| **GEO** | ChatGPT, Claude, Perplexity, Gemini | Machine-readable facts and a stated reuse licence (no promise of citations) | Generates and verifies `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt`, `facts.json` with a licence statement |
 
 The table above is not aspirational copy — it is also, deliberately, how this README is
 written. It has one `<h1>`, an AnswerBlock-shaped opening paragraph, an FAQ section, and
@@ -99,16 +100,16 @@ OmniRank 0.2.0 — https://example.com
          fix: Emit JSON-LD describing this page and cross-reference the site organisation by stable @id.
   [INFO] geo.llms.missing  https://example.com/llms.txt
          observed: HTTP 404 at llms.txt
-         fix: Optional (llms.txt is an [experimental] agent/developer convenience, not a ranking or citation lever): generate it at build time and serve it as a static file.
+         fix: Optional: generate llms.txt at build time and serve it as a static file (`omnirank geo` writes one). [experimental] llms.txt and llms-full.txt are agent/developer-convenience files, not a ranking or citation lever; Google has said it does not use it (attributed to the owner's notes; Google's own page was not read, so unverified here).
   [INFO] geo.llms-full.missing  https://example.com/llms-full.txt
          observed: HTTP 404 at llms-full.txt
-         fix: Optional (llms-full.txt is an [experimental] agent/developer convenience, not a ranking or citation lever): generate it at build time and serve it as a static file.
+         fix: Optional: generate llms-full.txt at build time and serve it as a static file (`omnirank geo` writes one). [experimental] llms.txt and llms-full.txt are agent/developer-convenience files, not a ranking or citation lever; Google has said it does not use it (attributed to the owner's notes; Google's own page was not read, so unverified here).
   [FAIL] geo.facts.missing  https://example.com/facts.json
          observed: HTTP 404 at facts.json
-         fix: Generate facts.json at build time and serve it as a static file.
+         fix: Generate facts.json at build time and serve it as a static file (`omnirank geo` writes one).
   [INFO] geo.ai-allowlist.missing  https://example.com/robots.txt
          observed: HTTP 404 at /robots.txt
-         fix: Without a robots.txt no crawler is told anything; whether to allow or block each AI-crawler category is your choice (see docs/crawler-policy.md).
+         fix: Without a robots.txt no crawler is told anything. Whether to allow or block each AI-crawler category is your choice; see the crawler-policy section of this sweep and docs/crawler-policy.md. robots.txt is advisory.
   report: .omnirank/reports/2026-08-03-audit.json
 ```
 
@@ -133,7 +134,7 @@ non-zero exit is what makes it a CI gate, not just a report — see
 | Skill | Status | What it does |
 |---|---|---|
 | `audit` | **Shipped** | Scores SEO, AEO, GEO, perf, security and structured-data gates against a site's real HTML — including a cross-URL pass over the whole crawled set — and reports `observed` / `expected` / `fix` for every gap |
-| `geo-artifacts` | **Shipped** | Generates `llms.txt` [experimental], `llms-full.txt` and `facts.json`, each with an explicit citation licence |
+| `geo-artifacts` | **Shipped** | Generates `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt` and `facts.json`, each with an explicit reuse-licence statement |
 | `fix` *(preview)* | **Shipped** | Resolves a finding's URL to the source file that owns it and prints the unified diff it would apply for the four `mechanical` findings. Writes nothing — there is no `--write` flag |
 
 Still exactly two skills. v0.4.0 adds 18 new finding ids across four groups: a new
@@ -209,7 +210,7 @@ and
 
 | Gate | Rule | Severity |
 |---|---|---|
-| `llms-txt` | `/llms.txt` returns 200 — [experimental], informational: never costs score or fails a build | info |
+| `llms-txt` | `/llms.txt` (not a ranking or citation lever) returns 200 — [experimental], informational: never costs score or fails a build | info |
 | `llms-full` | `/llms-full.txt` returns 200 — [experimental], informational: never costs score or fails a build | info |
 | `facts-json` | `/facts.json` returns 200 and parses | error |
 | `ai-allowlist` | `robots.txt` does not `Disallow: /` any AI crawler — informational: a deliberate block is a legitimate choice; see `crawler-policy` | info |
@@ -579,7 +580,7 @@ answer.
 
 No — OmniRank runs entirely on your machine or CI runner and only makes outbound HTTP
 requests to the URL you point it at, fetching pages, `sitemap.xml`, `robots.txt`,
-`llms.txt` [experimental], `llms-full.txt` and `facts.json` from that one site. There is no telemetry and
+`llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt` and `facts.json` from that one site. There is no telemetry and
 no third-party API call in the `audit` or `geo-artifacts` code paths.
 </details>
 
@@ -587,7 +588,7 @@ no third-party API call in the `audit` or `geo-artifacts` code paths.
 <summary>What's the difference between the `audit` and `geo-artifacts` skills?</summary>
 
 `audit` reads a site and reports what's wrong, with no side effects. `geo-artifacts` writes
-three new files (`llms.txt` [experimental], `llms-full.txt`, `facts.json`) and nothing else. They compose:
+three new files (`llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt`, `facts.json`) and nothing else. They compose:
 run `geo-artifacts` to generate the files, deploy them, then run `audit` to confirm they
 actually serve in production — the GEO layer checks exactly that.
 </details>
@@ -622,11 +623,13 @@ is not required at all for the CLI.
 <details>
 <summary>Will using OmniRank guarantee ChatGPT or Perplexity cites my site?</summary>
 
-No — publishing `llms.txt` [experimental], `llms-full.txt` and `facts.json` follows the community
-[llms.txt convention](https://llmstxt.org/) and grants an explicit citation licence, which
-removes a real barrier to a model quoting the content, but no engine's retrieval or
-citation behaviour is under OmniRank's control. Publishing them is a low-cost,
-evidence-backed bet, not a guarantee.
+No. `llms.txt` [experimental] and `llms-full.txt` follow the community
+[llms.txt convention](https://llmstxt.org/) and are an agent/developer-convenience
+interface, not a ranking or citation lever (Google has said it does not use them; attributed to
+the owner's notes, unverified here). The licence statement in them (and in `facts.json`) records
+the reuse permissions you choose; it does not make any engine quote or cite you, and no engine's
+retrieval or citation behaviour is under OmniRank's control. There is no evidence that
+publishing them changes citations or rankings.
 </details>
 
 <details>
@@ -719,7 +722,7 @@ OmniRank implements and builds on public standards and published research:
 
 - [schema.org](https://schema.org) — structured-data vocabulary
 - [IndexNow](https://www.indexnow.org/) — instant indexing protocol
-- [llms.txt](https://llmstxt.org/) [experimental] — the proposal for AI-readable site indexes
+- [llms.txt (not a ranking or citation lever)](https://llmstxt.org/) [experimental] — the proposal for AI-readable site indexes
 - [Sitemaps XML](https://www.sitemaps.org/) and the Robots Exclusion Protocol (RFC 9309)
 - [**arXiv 2311.09735**](https://arxiv.org/abs/2311.09735) — *GEO: Generative Engine
   Optimization* (Princeton, KDD 2024). Source of the finding that statistics, quotations
@@ -751,5 +754,5 @@ rather than direct message — it keeps the answer searchable for the next perso
 
 ## Licence
 
-Code is [MIT](LICENSE). Documentation and the content corpus exposed via `llms.txt` [experimental] and
+Code is [MIT](LICENSE). Documentation and the content corpus exposed via `llms.txt` [experimental] (not a ranking or citation lever) and
 `llms-full.txt` are [CC BY 4.0](LICENSE-CONTENT).

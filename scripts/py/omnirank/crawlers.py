@@ -24,15 +24,14 @@ import re
 from dataclasses import dataclass
 from importlib import resources
 
-from . import robots
 from .packs.model import PackError
 
 CATEGORIES = ("training", "search", "user")
 CONFIG_KEYS = {"training": "training", "search": "search", "userFetch": "user"}
 CATEGORY_FINDING_SUFFIX = {"training": "training", "search": "search", "user": "user-fetch"}
 VALID_CHOICES = ("allow", "block")
-MAX_ROBOTS_BYTES = 500 * 1024          # RFC 9309 asks crawlers to parse at least 500 KiB
-MAX_LINES = 3_000
+MAX_ROBOTS_BYTES = 500 * 1024          # RFC 9309: parse at least 500 KiB, ignore the rest
+MAX_PATTERN = 4096                      # longer rule patterns are ignored
 
 ADVISORY_NOTE = (
     "robots.txt is advisory: well-behaved crawlers honour it, some user-triggered fetchers "
@@ -72,6 +71,7 @@ class Crawler:
     checked_on: str | None
     verified: bool
     source_note: str
+    fallback: str | None = None   # vendor-documented fallback group (labelled, not applied)
 
     @property
     def vendor(self) -> str:     # name used by the product pack
@@ -129,12 +129,15 @@ def parse_taxonomy(raw: object) -> Taxonomy:
                 raise TaxonomyError(f"{tok}: verified entries need a YYYY-MM-DD checked_on")
         elif on is not None:
             raise TaxonomyError(f"{tok}: unverified entries must have checked_on null")
+        fb = e.get("fallback")
+        if fb is not None and (not isinstance(fb, str) or not fb.strip()):
+            raise TaxonomyError(f"{tok}: fallback must be a non-empty string when present")
         for k in ("operator", "purpose", "honors_robots_txt", "source_note"):
             if not isinstance(e[k], str) or not e[k].strip():
                 raise TaxonomyError(f"{tok}: {k} must be a non-empty string")
         out.append(Crawler(tok, e["operator"], e["category"], e["scope"], e["control_token"],
                            e["purpose"], e["honors_robots_txt"], url, on, e["verified"],
-                           e["source_note"]))
+                           e["source_note"], fb))
     return Taxonomy(checked, str(raw.get("note", "")), tuple(out))
 
 
@@ -225,29 +228,45 @@ def policy_from_config(raw: dict | None) -> dict[str, str]:
 # --- robots.txt reading ----------------------------------------------------------------------------
 
 
-def sanitize_robots(text: str) -> tuple[str, bool]:
-    """Strip a BOM and cap the size. Returns (text, truncated)."""
-    text = text.removeprefix("\ufeff")
-    truncated = False
+def _truncate(text: str) -> tuple[str, str | None]:
+    """Strip a BOM and apply the byte cap. Returns (text, "bytes" if the cap fired)."""
+    text = text.removeprefix("﻿")
     raw = text.encode("utf-8", "replace")
     if len(raw) > MAX_ROBOTS_BYTES:
-        text = raw[:MAX_ROBOTS_BYTES].decode("utf-8", "ignore")
-        truncated = True
-    lines = text.splitlines()
-    if len(lines) > MAX_LINES:        # bounds every downstream parser, not just ours
-        text, truncated = "\n".join(lines[:MAX_LINES]), True
-    return text, truncated
+        return raw[:MAX_ROBOTS_BYTES].decode("utf-8", "ignore"), "bytes"
+    return text, None
+
+
+def sanitize_robots(text: str) -> tuple[str, bool]:
+    """Strip a BOM and cap the size. Returns (text, truncated)."""
+    text, by = _truncate(text)
+    return text, by is not None
+
+
+_DIRECTIVES = ("user-agent", "allow", "disallow", "sitemap", "crawl-delay", "host")
+
+
+def _unparseable(text: str) -> str | None:
+    """A reason when the file is clearly not a robots.txt (e.g. an HTML page served as 200)."""
+    if not text.strip():
+        return None
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if ":" in line and line.partition(":")[0].strip().lower() in _DIRECTIVES:
+            return None
+    if "<" in text[:2000]:
+        return "the file has no robots.txt directives and looks like an HTML page"
+    return None
 
 
 def _groups(text: str) -> list[tuple[set[str], list[tuple[str, str]]]]:
-    """[(user-agents, [(allow|disallow, path)])] ; consecutive User-agent lines share a group."""
+    """[(user-agents, [(allow|disallow, path)])]. Consecutive User-agent lines share a group;
+    other directives (Crawl-delay, Sitemap, ...) neither split nor end it (RFC 9309)."""
     groups: list[tuple[set[str], list[tuple[str, str]]]] = []
     agents: set[str] = set()
     rules: list[tuple[str, str]] = []
     in_agents = False
-    for n, raw in enumerate(text.splitlines()):
-        if n >= MAX_LINES:
-            break
+    for raw in text.splitlines():
         line = raw.split("#", 1)[0].strip()
         if ":" not in line:
             continue
@@ -262,40 +281,74 @@ def _groups(text: str) -> list[tuple[set[str], list[tuple[str, str]]]]:
         elif field in ("allow", "disallow"):
             in_agents = False
             rules.append((field, value))
-        else:
-            in_agents = False
     if agents or rules:
         groups.append((agents, rules))
     return groups
 
 
-def star_rules(robots_text: str | None) -> list[str]:
-    """The Allow/Disallow lines of the site's own ``User-agent: *`` group(s), verbatim."""
+def _pattern_matches(pattern: str, path: str) -> bool:
+    """RFC 9309 rule match: `pattern` is a prefix of `path`; `*` is any run, a final `$`
+    anchors the end. Pure Python, so the answer does not depend on the interpreter."""
+    if len(pattern) > MAX_PATTERN:
+        return False
+    anchored = pattern.endswith("$")
+    if anchored:
+        pattern = pattern[:-1]
+    reach = {0}
+    for ch in pattern:
+        if ch == "*":
+            reach = set(range(min(reach), len(path) + 1))
+        else:
+            reach = {i + 1 for i in reach if i < len(path) and path[i] == ch}
+        if not reach:
+            return False
+    return len(path) in reach if anchored else True
+
+
+def _root_blocked(rules: list[tuple[str, str]]) -> bool:
+    """Is `/` disallowed? The longest matching rule wins, Allow wins a tie (RFC 9309)."""
+    best, blocked = -1, False
+    for field, value in rules:
+        if value and _pattern_matches(value, "/") and (
+                len(value) > best or (len(value) == best and field == "allow")):
+            best, blocked = len(value), field == "disallow"
+    return blocked
+
+
+def _star_pairs(robots_text: str | None) -> list[tuple[str, str]]:
     if not robots_text:
         return []
-    text, _ = sanitize_robots(robots_text)
-    return [f"{f.capitalize()}: {v}" for agents, rules in _groups(text) if "*" in agents
+    text, _ = _truncate(robots_text)
+    return [(f, v) for agents, rules in _groups(text) if "*" in agents
             for f, v in rules if v]
 
 
-def _token_state(text: str, groups, c: Crawler) -> dict:
+def star_rules(robots_text: str | None) -> list[str]:
+    """The Allow/Disallow lines of the site's own ``User-agent: *`` group(s), verbatim."""
+    return [f"{f.capitalize()}: {v}" for f, v in _star_pairs(robots_text)]
+
+
+def _token_state(groups, c: Crawler, unparseable: str | None = None) -> dict:
     key = c.token.casefold()
-    own = [r for agents, r in groups if key in agents]
-    mentioned = bool(any(key in agents for agents, _ in groups))
-    applicable = own if mentioned else [r for agents, r in groups if "*" in agents]
-    verdict = robots.disallowed_urls(text, ["https://probe.invalid/"], c.token)
+    mentioned = any(key in agents for agents, _ in groups)
+    applicable = ([r for agents, r in groups if key in agents] if mentioned
+                  else [r for agents, r in groups if "*" in agents])
     out = {"token": c.token, "operator": c.operator, "vendor": c.operator,
            "verified": c.verified, "checked_on": c.checked_on, "source": c.source_url,
            "source_url": c.source_url, "marker": c.marker, "note": c.source_note,
            "honors_robots_txt": c.honors_robots_txt, "control_token": c.control_token,
            "mentioned": mentioned, "root_blocked": None, "partial": False}
-    where = "explicit group" if mentioned else "no explicit group (follows *)"
-    if not verdict.evaluated:
-        out["state"] = f"not evaluated ({verdict.reason}); read robots.txt by hand"
+    if unparseable:
+        out["state"] = f"not evaluated ({unparseable})"
         return out
-    blocked = bool(verdict.disallowed)
-    partial = (not blocked) and any(f == "disallow" and v for r in applicable for f, v in r)
+    rules = [x for r in applicable for x in r]
+    blocked = _root_blocked(rules)
+    partial = (not blocked) and any(f == "disallow" and v for f, v in rules)
     out.update(root_blocked=blocked, partial=partial)
+    where = "explicit group" if mentioned else "no explicit group (follows *)"
+    if not mentioned and c.fallback:
+        where += (f"; vendor says it falls back to {c.fallback} when it has no group: "
+                  "evaluated against * instead, not applied")
     out["state"] = (f"{where}; site root {'blocked' if blocked else 'allowed'}"
                     + (" (some paths disallowed)" if partial else ""))
     return out
@@ -316,26 +369,26 @@ def _rollup(tokens: list[dict]) -> tuple[str, str]:
 
 def analyse(robots_text: str | None) -> dict:
     cats = []
-    reference = []
     if robots_text is None:
         for cat in CATEGORIES:
             info = TRADEOFFS[cat]
             toks = [_empty_token(c) for c in tokens_for(cat)]
             cats.append({"id": cat, "label": info["label"], "state": STATE_NO_ROBOTS,
                          "effective": STATE_ALLOWED, "mentioned": False, "tokens": toks})
-        return {"robots_present": False, "truncated": False, "categories": cats,
-                "reference": [_empty_token(c) for c in reference_tokens()]}
-    text, truncated = sanitize_robots(robots_text)
+        return {"robots_present": False, "truncated": False, "truncated_by": None,
+                "categories": cats, "reference": [_empty_token(c) for c in reference_tokens()]}
+    text, by = _truncate(robots_text)
     groups = _groups(text)
+    why = _unparseable(text)
     for cat in CATEGORIES:
-        toks = [_token_state(text, groups, c) for c in tokens_for(cat)]
+        toks = [_token_state(groups, c, why) for c in tokens_for(cat)]
         state, effective = _rollup(toks)
         cats.append({"id": cat, "label": TRADEOFFS[cat]["label"], "state": state,
                      "effective": effective, "mentioned": any(t["mentioned"] for t in toks),
                      "tokens": toks})
-    reference = [_token_state(text, groups, c) for c in reference_tokens()]
-    return {"robots_present": True, "truncated": truncated, "categories": cats,
-            "reference": reference}
+    reference = [_token_state(groups, c, why) for c in reference_tokens()]
+    return {"robots_present": True, "truncated": by is not None, "truncated_by": by,
+            "unparseable": why, "categories": cats, "reference": reference}
 
 
 def _empty_token(c: Crawler) -> dict:
@@ -376,33 +429,54 @@ def render_snippet(choices: dict | None, robots_text: str | None = None) -> str 
 
     A crawler with its own group ignores the ``*`` group entirely (RFC 9309), so an "allow"
     group that only said ``Allow: /`` would silently lift the site's existing ``*``
-    restrictions for that crawler. Allow groups therefore repeat the site's own ``*`` rules.
+    restrictions for that crawler. Allow groups therefore repeat the site's own ``*`` rules,
+    EXCEPT a rule that disallows the whole site (it would contradict the owner's "allow"),
+    and end with ``Allow: /``: the longest matching rule wins, so the copied rules still
+    beat it, and the order also suits parsers that take the first match.
     """
     chosen = validate_choices(choices)
     if not chosen:
         return None
-    inherited = star_rules(robots_text)
+    star = _star_pairs(robots_text)
+    dropped = [v for f, v in star if f == "disallow" and _pattern_matches(v, "/")]
+    kept = [f"{f.capitalize()}: {v}" for f, v in star
+            if not (f == "disallow" and _pattern_matches(v, "/"))]
+    text, _ = _truncate(robots_text) if robots_text is not None else ("", None)
+    named = {a for agents, _r in _groups(text) for a in agents}
+    chosen_tokens = [c for cat in CATEGORIES if cat in chosen for c in tokens_for(cat)]
+    existing = [c.token for c in chosen_tokens if c.token.casefold() in named]
     lines = [
         "# Generated by `omnirank` from YOUR per-category choices; printed to stdout only.",
         "# robots.txt is advisory: it asks crawlers, it does not enforce anything. Check what",
         "# really happens in your server logs (OmniRank does not read logs yet).",
         "# Per-token verification (UNVERIFIED = not read on the vendor's page; confirm first):",
     ]
-    for cat in CATEGORIES:
-        if cat in chosen:
-            lines += [f"#   {c.token}: {c.marker} ({c.source_url})" for c in tokens_for(cat)]
+    lines += [f"#   {c.token}: {c.marker} ({c.source_url})" for c in chosen_tokens]
+    lines += [
+        "# RFC 9309: groups that name the same crawler MERGE, so remove any existing group for the",
+        "# tokens below before you add this snippet, or its rules combine with the ones below.",
+    ]
+    if existing:
+        lines.append(f"# Existing groups found in your robots.txt for: {', '.join(existing)}"
+                     " (remove or edit them first).")
     lines += [
         "# WARNING: a crawler with its own group ignores the `*` (all crawlers) group, so a group",
         "# below would override your existing * restrictions for that crawler. Allow groups",
         "# repeat the * rules found in your robots.txt"
         + ("" if robots_text is not None else " (none was found: check this by hand)") + ".",
-        "# Googlebot, Bingbot and other classic search crawlers are deliberately not touched.",
-        "",
     ]
+    if dropped:
+        lines += [
+            f"# Your * group disallows the whole site ({', '.join(sorted(set(dropped)))}). That rule",
+            "# is NOT repeated in the allow groups below, because it would contradict your 'allow'",
+            "# choice; every other * rule is.",
+        ]
+    lines += ["# Googlebot, Bingbot and other classic search crawlers are deliberately not touched.",
+              ""]
     for cat in CATEGORIES:
         if cat not in chosen:
             continue
-        rules = ["Disallow: /"] if chosen[cat] == "block" else (inherited or ["Allow: /"])
+        rules = ["Disallow: /"] if chosen[cat] == "block" else [*kept, "Allow: /"]
         lines.append(f"# {cat}: {chosen[cat]} (your choice)")
         lines += [f"User-agent: {c.token}" for c in tokens_for(cat)]
         lines += [*rules, ""]
@@ -431,7 +505,8 @@ def describe(robots_text: str | None, robots_file: str | None) -> dict:
                            "entries were read on the vendor's page that day"
                            + (f"; UNVERIFIED (not read, confirm at the source): "
                               f"{', '.join(unver)}" if unver else "")),
-            "robots_file": robots_file, "truncated": a["truncated"], "categories": cats,
+            "robots_file": robots_file, "truncated": a["truncated"],
+            "truncated_by": a.get("truncated_by"), "categories": cats,
             "reference": a["reference"]}
 
 
@@ -445,8 +520,11 @@ def format_text(analysis: dict, choices: dict[str, str]) -> list[str]:
     if not analysis["robots_present"]:
         lines.append("  No readable robots.txt: nothing is stated for any crawler.")
     if analysis.get("truncated"):
-        lines.append(f"  robots.txt was larger than {MAX_ROBOTS_BYTES // 1024} KiB; only the "
-                     "first part was read.")
+        cap = analysis.get("truncated_by") or "bytes"
+        lines.append(f"  robots.txt hit the {cap} cap ({MAX_ROBOTS_BYTES // 1024} KiB, the "
+                     "RFC 9309 minimum); only the first part was read.")
+    if analysis.get("unparseable"):
+        lines.append(f"  Not evaluated: {analysis['unparseable']}.")
     for c in analysis["categories"]:
         info = TRADEOFFS[c["id"]]
         mine = choices.get(c["id"])
@@ -467,6 +545,8 @@ def report_dict(analysis: dict, choices: dict[str, str], mismatches: list[dict])
     return {"checkedOn": TABLE_CHECKED_ON, "tableVerified": d["table_verified"],
             "tableNote": d["table_note"], "disclaimer": DISCLAIMER,
             "robotsTxtPresent": analysis["robots_present"], "truncated": analysis["truncated"],
+            "truncatedBy": analysis.get("truncated_by"),
+            "notEvaluatedReason": analysis.get("unparseable"),
             "configured": choices, "mismatches": mismatches,
             "categories": [{
                 "id": c["id"], "state": c["state"], "effective": c["effective"],

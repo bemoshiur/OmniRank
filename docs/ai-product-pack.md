@@ -58,8 +58,8 @@ Docs are looked for under `docs/`, `doc/`, `documentation/` and `website/docs/`.
 ## `llms.txt` and `llms-full.txt` `[experimental]`
 
 [experimental] A missing file is advice, never a warning. `llms.txt` is a developer convenience for tools that
-read docs; **there is no evidence that it affects rankings or AI citations** and OmniRank does
-not present it as a lever. An existing file is checked only for the `# Title` first line.
+read docs, not a ranking or citation lever; **there is no evidence that it affects rankings or AI
+citations** and OmniRank does not present it as one. An existing file is checked only for the `# Title` first line.
 `--llms-preview` builds a preview with `geo_artifacts.build_llms_txt` and prints it; nothing is
 written. It needs a name and a homepage in the manifest, its link targets are repository paths
 (the pack cannot know your routes: replace them with your published URLs) and its "How to cite

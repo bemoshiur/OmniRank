@@ -28,7 +28,7 @@ though nothing computes from them — but do not expect it to *change behaviour*
 
 | Field | Type | Required | Default | Status | Description |
 |---|---|---|---|---|---|
-| `name` | string (min length 1) | yes | — | Consumed | Site/brand display name. Used as the `llms.txt` [experimental] / `llms-full.txt` header and `facts.json`'s `name`. |
+| `name` | string (min length 1) | yes | — | Consumed | Site/brand display name. Used as the `llms.txt` [experimental] (not a ranking or citation lever) / `llms-full.txt` header and `facts.json`'s `name`. |
 | `legalName` | string | no | — | Consumed | Registered legal entity name. Adds a "Published by ..." line to `llms.txt`, and is the fallback `attribution` in the citation licence when `geo.attribution` is unset. |
 | `url` | string (`uri`, must match `^https?://`) | yes | — | Consumed | Site root. A trailing slash is stripped automatically. |
 | `entityType` | enum: `Organization`, `LocalBusiness`, `ProfessionalService`, `NewsMediaOrganization`, `SoftwareApplication`, `EducationalOrganization`, `MedicalOrganization` | yes | — | Consumed (partial) | Passed through into `facts.json`'s `entityType` field. **It does not yet drive JSON-LD emission** — schema.org markup generation by entity type is the job of the unshipped `aeo-onpage` skill (roadmap, not in v0.2.0). |
@@ -100,14 +100,27 @@ Shopify, Astro, Vue, Svelte, targeted at v1.0 per the README).
 
 | Field | Type | Description |
 |---|---|---|
-| `allowAI` | boolean | Declares intent to allow AI crawlers |
+| `allowAI` | boolean | **Deprecated, never read.** A single yes/no for every AI crawler; use `crawlerPolicy` instead |
 | `disallow` | array of strings | Paths intended to be disallowed |
 
 **Status: Schema-only.** The `geo` layer's `ai-allowlist` gate reads your site's actual
 published `/robots.txt` over HTTP — it does not read this config section at all. Setting
-`crawlers.allowAI: true` here documents intent; it has no effect on the gate result. To
+`crawlers.allowAI` is deprecated and has no effect on any gate. To state your intent per category, use the top-level `crawlerPolicy` key (`training`, `search`, `userFetch`: `allow` | `block`; see [crawler-policy.md](crawler-policy.md)), which `sweep` checks against your real `robots.txt`. To
 pass `ai-allowlist`, your real `robots.txt` must not `Disallow: /` any of the AI crawler
 user-agents the gate checks (see [audit-guide.md](audit-guide.md#geo) for the full list).
+
+## `crawlerPolicy`
+
+| Field | Type | Description |
+|---|---|---|
+| `training` | `"allow"` or `"block"` | Your choice for training/dataset crawlers |
+| `search` | `"allow"` or `"block"` | Your choice for AI search/retrieval crawlers |
+| `userFetch` | `"allow"` or `"block"` | Your choice for user-triggered fetchers |
+
+All optional; set only the categories you have decided (OmniRank never picks for you). When
+set, `omnirank sweep` reports whether `robots.txt` matches (a mismatch is a `warning` for that
+category only, 4 `geo` points, and never fails a build) and `--crawler-snippet` prints a
+robots.txt snippet to stdout. See [crawler-policy.md](crawler-policy.md).
 
 ## `geo`
 
@@ -430,4 +443,4 @@ clean result here means the CLI will accept the file.
 - [Getting started](getting-started.md) — install and run your first audit
 - [audit-guide.md](audit-guide.md) — every gate `audit.failOn` can reference
 - [geo-artifacts-guide.md](geo-artifacts-guide.md) — how `geo`, `nap`, `identifiers`,
-  `sameAs`, and `statistics` become `llms.txt` [experimental] / `llms-full.txt` / `facts.json`
+  `sameAs`, and `statistics` become `llms.txt` [experimental] (not a ranking or citation lever) / `llms-full.txt` / `facts.json`

@@ -30,7 +30,7 @@ Where a claim could not be verified, it was left out rather than guessed; see
 | [mcp.md](mcp.md) | `omnirank mcp`: read-only MCP server over stdio (allow-listed tools, path confinement, SSRF rules, protocol notes, unverified client snippets) |
 | [aeo-onpage.md](aeo-onpage.md) | `omnirank aeo`: the 12 on-page answer-engine rules, sourced diff proposals, the no-invented-copy rule, TODO blocks, limits |
 | [crawler-policy.md](crawler-policy.md) | AI-crawler policy in `sweep`: dated taxonomy, per-category robots.txt state, `crawlerPolicy`, `--crawler-snippet` |
-| [geo-artifacts-guide.md](geo-artifacts-guide.md) | Generating `llms.txt` [experimental] / `llms-full.txt` / `facts.json`, the OpenNext/CloudFront 403 trap, verifying production |
+| [geo-artifacts-guide.md](geo-artifacts-guide.md) | Generating `llms.txt` [experimental] (not a ranking or citation lever) / `llms-full.txt` / `facts.json`, the OpenNext/CloudFront 403 trap, verifying production |
 | [ci-integration.md](ci-integration.md) | GitHub Actions, GitLab CI, and shell examples; choosing `--fail-on` gates without gating on inert or warning-only ones |
 | [claude-code-setup.md](claude-code-setup.md) | Installing as a Claude Code plugin (ZIP or clone) and the real trigger phrases for each skill |
 | [troubleshooting.md](troubleshooting.md) | Real error text for the most likely failures, with the fix for each |

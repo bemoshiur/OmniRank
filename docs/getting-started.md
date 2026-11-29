@@ -133,16 +133,16 @@ OmniRank 0.2.0 — https://example.com
          fix: Emit JSON-LD describing this page and cross-reference the site organisation by stable @id.
   [INFO] geo.llms.missing  https://example.com/llms.txt
          observed: HTTP 404 at llms.txt
-         fix: Optional (llms.txt is an [experimental] agent/developer convenience, not a ranking or citation lever): generate it at build time and serve it as a static file.
+         fix: Optional: generate llms.txt at build time and serve it as a static file (`omnirank geo` writes one). [experimental] llms.txt and llms-full.txt are agent/developer-convenience files, not a ranking or citation lever; Google has said it does not use it (attributed to the owner's notes; Google's own page was not read, so unverified here).
   [INFO] geo.llms-full.missing  https://example.com/llms-full.txt
          observed: HTTP 404 at llms-full.txt
-         fix: Optional (llms-full.txt is an [experimental] agent/developer convenience, not a ranking or citation lever): generate it at build time and serve it as a static file.
+         fix: Optional: generate llms-full.txt at build time and serve it as a static file (`omnirank geo` writes one). [experimental] llms.txt and llms-full.txt are agent/developer-convenience files, not a ranking or citation lever; Google has said it does not use it (attributed to the owner's notes; Google's own page was not read, so unverified here).
   [FAIL] geo.facts.missing  https://example.com/facts.json
          observed: HTTP 404 at facts.json
-         fix: Generate facts.json at build time and serve it as a static file.
+         fix: Generate facts.json at build time and serve it as a static file (`omnirank geo` writes one).
   [INFO] geo.ai-allowlist.missing  https://example.com/robots.txt
          observed: HTTP 404 at /robots.txt
-         fix: Without a robots.txt no crawler is told anything; whether to allow or block each AI-crawler category is your choice (see docs/crawler-policy.md).
+         fix: Without a robots.txt no crawler is told anything. Whether to allow or block each AI-crawler category is your choice; see the crawler-policy section of this sweep and docs/crawler-policy.md. robots.txt is advisory.
   report: .omnirank/reports/2026-08-03-audit.json
 ```
 

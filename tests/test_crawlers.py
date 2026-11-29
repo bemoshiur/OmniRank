@@ -16,10 +16,6 @@ from omnirank.packs.model import PackError
 ROOT = Path(__file__).resolve().parents[1]
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{1,40}")
-LONGEST = pytest.mark.skipif(not robots.matcher_supports_longest_match(),
-                             reason="stdlib robotparser is not RFC 9309 here; omnirank refuses")
-WILD = pytest.mark.skipif(not robots.matcher_supports_wildcards(),
-                          reason="stdlib robotparser has no wildcard support here")
 
 
 def states(text):
@@ -158,7 +154,6 @@ def test_user_agent_matching_is_case_insensitive():
     assert tok(a, "GPTBot")["root_blocked"] is True and tok(a, "GPTBot")["mentioned"]
 
 
-@LONGEST
 def test_longest_match_allow_beats_shorter_disallow_rfc9309():
     _, a = states("User-agent: GPTBot\nDisallow: /\nAllow: /\n")        # tie: Allow wins
     assert tok(a, "GPTBot")["root_blocked"] is False
@@ -175,19 +170,84 @@ def test_empty_disallow_means_allowed_not_partial():
     assert t["root_blocked"] is False and t["partial"] is False
 
 
-@WILD
 def test_wildcard_rules_are_partial_not_blocked():
     _, a = states("User-agent: GPTBot\nDisallow: /*.pdf$\n")
     t = tok(a, "GPTBot")
     assert t["root_blocked"] is False and t["partial"] is True
 
 
-def test_unsupported_matcher_is_reported_not_guessed(monkeypatch):
+TRICKY = [      # (robots.txt body for GPTBot, root blocked, some paths disallowed)
+    ("Disallow: /\nAllow: /\n", False, True),               # tie: Allow wins
+    ("Allow: /\nDisallow: /\n", False, True),               # order does not matter
+    ("Disallow: /\nAllow: /$\n", False, True),              # longer, root-only Allow
+    ("Disallow: /*\n", True, False),
+    ("Disallow: *\n", True, False),
+    ("Disallow: /$\n", True, False),
+    ("Disallow: *$\n", True, False),                         # `*` must be able to consume "/"
+    ("Disallow: /*.pdf$\n", False, True),
+    ("Disallow: /docs/\nAllow: /docs/pub/\n", False, True),
+    ("Disallow: /a\nAllow: /a/b\n", False, True),
+    ("Disallow: /\nAllow: /*\n", False, True),              # "/*" is longer than "/"
+    ("Disallow: /*$\nAllow: /\n", True, False),             # "/*$" is longer than "/"
+    ("Disallow:\nDisallow: /x\n", False, True),
+    ("Disallow: *$\n", True, False),                         # "*" then the end anchor
+]
+
+
+@pytest.mark.parametrize("pattern,path,expected", [
+    ("/*.pdf$", "/a/b.pdf", True), ("/*.pdf$", "/a.pdfx", False), ("/a$", "/a", True),
+    ("/a$", "/a/b", False), ("/a", "/a/b", True), ("/*/x", "/q/x", True), ("/*/x", "/x", False),
+    ("*", "/", True), ("*$", "/", True), ("$", "/", False), ("/a*b", "/axxb", True),
+])
+def test_rule_pattern_matching_is_rfc9309(pattern, path, expected):
+    assert crawlers._pattern_matches(pattern, path) is expected
+
+
+@pytest.mark.parametrize("body,blocked,partial", TRICKY)
+def test_root_verdict_is_rfc9309_and_identical_on_every_python(body, blocked, partial,
+                                                              monkeypatch):
+    text = "User-agent: GPTBot\n" + body
+    _, a = states(text)
+    t = tok(a, "GPTBot")
+    assert (t["root_blocked"], t["partial"]) == (blocked, partial), body
+    # simulate Python 3.11-3.13, whose stdlib parser lacks wildcards and longest-match
     monkeypatch.setattr(robots, "matcher_supports_wildcards", lambda: False)
-    s, a = states("User-agent: GPTBot\nDisallow: /*.pdf$\n")
-    assert tok(a, "GPTBot")["root_blocked"] is None
-    assert "not evaluated" in tok(a, "GPTBot")["state"]
-    assert s["training"] == "not evaluated"
+    monkeypatch.setattr(robots, "matcher_supports_longest_match", lambda: False)
+    _, b = states(text)
+    assert tok(b, "GPTBot") == t
+    assert "not evaluated" not in json.dumps(b)
+
+
+def test_html_instead_of_robots_txt_is_not_evaluated_and_says_why():
+    s, a = states("<!doctype html><html><body>Not found</body></html>")
+    assert set(s.values()) == {"not evaluated"}
+    assert "looks like an HTML page" in tok(a, "GPTBot")["state"]
+    assert "looks like an HTML page" in "\n".join(crawlers.format_text(a, {}))
+    assert states("# only comments\n")[0]["training"] == "not mentioned"      # parseable, empty
+
+
+def test_other_directives_between_user_agent_lines_do_not_split_a_group():
+    text = ("User-agent: GPTBot\nCrawl-delay: 5\nSitemap: https://s.example/s.xml\n"
+            "User-agent: ClaudeBot\nDisallow: /\n")
+    _, a = states(text)
+    assert tok(a, "GPTBot")["root_blocked"] is True and tok(a, "ClaudeBot")["root_blocked"] is True
+
+
+def test_mentioned_and_verdict_use_the_same_exact_token_match():
+    _, a = states("User-agent: Claude\nDisallow: /\n\nUser-agent: *\nAllow: /\n")
+    t = tok(a, "ClaudeBot")
+    assert t["mentioned"] is False and t["root_blocked"] is False
+    assert t["state"].startswith("no explicit group (follows *)")
+
+
+def test_vendor_fallbacks_are_labelled_not_silently_applied():
+    _, a = states("User-agent: Googlebot\nDisallow: /\n\nUser-agent: *\nAllow: /\n")
+    ap = tok(a, "Applebot")
+    assert ap["root_blocked"] is False and "falls back to Googlebot" in ap["state"]
+    assert "not applied" in ap["state"]
+    amz = tok(a, "Amzn-SearchBot")
+    assert "falls back to" in amz["state"] and "not applied" in amz["state"]
+    assert "falls back" not in tok(a, "GPTBot")["state"]
 
 
 def test_bom_and_crlf_are_handled():
@@ -212,7 +272,8 @@ def test_huge_robots_file_is_bounded_and_flagged():
     t0 = time.perf_counter()
     _, a = states(text)
     assert time.perf_counter() - t0 < 5
-    assert a["truncated"] is True
+    assert a["truncated"] is True and a["truncated_by"] == "bytes"
+    assert "500 KiB" in "\n".join(crawlers.format_text(a, {}))
     assert not tok(a, "GPTBot")["mentioned"]            # past the cap: not read, and said so
     assert len(crawlers.sanitize_robots(text)[0].encode()) <= crawlers.MAX_ROBOTS_BYTES
 
@@ -220,8 +281,13 @@ def test_huge_robots_file_is_bounded_and_flagged():
 def test_byte_cap_applies_even_when_the_line_count_is_small():
     text = ("# " + "x" * 998 + "\n") * 1500 + "User-agent: GPTBot\nDisallow: /\n"   # 1.5 MB
     _, a = states(text)
-    assert a["truncated"] is True and not tok(a, "GPTBot")["mentioned"]
-    assert states("User-agent: GPTBot\nDisallow: /\n")[1]["truncated"] is False
+    assert a["truncated"] is True and a["truncated_by"] == "bytes"
+    assert not tok(a, "GPTBot")["mentioned"]
+    ok = states("User-agent: GPTBot\nDisallow: /\n")[1]
+    assert ok["truncated"] is False and ok["truncated_by"] is None
+    # RFC 9309 asks for at least 500 KiB: a 400 KiB file with many short lines is read fully
+    many = "# c\n" * 100_000 + "User-agent: GPTBot\nDisallow: /\n"
+    assert tok(states(many)[1], "GPTBot")["root_blocked"] is True
 
 
 def test_many_user_agent_lines_are_bounded():
@@ -264,9 +330,8 @@ def test_mismatch_only_for_configured_categories():
     assert crawlers.intent_mismatches(states(every)[1], {"training": "block"}) == []
 
 
-def test_unevaluated_robots_never_produce_a_mismatch(monkeypatch):
-    monkeypatch.setattr(robots, "matcher_supports_wildcards", lambda: False)
-    _, a = states("User-agent: GPTBot\nDisallow: /*.pdf$\n")
+def test_unevaluated_robots_never_produce_a_mismatch():
+    _, a = states("<html>nope</html>")
     assert crawlers.intent_mismatches(a, {"training": "block"}) == []
 
 
@@ -280,7 +345,7 @@ def test_block_and_allow_groups_and_star_rules_are_copied_into_allow_groups():
     train = next(g for g in groups if "User-agent: GPTBot" in g)
     search = next(g for g in groups if "User-agent: OAI-SearchBot" in g)
     assert train.rstrip().endswith("Disallow: /")
-    assert "Disallow: /private/" in search and "Allow: /\n" not in search + "\n"
+    assert "Disallow: /private/" in search and search.rstrip().endswith("Allow: /")
     assert "ChatGPT-User" not in s                       # no choice for 'user': no rule
 
 
@@ -365,3 +430,59 @@ def test_unverified_markers_are_visible_in_text_and_json():
     ref = {t["token"]: t for t in d["reference"]}
     assert ref["Bingbot"]["verified"] is False
     assert d["table_checked_on"] == "2026-11-29" and d["table_verified"] is False
+
+
+# --- allow snippets must really allow, and merge warnings ---------------------------------------
+
+ORIGINALS = [
+    "User-agent: *\nDisallow: /private/\n",
+    "User-agent: *\nDisallow: /\n",
+    "User-agent: *\nDisallow: /\nAllow: /public/\n",
+    "User-agent: *\nAllow: /\n",
+    "",
+]
+
+
+@pytest.mark.parametrize("original", ORIGINALS)
+@pytest.mark.parametrize("choice", ["allow", "block"])
+def test_snippet_appended_to_robots_txt_matches_the_owners_choice(original, choice):
+    choices = {"training": choice, "search": choice, "user": choice}
+    snippet = crawlers.render_snippet(choices, original)
+    combined = original + "\n\n" + snippet
+    a = crawlers.analyse(combined)
+    assert crawlers.intent_mismatches(a, choices) == [], (original, choice)
+    for c in crawlers.CRAWLERS:
+        if c.scope != "ai":
+            continue
+        rp = RobotFileParser()
+        rp.parse(combined.splitlines())
+        if robots.matcher_supports_longest_match():      # stdlib is only RFC-correct on 3.14+
+            assert (not rp.can_fetch(c.token, "https://s.example/")) is (choice == "block")
+        v = robots.disallowed_urls(combined, ["https://s.example/"], c.token)
+        if v.evaluated:
+            assert bool(v.disallowed) is (choice == "block"), (c.token, original, choice)
+
+
+def test_allow_group_keeps_other_star_rules_and_explains_a_dropped_root_disallow():
+    original = "User-agent: *\nDisallow: /\nAllow: /public/\nDisallow: /tmp/\n"
+    s = crawlers.render_snippet({"search": "allow"}, original)
+    group = next(g for g in s.split("\n\n") if "User-agent: OAI-SearchBot" in g)
+    assert "Disallow: /tmp/" in group and "Allow: /public/" in group
+    assert "Disallow: /\n" not in group + "\n" and group.rstrip().endswith("Allow: /")
+    assert "disallows the whole site" in s and "NOT repeated" in s
+
+
+def test_snippet_warns_that_existing_groups_merge_and_names_them():
+    original = "User-agent: GPTBot\nDisallow: /*\n\nUser-agent: *\nAllow: /\n"
+    s = crawlers.render_snippet({"training": "allow"}, original)
+    assert "MERGE" in s and "GPTBot" in s.split("Existing groups")[1].splitlines()[0]
+    # and the merge really is a problem: re-analysis shows the old block still applies
+    combined = original + "\n\n" + s
+    assert crawlers.intent_mismatches(crawlers.analyse(combined), {"training": "allow"})
+    assert "Existing groups" not in crawlers.render_snippet({"training": "allow"}, "")
+
+
+def test_group_with_crawl_delay_between_user_agent_lines_in_the_snippet_original_still_ok():
+    original = "User-agent: *\nCrawl-delay: 2\nDisallow: /private/\n"
+    s = crawlers.render_snippet({"training": "allow"}, original)
+    assert "Crawl-delay" not in s          # only Allow/Disallow lines are copied

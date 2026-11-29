@@ -86,7 +86,7 @@ Two coverage tests (`tests/test_registry.py`) assert the registry and the emitti
 | `geo.facts-json.invalid` | `facts-json` | error | `templated` |  |
 | `geo.facts.forbidden` | `facts-json` | error | `infrastructure` |  |
 | `geo.facts.missing` | `facts-json` | error | `templated` |  |
-| `geo.llms-full.forbidden` | `llms-full` | info | `infrastructure` |  |
+| `geo.llms-full (not a ranking or citation lever).forbidden` | `llms-full` | info | `infrastructure` |  |
 | `geo.llms-full.missing` | `llms-full` | info | `templated` | [experimental] |
 | `geo.llms.missing` | `llms-txt` | info | `templated` | [experimental] llms.txt: never a ranking or citation lever |
 

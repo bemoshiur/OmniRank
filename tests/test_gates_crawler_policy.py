@@ -44,7 +44,32 @@ def test_every_family_id_is_registered_advisory_and_never_error():
         e = REGISTRY[i]
         assert e.gate == "crawler-policy" and e.layer == "geo" and e.tier == "advisory"
         assert e.severity == ("warning" if i.endswith("mismatch") else "info")
-    assert "crawler-policy" in SCORING_GATES_BY_LAYER["geo"]       # only via the mismatch warning
+    # crawler-policy never enters the scoring surface
+    assert "crawler-policy" not in SCORING_GATES_BY_LAYER["geo"]
+
+
+def test_geo_scoring_weights_are_exactly_what_they_were_before_the_reframing():
+    from omnirank.registry import scoring_gate_count
+    from omnirank.report import Finding, Report
+
+    # the geo divisor keeps its pre-change value (5 gates), so facts-json keeps its weight
+    assert scoring_gate_count("geo") == 5
+
+    def geo_score(*pairs):
+        r = Report(site="x", kind="audit")
+        r.layers_run.add("geo")
+        for fid, sev, gate in pairs:
+            r.add(Finding(id=fid, severity=sev, layer="geo", url="u", gate=gate,
+                          observed="o", expected="e", fix="f"))
+        return r.score()["geo"]
+
+    assert geo_score(("geo.facts.missing", "error", "facts-json")) == 87      # 13 points, as before
+    assert geo_score(("geo.llms.missing", "info", "llms-txt"),
+                     ("geo.llms-full.missing", "info", "llms-full"),
+                     ("geo.ai-allowlist.missing", "info", "ai-allowlist")) == 100
+    mm = ("geo.crawler-policy.mismatch", "warning", "crawler-policy")
+    assert geo_score(mm) == 96                                                 # 3 raw / 75 -> 4 points
+    assert geo_score(mm, ("geo.facts.missing", "error", "facts-json")) == 83
 
 
 @respx.mock
@@ -110,11 +135,21 @@ def test_unreadable_robots_txt_is_not_evaluated_not_a_pass():
 
 
 @respx.mock
-def test_unsupported_matcher_is_recorded_and_makes_no_mismatch(monkeypatch):
-    from omnirank import robots
-    monkeypatch.setattr(robots, "matcher_supports_wildcards", lambda: False)
-    r = run(robots_text="User-agent: GPTBot\nDisallow: /*.pdf$\n", policy={"training": "block"})
+def test_unparseable_robots_txt_is_not_evaluated_says_why_and_makes_no_mismatch():
+    r = run(robots_text="<!doctype html><html>app shell</html>", policy={"training": "block"})
     assert not [f for f in r.findings if f.id.endswith("mismatch")]
+    assert all("looks like an HTML page" in f.observed for f in r.findings)
+
+
+@respx.mock
+def test_old_python_gives_the_same_findings(monkeypatch):
+    from omnirank import robots
+    text = "User-agent: GPTBot\nDisallow: /*.pdf$\nAllow: /docs/\nDisallow: /docs/x\n"
+    a = [f.observed for f in run(robots_text=text, policy={"training": "block"}).findings]
+    monkeypatch.setattr(robots, "matcher_supports_wildcards", lambda: False)
+    monkeypatch.setattr(robots, "matcher_supports_longest_match", lambda: False)
+    b = [f.observed for f in run(robots_text=text, policy={"training": "block"}).findings]
+    assert a == b and not any("not evaluated" in x for x in b)
 
 
 # --- through the sweep ---------------------------------------------------------------------------
@@ -230,3 +265,20 @@ def test_mcp_and_json_forms_show_the_flag_ids_are_in_the_report_schema_pattern()
     pat = json.loads((ROOT / "schemas/report.schema.json").read_text())[
         "properties"]["findings"]["items"]["properties"]["id"]["pattern"]
     assert all(re.fullmatch(pat, i) for i in FAMILY)
+
+
+def test_legacy_allow_ai_flag_is_deprecated_everywhere_and_never_read():
+    for p in ("schemas/omnirank.config.schema.json",
+              "scripts/py/omnirank/schemas/omnirank.config.schema.json"):
+        d = json.loads((ROOT / p).read_text())["properties"]["crawlers"]["properties"]
+        assert "crawlerPolicy" in d["allowAI"]["description"]
+        assert d["allowAI"]["deprecated"] is True
+    tpl = json.loads((ROOT / "templates/omnirank.config.example.json").read_text())
+    assert "allowAI" not in tpl.get("crawlers", {})
+    for doc in ("docs/configuration.md", "docs/wiki/Configuration-Reference.md"):
+        text = (ROOT / doc).read_text()
+        assert "crawlerPolicy" in text and "deprecated" in text.lower()
+    # the flag has no effect: only crawlerPolicy is read
+    c = Config({"site": {"name": "X", "url": SITE, "entityType": "Organization"},
+                "crawlers": {"allowAI": True}})
+    assert c.crawler_policy == {}

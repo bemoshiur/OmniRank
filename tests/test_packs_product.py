@@ -456,13 +456,13 @@ def test_blanket_disallow_is_flagged_as_blocking_search_engines_too(tmp_path):
     assert "Googlebot" in f[0].message
 
 
-def test_unevaluable_robots_rules_are_reported_not_guessed(tmp_path, monkeypatch):
+def test_wildcard_rules_are_evaluated_identically_on_old_pythons(tmp_path, monkeypatch):
     from omnirank import robots
     monkeypatch.setattr(robots, "matcher_supports_wildcards", lambda: False)
     rep = run_product(make(tmp_path, {"package.json": '{"name": "x"}',
                                       "robots.txt": "User-agent: GPTBot\nDisallow: /*.pdf$\n"}))
     states = {t["token"]: t["state"] for c in rep.crawlers["categories"] for t in c["tokens"]}
-    assert states["GPTBot"].startswith("not evaluated")
+    assert states["GPTBot"] == "explicit group; site root allowed (some paths disallowed)"
 
 
 def test_no_robots_file_is_stated_not_assumed(tmp_path):
@@ -632,7 +632,11 @@ def test_cli_snippet_uses_the_real_robots_txt_of_the_project(tmp_path):
                            "robots.txt": "User-agent: *\nDisallow: /private/\n"})
     rep = run_product(root, choices={"search": "allow"})
     assert "Disallow: /private/" in rep.snippet
-    assert "\nAllow: /\n" not in rep.snippet.split("User-agent: OAI-SearchBot")[1]
+    # a bare `Allow: /` is only safe because the longer Disallow rule beats it (RFC 9309)
+    from omnirank import crawlers
+    a = crawlers.analyse("User-agent: *\nDisallow: /private/\n\n" + rep.snippet)
+    oai = next(t for c in a["categories"] for t in c["tokens"] if t["token"] == "OAI-SearchBot")
+    assert oai["root_blocked"] is False and oai["partial"] is True
 
 
 def test_llms_preview_never_invents_a_licence_statement(tmp_path):
