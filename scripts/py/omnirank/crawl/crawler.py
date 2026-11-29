@@ -18,19 +18,29 @@ from dataclasses import asdict, dataclass, field
 import httpx
 
 from ..mcp_server import EgressPolicy, PolicyError
-from .custom import Extractor, RegexRunner, run_css, run_xpath
+from .custom import Extractor, ExtractRunner
 from .fetcher import Fetcher, RateLimiter, Response
-from .parse import parse_page, soup_of
-from .render import Renderer
+from .parse import parse_page
+from .render import Renderer, SubrequestGuard
 from .robotsgate import MAX_ROBOTS_BYTES, RobotsGate
 from .sitemap import SitemapResult, collect
 from .text import clean
 from .urls import host_of, normalize, origin, same_site
 
 HTML_TYPES = ("text/html", "application/xhtml+xml")
-MAX_REGEX_TIMEOUTS = 3
+MAX_EXTRACT_TIMEOUTS = 3
 EXTERNAL_MAX_BYTES = 65536
 MAX_EXTERNAL_TOTAL = 200
+MAX_LINKS_TOTAL = 200_000          # links kept for the report (discovery is not cut)
+MAX_ROBOTS_REDIRECTS = 5           # RFC 9309 2.3.1.2
+
+
+class CrawlAborted(Exception):
+    """An unexpected error stopped the crawl; ``result`` holds what was gathered."""
+
+    def __init__(self, result, error: BaseException):
+        super().__init__(str(error))
+        self.result, self.error = result, error
 
 
 class CrawlError(Exception):
@@ -87,13 +97,16 @@ class CrawlResult:
     exhausted: str | None = None
     bytes_downloaded: int = 0
     rendered: bool = False
+    links_truncated: bool = False
+    content_hashes: dict[str, str] = field(default_factory=dict)
+    aborted: str | None = None
 
 
 def crawl(cfg: CrawlConfig, *, transport: httpx.BaseTransport, policy: EgressPolicy,
           renderer: Renderer | None = None, extractors: Iterable[Extractor] = (),
           sleep: Callable[[float], None] = time.sleep,
           now: Callable[[], float] = time.monotonic,
-          regex_budget: float = 2.0) -> CrawlResult:
+          extract_budget: float = 2.0) -> CrawlResult:
     start = normalize(cfg.start_url)
     if start is None:
         raise CrawlError("the start URL must be an absolute http(s) URL without user info")
@@ -102,16 +115,21 @@ def crawl(cfg: CrawlConfig, *, transport: httpx.BaseTransport, policy: EgressPol
     except PolicyError as exc:
         raise CrawlError(str(exc)) from None
     run = _Crawl(cfg, start, transport, policy, renderer, list(extractors), sleep, now,
-                 regex_budget)
+                 extract_budget)
     try:
         return run.run()
+    except Exception as exc:  # keep what was crawled; re-raised as CrawlAborted
+        if run.result is None:
+            raise
+        run.result.aborted = clean(f"{type(exc).__name__}: {exc}", 300)
+        raise CrawlAborted(run.result, exc) from exc
     finally:
         run.close()
 
 
 class _Crawl:
     def __init__(self, cfg, start, transport, policy, renderer, extractors, sleep, now,
-                 regex_budget):
+                 extract_budget):
         self.cfg, self.start, self.renderer, self.extractors = cfg, start, renderer, extractors
         self.now = now
         self.deadline = now() + cfg.max_seconds
@@ -119,9 +137,9 @@ class _Crawl:
         self.fetcher = Fetcher(transport, policy, limiter=self.limiter,
                                max_bytes=cfg.max_page_bytes, timeout=cfg.timeout)
         self.site_host = host_of(start)
-        self.regex = RegexRunner(regex_budget) if any(e.kind == "regex" for e in extractors) \
-            else None
-        self.regex_timeouts: dict[str, int] = {}
+        self.extract_runner = ExtractRunner(extract_budget) if extractors else None
+        self.extract_timeouts: dict[str, int] = {}
+        self.locations: dict[str, str] = {}      # raw Location header per 3xx URL
         self.result: CrawlResult | None = None
         self.gate: RobotsGate | None = None
         self.queued: set[str] = set()
@@ -129,8 +147,8 @@ class _Crawl:
 
     def close(self) -> None:
         self.fetcher.close()
-        if self.regex is not None:
-            self.regex.close()
+        if self.extract_runner is not None:
+            self.extract_runner.close()
 
     # --- requests -------------------------------------------------------------------
 
@@ -143,14 +161,7 @@ class _Crawl:
             with self.lock:
                 res.exhausted = res.exhausted or "time"
             return None
-        if max_bytes is not None and max_bytes != self.fetcher.max_bytes:
-            saved, self.fetcher.max_bytes = self.fetcher.max_bytes, max_bytes
-            try:
-                resp = self.fetcher.get(url)
-            finally:
-                self.fetcher.max_bytes = saved
-        else:
-            resp = self.fetcher.get(url)
+        resp = self.fetcher.get(url, max_bytes)
         with self.lock:                    # _get runs in worker threads
             res.bytes_downloaded += len(resp.body)
             if res.bytes_downloaded > self.cfg.max_total_bytes:
@@ -166,12 +177,10 @@ class _Crawl:
             start_url=start, site_host=self.site_host,
             config={k: v for k, v in asdict(cfg).items() if k != "start_url"},
             robots={}, sitemap=SitemapResult(), rendered=self.renderer is not None)
-        robots_resp = self._get(f"{site}/robots.txt", MAX_ROBOTS_BYTES)
-        if robots_resp is None:
-            self.gate = RobotsGate.from_response(0, "")
-        else:
-            self.gate = RobotsGate.from_response(robots_resp.status, robots_resp.text())
+        self.gate = self._robots(f"{site}/robots.txt")
         res.robots = self.gate.to_dict()
+        if self.renderer is not None and hasattr(self.renderer, "bind"):
+            self.renderer.bind(SubrequestGuard(self._subfetch, self.site_host))
         if self.gate.crawl_delay and self.gate.crawl_delay > self.limiter.interval:
             self.limiter.interval = self.gate.crawl_delay
 
@@ -190,6 +199,48 @@ class _Crawl:
         if cfg.check_external:
             self._check_external()
         return res
+
+    def _robots(self, url: str) -> RobotsGate:
+        """Fetch robots.txt, following up to 5 redirects (RFC 9309 2.3.1.2). Every hop goes
+        through the egress policy; hops may leave the host (the RFC allows it) and the
+        rules still apply to the crawled site. A loop or more than 5 hops = "unavailable"
+        (allow all, 2.3.1.3); a refused or failed hop = "unreachable" (disallow all)."""
+        seen = [url]
+        hops: list[str] = []
+        current = url
+        while True:
+            resp = self._get(current, MAX_ROBOTS_BYTES)
+            if resp is None or resp.status == 0:
+                gate = RobotsGate.from_response(0, "")
+                gate.reason = "unreachable" if resp is None or not resp.blocked \
+                    else "redirect-refused-by-egress-policy"
+                break
+            if not 300 <= resp.status < 400:
+                gate = RobotsGate.from_response(resp.status, resp.text())
+                break
+            nxt = normalize(resp.headers.get("location", ""), current)
+            if nxt is None or nxt in seen or len(hops) >= MAX_ROBOTS_REDIRECTS:
+                gate = RobotsGate.from_response(404, "")
+                gate.reason = ("invalid-redirect" if nxt is None else
+                               "redirect-loop" if nxt in seen else "too-many-redirects")
+                break
+            hops.append(nxt)
+            seen.append(nxt)
+            current = nxt
+        gate.redirects = hops
+        return gate
+
+    def _subfetch(self, url: str) -> Response | None:
+        """A browser sub-request, fetched by the crawl itself (egress policy incl. the
+        connect-time check, rate limit, byte cap, robots.txt); never follows redirects."""
+        target = normalize(url)
+        if target is None or not same_site(target, self.site_host) or \
+                not self.gate.allowed(target):
+            return None
+        resp = self._get(target)
+        if resp is None or resp.status == 0:
+            return None
+        return resp
 
     def _get_or_empty(self, url: str, max_bytes: int) -> Response:
         resp = self._get(url, max_bytes)
@@ -256,11 +307,14 @@ class _Crawl:
             if "x-robots-tag" in resp.headers else None,
             "location": clean(resp.headers["location"], 2048)
             if 300 <= resp.status < 400 and "location" in resp.headers else None,
+            "skipped": resp.skipped,
             "parsed": False, "title": None, "h1": [], "description": None,
             "canonical": None, "meta_robots": None, "hreflang": [], "word_count": None,
             "images_missing_alt": [], "images_missing_dimensions": [], "redirect": None,
         }
         res.records[url] = rec
+        if 300 <= resp.status < 400 and "location" in resp.headers:
+            self.locations[url] = resp.headers["location"]
         if not (200 <= resp.status < 300 and resp.content_type in HTML_TYPES
                 and not resp.truncated and resp.body):
             return []
@@ -281,41 +335,46 @@ class _Crawl:
                    images_missing_alt=info.images_missing_alt,
                    images_missing_dimensions=info.images_missing_dimensions)
         res.tokens[url] = info.tokens
+        res.content_hashes[url] = info.content_hash
         if self.extractors:
             self._extract(rec, rendered_html)
         page_nofollow = any(t in ("nofollow", "none") for t in robots_directives(rec))
         followable = []
         for link in info.links:
             internal = same_site(link.target, self.site_host)
-            res.links.append({"source": url, "target": link.target, "text": link.text,
-                              "rel": link.rel, "internal": internal})
+            if len(res.links) < MAX_LINKS_TOTAL:
+                res.links.append({"source": url, "target": link.target, "text": link.text,
+                                  "rel": link.rel, "internal": internal})
+            else:
+                res.links_truncated = True
             if internal and not page_nofollow and "nofollow" not in link.rel:
                 followable.append(link.target)
+        # hreflang alternates on this site are crawled too, so they can be checked
+        followable += [a["href"] for a in info.hreflang
+                       if a["href"] and same_site(a["href"], self.site_host)]
+        if info.canonical and same_site(info.canonical, self.site_host):
+            followable.append(info.canonical)     # so the canonical target can be checked
         return followable
 
     def _extract(self, rec: dict, html: str) -> None:
+        """CSS, XPath and regex all run in the killable worker with a per-page budget."""
         values: dict = {}
         errors: dict = {}
-        soup = None
         for ex in self.extractors:
+            if self.extract_timeouts.get(ex.name, 0) >= MAX_EXTRACT_TIMEOUTS:
+                values[ex.name] = None
+                errors[ex.name] = "disabled-after-timeouts"
+                continue
             try:
-                if ex.kind == "css":
-                    soup = soup or soup_of(html)
-                    values[ex.name] = run_css(ex.expr, soup)
-                elif ex.kind == "xpath":
-                    values[ex.name] = run_xpath(ex.expr, html)
-                elif self.regex_timeouts.get(ex.name, 0) >= MAX_REGEX_TIMEOUTS:
-                    values[ex.name] = None
-                    errors[ex.name] = "disabled-after-timeouts"
-                else:
-                    found = self.regex.findall(ex.expr, html)
-                    values[ex.name] = found
-                    if found is None:
-                        errors[ex.name] = "timeout"
-                        self.regex_timeouts[ex.name] = self.regex_timeouts.get(ex.name, 0) + 1
-            except Exception as exc:  # noqa: BLE001 - an expression error on one page only
+                found = self.extract_runner.run(ex.kind, ex.expr, html)
+            except RuntimeError as exc:
                 values[ex.name] = None
                 errors[ex.name] = clean(exc, 120)
+                continue
+            values[ex.name] = found
+            if found is None:
+                errors[ex.name] = "timeout"
+                self.extract_timeouts[ex.name] = self.extract_timeouts.get(ex.name, 0) + 1
         rec["extract"] = values
         if errors:
             rec["extract_errors"] = errors
@@ -326,7 +385,7 @@ class _Crawl:
         """Follow ``url``'s redirect chain hop by hop, re-validating every hop."""
         res, cfg = self.result, self.cfg
         chain = [{"url": url, "status": resp.status}]
-        current, location = url, resp.headers.get("location")
+        current, location = url, self.locations.get(url)
         result, final, hops, targets = "ok", url, 0, []
         while True:
             if not location:
@@ -370,7 +429,7 @@ class _Crawl:
             chain.append({"url": nxt, "status": rec["status"]})
             if not 300 <= rec["status"] < 400:
                 break
-            current, location = nxt, rec["location"]
+            current, location = nxt, self.locations.get(nxt)
         res.records[url]["redirect"] = {"chain": chain, "hops": hops, "result": result,
                                         "final_url": final}
         return targets

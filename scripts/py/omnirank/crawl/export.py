@@ -19,15 +19,21 @@ PAGE_COLUMNS = ["url", "status", "content_type", "source", "depth", "in_degree",
                 "images_missing_dimensions", "truncated", "error", "extract"]
 ISSUE_COLUMNS = ["id", "severity", "url", "observed", "expected", "fix", "evidence",
                  "heuristic"]
-_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+_FORMULA = ("=", "+", "-", "@", "\uff1d", "\uff0b", "\uff0d", "\uff20")   # + fullwidth
+_LEADING = " \t\r\n\x0b\x0c\u00a0\u3000"
 
 
 def safe_cell(value: object) -> str:
+    """A spreadsheet must not read the cell as a formula: prefix ``'`` when the first
+    non-blank character is ``= + - @`` (or their fullwidth forms), or the cell starts
+    with a tab or carriage return."""
     if value is None:
         return ""
     text = value if isinstance(value, str) else (
         json.dumps(value, ensure_ascii=False) if isinstance(value, list | dict) else str(value))
-    return "'" + text if text.startswith(_FORMULA) else text
+    if text.startswith(("\t", "\r")) or text.lstrip(_LEADING).startswith(_FORMULA):
+        return "'" + text
+    return text
 
 
 def _csv(rows: list[dict], columns: list[str]) -> str:

@@ -17,7 +17,7 @@ def fake_net(monkeypatch):
     transport = SiteTransport(build_site())
     monkeypatch.setattr(runner, "_make_transport", lambda policy: transport)
     monkeypatch.setattr(runner, "_make_policy",
-                        lambda allow_private: EgressPolicy(allow_private=allow_private,
+                        lambda allow_private, **kw: EgressPolicy(allow_private=allow_private,
                                                            resolver=public_resolver))
     monkeypatch.setattr(runner, "_sleep", lambda s: None)
     return transport
@@ -85,7 +85,7 @@ def test_render_without_playwright_exits_two_with_guidance(tmp_path, monkeypatch
     monkeypatch.setattr(importlib.util, "find_spec",
                         lambda name, *a: None if name == "playwright" else real(name, *a))
     monkeypatch.chdir(tmp_path)
-    assert cli.main(["crawl", f"{HOST}/", "--render"]) == 2
+    assert cli.main(["crawl", f"{HOST}/", "--render", "--render-trusted-site"]) == 2
     err = capsys.readouterr().err
     assert "pip install playwright" in err and "playwright install chromium" in err
     assert fake_net.requests == []
@@ -103,7 +103,7 @@ def test_unreachable_start_page_exits_one(tmp_path, monkeypatch, capsys):
     transport = SiteTransport({"/robots.txt": (404, {}, "")})
     monkeypatch.setattr(runner, "_make_transport", lambda policy: transport)
     monkeypatch.setattr(runner, "_make_policy",
-                        lambda allow_private: EgressPolicy(resolver=public_resolver))
+                        lambda allow_private, **kw: EgressPolicy(resolver=public_resolver))
     monkeypatch.setattr(runner, "_sleep", lambda s: None)
     monkeypatch.chdir(tmp_path)
     assert cli.main(["crawl", f"{HOST}/", "--out", "o"]) == 1

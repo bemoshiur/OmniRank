@@ -140,24 +140,22 @@ def test_robots_404_means_crawl_everything():
     assert report["summary"]["pages_fetched"] == 2
 
 
-def test_unevaluable_robots_rules_are_applied_conservatively(monkeypatch):
-    from omnirank import robots
-    monkeypatch.setattr(robots, "matcher_supports_longest_match", lambda: False)
-    monkeypatch.setattr(robots, "matcher_supports_wildcards", lambda: False)
+def test_robots_rules_use_rfc9309_matching_on_every_python():
+    # The stdlib matcher on 3.11-3.13 is first-match without wildcards; the crawl gate
+    # implements RFC 9309 itself (longest match, Allow wins ties, '*', '$').
     t = SiteTransport({
         "/robots.txt": (200, {}, ("User-agent: *\nDisallow: /docs/\nAllow: /docs/pub/\n"
                                   "Disallow: /*.pdf$\n")),
-        "/": (200, HTML, ("<a href='/docs/pub/a'>a</a><a href='/f.pdf'>f</a>"
-                         "<a href='/f.pdfx'>g</a>")),
-        "/docs/pub/a": (200, HTML, "a"), "/f.pdf": (200, HTML, "f"),
-        "/f.pdfx": (200, HTML, "g")})
+        "/": (200, HTML, ("<a href='/docs/pub/a'>a</a><a href='/docs/x'>x</a>"
+                         "<a href='/f.pdf'>f</a><a href='/f.pdfx'>g</a>")),
+        "/docs/pub/a": (200, HTML, "a"), "/docs/x": (200, HTML, "x"),
+        "/f.pdf": (200, HTML, "f"), "/f.pdfx": (200, HTML, "g")})
     report = build_report(_run(t))
-    # Without a trustworthy longest-match matcher every Disallow wins (over-blocking is
-    # the polite direction); '*' and '$' are still honoured.
-    assert "site.test/docs/pub/a" not in t.requests
+    assert "site.test/docs/pub/a" in t.requests
+    assert "site.test/docs/x" not in t.requests
     assert "site.test/f.pdf" not in t.requests
     assert "site.test/f.pdfx" in t.requests
-    assert report["robots"]["mode"] == "conservative"
+    assert report["robots"]["mode"] == "rfc9309"
 
 
 def test_crawl_delay_from_robots_is_honoured():

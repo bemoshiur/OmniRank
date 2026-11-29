@@ -15,11 +15,12 @@ import time
 from pathlib import Path
 
 from ..mcp_server import EgressPolicy, GuardedTransport
+from ..packs.xmlsafe import MAX_XML_BYTES
 from .analyze import build_report
-from .crawler import CrawlConfig, CrawlError, crawl
+from .crawler import CrawlAborted, CrawlConfig, CrawlError, crawl
 from .custom import ExtractError, parse_extractor
 from .export import to_csv_issues, to_csv_pages, to_sarif_report
-from .render import RenderUnavailable, playwright_renderer
+from .render import TRUSTED_HINT, RenderUnavailable, playwright_renderer
 from .text import clean
 
 DEFAULT_OUT = ".omnirank/crawl"
@@ -29,10 +30,14 @@ class OutputError(Exception):
     pass
 
 
-def _make_policy(allow_private: bool) -> EgressPolicy:
-    # The transport's own body cap is set to the largest --max-page-bytes so the crawl's
-    # per-page cap (which records "truncated" instead of an error) is the one that applies.
-    return EgressPolicy(allow_private=allow_private, max_response_bytes=50_000_001)
+def _make_policy(allow_private: bool, *, max_bytes: int = 5_000_000,
+                 timeout: float = 15.0) -> EgressPolicy:
+    # The transport's own caps follow the crawl's: raw body bytes = the largest
+    # per-request limit (pages, or sitemaps at 5 MB) and the whole-request deadline =
+    # --timeout. The crawl's fetcher applies the exact per-request cap on top.
+    return EgressPolicy(allow_private=allow_private,
+                        max_response_bytes=max(max_bytes, MAX_XML_BYTES),
+                        fetch_deadline=min(float(timeout), 300.0))
 
 
 def _make_transport(policy: EgressPolicy):
@@ -78,7 +83,11 @@ def add_parser(sub) -> None:
     p.add_argument("--depth", type=_bounded_int(0, 100), default=10, metavar="N",
                    help="Maximum link depth from the start URL (default 10)")
     p.add_argument("--render", action="store_true",
-                   help="Render pages with JavaScript (needs the optional Playwright package)")
+                   help="Render pages with JavaScript (needs the optional Playwright package "
+                        "and --render-trusted-site)")
+    p.add_argument("--render-trusted-site", action="store_true",
+                   help="Confirm you trust the site enough to run its JavaScript in a "
+                        "headless browser (required with --render; see docs/crawl.md)")
     p.add_argument("--extract", action="append", default=[], metavar="NAME=KIND:EXPR",
                    help="Custom extraction: name=css:SELECTOR, name=xpath:EXPR or "
                         "name=regex:PATTERN (repeatable)")
@@ -107,9 +116,9 @@ def add_parser(sub) -> None:
                         "--external-per-host per host, 200 in total)")
     p.add_argument("--external-per-host", type=_bounded_int(1, 100), default=5, metavar="N",
                    help="External URLs checked per host (default 5)")
-    p.add_argument("--regex-budget", type=_bounded_float(0.1, 60), default=2.0,
-                   metavar="SECONDS", help="Time limit for each regex extraction on one page "
-                                           "(default 2)")
+    p.add_argument("--extract-budget", type=_bounded_float(0.1, 60), default=2.0,
+                   metavar="SECONDS", help="Time limit for each --extract expression on one "
+                                           "page (default 2)")
     p.add_argument("--allow-private-network", action="store_true",
                    help="Allow loopback/private/link-local addresses (local development only)")
 
@@ -227,24 +236,42 @@ def run_crawl(args: argparse.Namespace) -> int:
     except (OutputError, ExtractError, ValueError, OSError) as exc:
         return fail(str(exc))
 
-    policy = _make_policy(args.allow_private_network)
+    if args.render and not args.render_trusted_site:
+        return fail(TRUSTED_HINT)
+    policy = _make_policy(args.allow_private_network, max_bytes=args.max_page_bytes,
+                          timeout=args.timeout)
     renderer = None
     if args.render:
         try:
-            renderer = playwright_renderer(policy, timeout=args.timeout)
+            renderer = playwright_renderer(timeout=args.timeout)
         except RenderUnavailable as exc:
             return fail(str(exc))
+        except Exception as exc:  # noqa: BLE001 - a browser that will not start
+            return fail(f"the browser for --render did not start: {exc}")
+    aborted = None
     try:
         result = crawl(cfg, transport=_make_transport(policy), policy=policy,
                        renderer=renderer, extractors=extractors, sleep=_sleep,
-                       regex_budget=args.regex_budget)
+                       extract_budget=args.extract_budget)
     except CrawlError as exc:
         return fail(str(exc))
+    except CrawlAborted as exc:
+        result, aborted = exc.result, exc.result.aborted
+    except Exception as exc:  # noqa: BLE001 - never a traceback for a crawl failure
+        return fail(f"the crawl stopped by an unexpected error before any page was "
+                    f"recorded ({type(exc).__name__}: {exc})", 1)
     finally:
         if renderer is not None:
-            renderer.close()
+            try:
+                renderer.close()
+            except Exception:  # noqa: BLE001, S110 - closing a broken browser must not mask results
+                pass
 
-    report = build_report(result)
+    try:
+        report = build_report(result)
+    except Exception as exc:  # noqa: BLE001 - report the failure, not a traceback
+        return fail(f"the crawl finished but the report could not be built "
+                    f"({type(exc).__name__}: {exc})", 1)
     try:
         written = _write_outputs(_out_dir(args.out, create=True), report, args.format)
     except (OutputError, OSError) as exc:
@@ -253,6 +280,9 @@ def run_crawl(args: argparse.Namespace) -> int:
         print(line)
     for path in written:
         print(f"  report: {path}")
+    if aborted:
+        return fail(f"the crawl stopped by an unexpected error ({aborted}); the report "
+                    "covers what was crawled before it", 1)
 
     start = result.records.get(result.start_url)
     if start is None:
