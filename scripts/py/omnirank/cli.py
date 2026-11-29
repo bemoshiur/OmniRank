@@ -638,6 +638,8 @@ def _build_parser() -> argparse.ArgumentParser:
     add_cms_parsers(sub)
     from .scanner.cli import add_parser as add_scanner_parser
     add_scanner_parser(sub)
+    from .crawl.runner import add_parser as add_crawl_parser
+    add_crawl_parser(sub)
     return parser
 
 
@@ -700,6 +702,11 @@ def main(argv: list[str] | None = None) -> int:
         from .mcp_server import run_cli
 
         return run_cli(args)
+
+    if args.command == "crawl":
+        from .crawl.runner import run_crawl
+
+        return run_crawl(args)
 
     if args.command in {"report", "monitor", "portfolio"}:
         from .report_cmd.runner import run_command
