@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidence and limits of OmniRank scores</title>
+<meta name="description" content="What OmniRank claims and does not claim: evidence tags, why llms.txt is not a ranking lever, why there is no single AI score, and what is still unverified.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://bemoshiur.github.io/OmniRank/evidence-and-limits.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Evidence and limits of OmniRank scores">
+<meta property="og:description" content="What OmniRank claims and does not claim: evidence tags, why llms.txt is not a ranking lever, why there is no single AI score, and what is still unverified.">
+<meta property="og:url" content="https://bemoshiur.github.io/OmniRank/evidence-and-limits.html">
+<meta property="og:image" content="https://bemoshiur.github.io/OmniRank/assets/og.png">
+<link rel="stylesheet" href="assets/style.css">
+<!-- omnirank:jsonld:start -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "name": "OmniRank",
+      "url": "https://bemoshiur.github.io/OmniRank/",
+      "@id": "https://bemoshiur.github.io/OmniRank/#organization",
+      "sameAs": [
+        "https://github.com/bemoshiur/OmniRank"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "name": "OmniRank",
+      "url": "https://bemoshiur.github.io/OmniRank/",
+      "@id": "https://bemoshiur.github.io/OmniRank/#website",
+      "publisher": {
+        "@id": "https://bemoshiur.github.io/OmniRank/#organization"
+      }
+    },
+    {
+      "@type": "WebPage",
+      "url": "https://bemoshiur.github.io/OmniRank/evidence-and-limits.html",
+      "@id": "https://bemoshiur.github.io/OmniRank/evidence-and-limits.html#webpage",
+      "name": "Evidence and limits of OmniRank scores",
+      "description": "What OmniRank claims and does not claim: evidence tags, why llms.txt is not a ranking lever, why there is no single AI score, and what is still unverified.",
+      "inLanguage": "en",
+      "isPartOf": {
+        "@id": "https://bemoshiur.github.io/OmniRank/#website"
+      }
+    }
+  ]
+}
+</script>
+<!-- omnirank:jsonld:end -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+<a class="brand" href="index.html">OmniRank</a>
+<nav aria-label="Site"><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="seo-for-claude-code.html">SEO for Claude Code</a></li>
+<li><a href="schema-org-generator.html">Schema.org generator</a></li>
+<li><a href="aeo-checklist.html">AEO checklist</a></li>
+<li><a href="evidence-and-limits.html" aria-current="page">Evidence and limits</a></li>
+<li><a href="comparison.html">Comparison</a></li>
+<li><a href="cost-comparison.html">Cost comparison</a></li>
+<li><a href="state-of-geo.html">State of GEO</a></li>
+<li><a href="faq.html">FAQ</a></li>
+</ul></nav>
+</header>
+<main id="main">
+<h1>Evidence and limits</h1>
+<div class="answer-block">OmniRank labels every check by how strong its evidence is: standard, guideline, correlational or experimental. It reports separate layer scores, not one blended AI number, and it never promises a rank, traffic or a citation. Several parts of the project are untested against real accounts, and this page lists them.</div>
+<h2>Evidence tags</h2>
+<table>
+<thead><tr><th scope="col">Tag</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row">standard</th><td>Defined by a specification, such as valid JSON-LD or a valid sitemap</td></tr>
+<tr><th scope="row">guideline</th><td>Follows a search engine's published guidance, which can change</td></tr>
+<tr><th scope="row">correlational</th><td>Associated with outcomes in observational studies; causation is not shown</td></tr>
+<tr><th scope="row">experimental</th><td>A heuristic without a cited study</td></tr>
+</tbody></table>
+<h2>What we do not claim</h2>
+<ul>
+<li>That schema increases AI citations. An <a href="https://ahrefs.com/blog/schema-ai-citations/">Ahrefs study of 1,885 pages</a> (published 2026-05-11, page checked on 2026-11-29) found no major uplift in citations on any platform. It is a vendor study, not peer reviewed.</li>
+<li>That <code>llms.txt</code> increases citations or ranking. The file <code>llms.txt</code> on this site is marked <code>[experimental]</code>: a developer and agent convenience, never a ranking lever. Google's <a href="https://developers.google.com/search/docs/appearance/ai-features">AI features documentation</a> (checked on 2026-11-29) says you do not need new machine readable files or AI text files to appear in those features. It does not name llms.txt. The narrower claim that Google Search does not use llms.txt comes from press summaries of statements by Google staff, which this project has not verified against a primary source.</li>
+<li>That FAQ markup gives rich results. They ended on 7 May 2026.</li>
+<li>Any guaranteed rank, traffic or AI citation, and any single blended score across engines.</li>
+</ul>
+<p>The headline number is called readiness: how many checkable signals are in place. It is not a rank.</p>
+<h2>Known limits</h2>
+<ul>
+<li><strong>Pages deployment is UNVERIFIED.</strong> The site's canonical address is <code>https://bemoshiur.github.io/OmniRank/</code>, derived from the repository address. Nobody has confirmed that GitHub Pages is enabled.</li>
+<li><strong>Local scoring.</strong> The site was scored by running OmniRank's own sweep against these files in a test, with a stand-in for the web server. Headers that only a live server can send, such as HSTS, were not observed.</li>
+<li><strong>robots.txt location.</strong> A project site lives under a path, but crawlers read <code>robots.txt</code> only at the host root, which this repository does not control. The copy here documents intent.</li>
+<li><strong>Real accounts.</strong> Connectors and the AI-answer tracker are tested with mocks. Smoke tests against real accounts are not done.</li>
+<li><strong>Tracker sampling.</strong> The tracker samples model answers through APIs. That is not what real users were shown, and answers vary between runs.</li>
+</ul>
+<p>Competitor facts on this site are copied from the owner's notes and marked with the date they were checked; see the <a href="comparison.html">comparison page</a>.</p>
+<h2>Common questions</h2>
+<dl>
+<dt>Why is there no single AI score?</dt>
+<dd>Engines differ and no study supports blending them. Each layer is reported on its own so you can see which signal is missing.</dd>
+<dt>What does readiness mean?</dt>
+<dd>It counts how many checkable signals a page or site has in place. A high number says the basics are present, not that you will rank or be cited.</dd>
+<dt>Why does this site mark llms.txt experimental?</dt>
+<dd>Because no controlled evidence shows it affects ranking or citations, and Google has said it does not use it. We publish it as a convenience for developers and agents.</dd>
+</dl>
+</main>
+<footer class="site">
+<p>OmniRank is open source: code under the MIT licence, documentation under CC BY 4.0. Source and issues: <a href="https://github.com/bemoshiur/OmniRank">the OmniRank repository on GitHub</a>. This site is static HTML and CSS with no scripts, no trackers and no external assets.</p>
+</footer>
+</body>
+</html>

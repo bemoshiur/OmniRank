@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# Crawlers read robots.txt only at the host root; this copy documents intent for the project path.
+Sitemap: https://bemoshiur.github.io/OmniRank/sitemap.xml

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install OmniRank from git</title>
+<meta name="description" content="Install the OmniRank CLI from git with pip or uvx, run a first sweep, and check the Python and dependency requirements. It is not on PyPI yet.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://bemoshiur.github.io/OmniRank/install.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Install OmniRank from git">
+<meta property="og:description" content="Install the OmniRank CLI from git with pip or uvx, run a first sweep, and check the Python and dependency requirements. It is not on PyPI yet.">
+<meta property="og:url" content="https://bemoshiur.github.io/OmniRank/install.html">
+<meta property="og:image" content="https://bemoshiur.github.io/OmniRank/assets/og.png">
+<link rel="stylesheet" href="assets/style.css">
+<!-- omnirank:jsonld:start -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://bemoshiur.github.io/OmniRank/install.html#techarticle",
+      "headline": "Install OmniRank",
+      "description": "Install the OmniRank CLI from git with pip or uvx, run a first sweep, and check the Python and dependency requirements. It is not on PyPI yet.",
+      "image": [
+        "https://bemoshiur.github.io/OmniRank/assets/og.png"
+      ],
+      "inLanguage": "en"
+    }
+  ]
+}
+</script>
+<!-- omnirank:jsonld:end -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+<a class="brand" href="index.html">OmniRank</a>
+<nav aria-label="Site"><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="install.html" aria-current="page">Install</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="seo-for-claude-code.html">SEO for Claude Code</a></li>
+<li><a href="schema-org-generator.html">Schema.org generator</a></li>
+<li><a href="aeo-checklist.html">AEO checklist</a></li>
+<li><a href="evidence-and-limits.html">Evidence and limits</a></li>
+<li><a href="comparison.html">Comparison</a></li>
+<li><a href="cost-comparison.html">Cost comparison</a></li>
+<li><a href="state-of-geo.html">State of GEO</a></li>
+<li><a href="faq.html">FAQ</a></li>
+</ul></nav>
+</header>
+<main id="main">
+<h1>Install OmniRank</h1>
+<div class="answer-block">OmniRank needs Python 3.11 or newer and installs from git, because it is not published to PyPI, npm or a container registry yet. Create a virtual environment, run one pip command, then sweep any public URL. Nothing is written to your project unless you later pass an explicit write flag.</div>
+<h2>Requirements</h2>
+<p>Python 3.11, 3.12 or 3.13, and git. Runtime dependencies are <code>httpx</code>, <code>beautifulsoup4</code>, <code>lxml</code> and <code>jsonschema</code>.</p>
+<h2>Install with pip</h2>
+<p>Use a virtual environment. Homebrew and other system-managed Python installs refuse a bare <code>pip install</code>.</p>
+<pre><code>python3 -m venv .venv &amp;&amp; source .venv/bin/activate</code></pre>
+<pre><code>pip install &quot;git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py&quot;</code></pre>
+<h2>Or run once with uv</h2>
+<pre><code>uvx --from &quot;git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py&quot; omnirank sweep https://example.com</code></pre>
+<h2>From a source checkout</h2>
+<pre><code>git clone https://github.com/bemoshiur/OmniRank.git
+cd OmniRank
+python3 -m venv .venv &amp;&amp; source .venv/bin/activate &amp;&amp; make install</code></pre>
+<h2>First run</h2>
+<pre><code>omnirank sweep https://example.com</code></pre>
+<p>The sweep prints a score per layer and a grouped list of findings, and writes a JSON report under <code>.omnirank/reports/</code>. Exit code 0 means clean, 1 means a gate you named with <code>--fail-on</code> failed, and 2 means a usage or configuration error. Next, read the <a href="commands.html">command reference</a>.</p>
+<div class="note"><p>Command names changed recently: <code>audit</code> became <code>sweep</code> and <code>fix</code> became <code>prescribe</code>. The old names still work and print a notice.</p></div>
+<h2>Common questions</h2>
+<dl>
+<dt>Is there a PyPI or npm package?</dt>
+<dd>Not yet. The install commands on this page use git. A PyPI release and a thin npx wrapper are planned but not shipped.</dd>
+<dt>Does it work on Windows?</dt>
+<dd>Untested. The test suite runs on macOS and Linux style paths. Treat Windows as unverified and report what you find in the issue tracker.</dd>
+<dt>Does the install send any data anywhere?</dt>
+<dd>No telemetry is built in. Commands that fetch a URL contact only that site, and connector commands contact the provider you chose with credentials you supplied.</dd>
+</dl>
+</main>
+<footer class="site">
+<p>OmniRank is open source: code under the MIT licence, documentation under CC BY 4.0. Source and issues: <a href="https://github.com/bemoshiur/OmniRank">the OmniRank repository on GitHub</a>. This site is static HTML and CSS with no scripts, no trackers and no external assets.</p>
+</footer>
+</body>
+</html>

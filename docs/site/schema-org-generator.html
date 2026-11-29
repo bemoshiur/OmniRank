@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schema.org JSON-LD generator CLI</title>
+<meta name="description" content="Generate schema.org JSON-LD where every value has a recorded source, validate existing markup, and see eligibility notes. Nothing is invented.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://bemoshiur.github.io/OmniRank/schema-org-generator.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Schema.org JSON-LD generator CLI">
+<meta property="og:description" content="Generate schema.org JSON-LD where every value has a recorded source, validate existing markup, and see eligibility notes. Nothing is invented.">
+<meta property="og:url" content="https://bemoshiur.github.io/OmniRank/schema-org-generator.html">
+<meta property="og:image" content="https://bemoshiur.github.io/OmniRank/assets/og.png">
+<link rel="stylesheet" href="assets/style.css">
+<!-- omnirank:jsonld:start -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://bemoshiur.github.io/OmniRank/schema-org-generator.html#techarticle",
+      "headline": "Schema.org JSON-LD generator and validator",
+      "description": "Generate schema.org JSON-LD where every value has a recorded source, validate existing markup, and see eligibility notes. Nothing is invented.",
+      "image": [
+        "https://bemoshiur.github.io/OmniRank/assets/og.png"
+      ],
+      "inLanguage": "en"
+    }
+  ]
+}
+</script>
+<!-- omnirank:jsonld:end -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+<a class="brand" href="index.html">OmniRank</a>
+<nav aria-label="Site"><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="seo-for-claude-code.html">SEO for Claude Code</a></li>
+<li><a href="schema-org-generator.html" aria-current="page">Schema.org generator</a></li>
+<li><a href="aeo-checklist.html">AEO checklist</a></li>
+<li><a href="evidence-and-limits.html">Evidence and limits</a></li>
+<li><a href="comparison.html">Comparison</a></li>
+<li><a href="cost-comparison.html">Cost comparison</a></li>
+<li><a href="state-of-geo.html">State of GEO</a></li>
+<li><a href="faq.html">FAQ</a></li>
+</ul></nav>
+</header>
+<main id="main">
+<h1>Schema.org JSON-LD generator and validator</h1>
+<div class="answer-block">The omnirank schema command generates schema.org JSON-LD from the page, your configuration, markdown frontmatter or a JSON data file you supply. A property is emitted only if its value has a recorded source. Anything missing is listed as a gap instead of being invented. Output goes to stdout and no file is written.</div>
+<h2>Usage</h2>
+<pre><code>omnirank schema list
+omnirank schema generate SoftwareApplication --file index.html --config omnirank.config.json --data schema-data.json --json
+omnirank schema validate https://example.com/</code></pre>
+<p>The catalog covers 61 types, among them Organization, WebSite, WebPage, Article, Product, SoftwareApplication, SoftwareSourceCode, LocalBusiness, Event, Recipe, JobPosting and Dataset. <code>schema list</code> prints each type with an evidence tag and a dated eligibility status.</p>
+<h2>Where values come from</h2>
+<table>
+<thead><tr><th scope="col">Source</th><th scope="col">Read from</th></tr></thead>
+<tbody>
+<tr><th scope="row">html</th><td>Visible page text, title, meta tags, microdata, breadcrumb navigation</td></tr>
+<tr><th scope="row">config</th><td><code>omnirank.config.json</code>: site, contact and <code>sameAs</code> links</td></tr>
+<tr><th scope="row">frontmatter</th><td>A markdown file's frontmatter</td></tr>
+<tr><th scope="row">data</th><td>A JSON file you pass with <code>--data</code> for real records such as code repository, version or licence</td></tr>
+</tbody></table>
+<h2>Dogfooding</h2>
+<p>The JSON-LD blocks on this site were produced by this command. The repository's <code>scripts/build-site.py</code> runs <code>schema generate</code> on each page and writes the result back, and a test fails if the committed pages drift from that output.</p>
+<h2>What it will not emit</h2>
+<p>Ratings, reviews, prices, availability, author credentials, event dates and FAQ answers are never created. Content hidden from visitors is ignored.</p>
+<div class="note"><p>Valid JSON-LD is a <code>[standard]</code> matter. Eligibility for a Google rich result is a <code>[guideline]</code> that changes. FAQ rich results ended on 7 May 2026, so FAQPage is offered as content structure only. An <a href="https://ahrefs.com/blog/schema-ai-citations/">Ahrefs study of 1,885 pages</a> (checked on 2026-11-29; a vendor study) found no major citation uplift from adding schema, so OmniRank does not claim that schema increases AI citations.</p></div>
+<h2>Common questions</h2>
+<dl>
+<dt>Does adding schema make AI engines cite me?</dt>
+<dd>Not demonstrably. Structured data correlates with citation in observational data, but a before and after test of 1,885 pages found no lift. Add it because it states facts accurately, not as a ranking lever.</dd>
+<dt>Why did the generator leave a property out?</dt>
+<dd>Because it had no source for the value. The command prints each omitted property as a gap with the reason, so you can add the real fact.</dd>
+<dt>Can it validate JSON-LD I already have?</dt>
+<dd>Yes. <code>schema validate</code> accepts a URL or a file and separates invalid markup from valid markup that is not eligible for a rich result.</dd>
+</dl>
+</main>
+<footer class="site">
+<p>OmniRank is open source: code under the MIT licence, documentation under CC BY 4.0. Source and issues: <a href="https://github.com/bemoshiur/OmniRank">the OmniRank repository on GitHub</a>. This site is static HTML and CSS with no scripts, no trackers and no external assets.</p>
+</footer>
+</body>
+</html>

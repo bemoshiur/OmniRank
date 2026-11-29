@@ -1,0 +1,40 @@
+{
+  "_comment": "Generator input for scripts/build-site.py. Each entry is one `omnirank schema generate <type> --file <page source> --config site.config.json [--data <record>] --json` call; the result is written between the omnirank:jsonld markers of that page. `data` holds real records that no page text states as a property (it is passed to --data and every value is still gated). Nothing here is a claim about ranking or citation.",
+  "asOf": "2026-11-29",
+  "answerSelector": ".answer-block",
+  "software": {
+    "applicationCategory": "DeveloperApplication",
+    "softwareVersion": "0.4.0",
+    "license": "https://opensource.org/licenses/MIT",
+    "url": "https://bemoshiur.github.io/OmniRank/",
+    "downloadUrl": "https://github.com/bemoshiur/OmniRank"
+  },
+  "source": {
+    "codeRepository": "https://github.com/bemoshiur/OmniRank",
+    "programmingLanguage": "Python",
+    "license": "https://opensource.org/licenses/MIT",
+    "version": "0.4.0"
+  },
+  "pages": {
+    "index.html": [
+      {"type": "WebSite"},
+      {"type": "SoftwareApplication", "data": "software"},
+      {"type": "SoftwareSourceCode", "data": "source"}
+    ],
+    "install.html": [{"type": "TechArticle"}],
+    "commands.html": [{"type": "TechArticle"}],
+    "seo-for-claude-code.html": [{"type": "TechArticle"}],
+    "schema-org-generator.html": [{"type": "TechArticle"}],
+    "aeo-checklist.html": [{"type": "TechArticle"}],
+    "evidence-and-limits.html": [{"type": "WebPage"}],
+    "comparison.html": [{"type": "WebPage"}],
+    "cost-comparison.html": [{"type": "WebPage"}],
+    "state-of-geo.html": [{"type": "WebPage"}],
+    "faq.html": [{"type": "WebPage"}]
+  },
+  "pageOrder": [
+    "index.html", "install.html", "commands.html", "seo-for-claude-code.html",
+    "schema-org-generator.html", "aeo-checklist.html", "evidence-and-limits.html",
+    "comparison.html", "cost-comparison.html", "state-of-geo.html", "faq.html"
+  ]
+}
