@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import csv
 import io
+import os
+import stat
 import unicodedata
 
 FORMULA_LEAD = ("=", "+", "-", "@", "\t", "\r", "\n")
@@ -51,3 +53,27 @@ def to_csv(header: list[str], rows: list[list]) -> str:
     for r in rows:
         w.writerow([csv_cell(c) for c in r])
     return buf.getvalue()
+
+
+def open_regular(path, max_bytes: int, *, follow_symlinks: bool = True):
+    """Open ``path`` for binary reading only if it is a regular file of at most ``max_bytes``.
+
+    Opened non-blocking and inspected with ``fstat`` on the descriptor, so a FIFO, device,
+    socket or directory is refused instead of blocking or streaming forever, and the check
+    cannot be raced by swapping the path. Raises ``OSError`` (never blocks) with a message
+    that says why.
+    """
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
+    if not follow_symlinks:
+        flags |= getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(os.fspath(path), flags)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise OSError("not a regular file (FIFO, device, socket or directory)")
+        if st.st_size > max_bytes:
+            raise OSError(f"larger than {max_bytes} bytes")
+        return os.fdopen(fd, "rb")
+    except BaseException:
+        os.close(fd)
+        raise

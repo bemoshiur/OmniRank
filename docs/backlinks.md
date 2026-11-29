@@ -40,3 +40,15 @@ look at, not a verdict, no action implied): a term from a short list (`SPAM_TERM
 non-brand anchor with at least 5 links making up at least 30% of at least 10 anchored links;
 the same anchor 10+ times from one domain. Thresholds are constants in
 `packs/backlinks.py`. There is no authority score, toxicity score or disavow advice.
+
+## Domains and schemes
+
+Sources that are not http(s) (`javascript:`, `data:`, `mailto:` ...) are counted as
+`skippedScheme`, never as domains. Punycode (`xn--`) and Unicode forms are one domain. The
+registrable domain is a heuristic, **not the public-suffix list**: `www.` is dropped, two-letter
+country TLDs after a listed second-level label keep three labels (`co.uk`, `com.bd`, `pe.kr`,
+`co.id`, `com.au` ...), and a short list of multi-tenant hosts keeps one more label
+(`x.blogspot.com`, `a.github.io`). Anything unlisted collapses to its last two labels.
+
+Files must be regular files of at most 64 MiB: FIFOs, devices and sockets are refused without
+reading. `--anchors-csv` prints the anchor table as formula-injection-safe CSV.

@@ -47,8 +47,9 @@ DAY_NAMES = {v: k.capitalize() for k, v in FULL_DAYS.items()}
 ABBREVIATIONS = {"st": "street", "rd": "road", "ave": "avenue", "av": "avenue",
                  "blvd": "boulevard", "dr": "drive", "ln": "lane", "ste": "suite",
                  "fl": "floor", "apt": "apartment", "hwy": "highway", "sq": "square"}
-MIN_PHONE_SUFFIX = 7
-ADDRESS_JACCARD = 0.5
+MIN_PHONE_SUFFIX = 8          # digits of the national number that must match ...
+MAX_COUNTRY_PREFIX = 4        # ... after a country code (+ trunk 0) of at most this length
+ADDRESS_SEQUENCE_RATIO = 0.85  # free-text vs free-text address similarity (ordered tokens)
 
 _DIGITS = "0-9٠-٩۰-۹०-९০-৯"
 _PHONE = re.compile(rf"(?<![\w+])(?:\+|00)?\(?[{_DIGITS}](?:[{_DIGITS}\s().\-–]{{5,24}}"
@@ -94,7 +95,8 @@ def phones_match(a: str, b: str) -> bool:
     if ia == ib:
         return da == db if ia else da.lstrip("0") == db.lstrip("0")
     intl, nat = (da, db.lstrip("0")) if ia else (db, da.lstrip("0"))
-    return len(nat) >= MIN_PHONE_SUFFIX and intl.endswith(nat)
+    return (len(nat) >= MIN_PHONE_SUFFIX and intl.endswith(nat)
+            and 1 <= len(intl) - len(nat) <= MAX_COUNTRY_PREFIX)
 
 
 def _plausible_phone(text: str) -> bool:
@@ -104,7 +106,12 @@ def _plausible_phone(text: str) -> bool:
     if not 8 <= len(digits) <= 15:
         return False
     lead = text.strip().lstrip("(")
-    return lead.startswith("+") or ascii_digits(lead).startswith("0") or len(digits) >= 10
+    if lead.startswith("+") or ascii_digits(lead).startswith("00"):
+        return True
+    # unprefixed numbers need visible structure (a separator), so an unbroken run of digits
+    # (a registration or VAT number) is not taken for a phone
+    structured = bool(re.search(r"\d[\s().\-\u2013]+\d", ascii_digits(text)))
+    return structured and (ascii_digits(lead).startswith("0") or len(digits) >= 10)
 
 
 def find_phones(text: str) -> list[str]:
@@ -148,10 +155,41 @@ def _addr_parts(addr) -> dict | None:
     return None
 
 
-def _core_tokens(parts: dict) -> list[str]:
-    core = norm_address_tokens(parts.get("streetAddress", "")) + \
-        norm_address_tokens(parts.get("postalCode", ""))
-    return core or norm_address_tokens(parts.get("addressLocality", ""))
+def _find_run(hay: list[str], needle: list[str]) -> int:
+    n = len(needle)
+    for i in range(len(hay) - n + 1):
+        if hay[i:i + n] == needle:
+            return i
+    return -1
+
+
+def address_status(ref: dict, text: str) -> str:
+    """``match`` | ``incomplete`` | ``mismatch`` of ``text`` against a reference address.
+
+    Against a structured reference (street and/or postal code) the street must appear as a
+    contiguous run of normalised tokens, in order ("12 Road 5" is not "House 5, Road 12"),
+    and the postal code must appear too. A text with the street but no postal-code-like
+    token at all is ``incomplete`` (not a conflict); a different postal-like token is a
+    ``mismatch``. Free text against free text compares ordered token sequences
+    (``ADDRESS_SEQUENCE_RATIO``). Heuristic: a legitimate reordering ("Road 5, House 12")
+    reads as a mismatch, and a text that repeats the street with another city can match."""
+    toks = norm_address_tokens(text)
+    street = norm_address_tokens(ref.get("streetAddress", ""))
+    postal = norm_address_tokens(ref.get("postalCode", ""))
+    if not street and not postal:
+        import difflib
+        ratio = difflib.SequenceMatcher(None, norm_address_tokens(ref.get("text", "")),
+                                        toks).ratio()
+        return "match" if ratio >= ADDRESS_SEQUENCE_RATIO else "mismatch"
+    rest = toks
+    if street:
+        i = _find_run(toks, street)
+        if i < 0:
+            return "mismatch"
+        rest = toks[:i] + toks[i + len(street):]
+    if not postal or _find_run(toks, postal) >= 0:
+        return "match"
+    return "mismatch" if any(t.isdigit() and 4 <= len(t) <= 6 for t in rest) else "incomplete"
 
 
 # --- hours ---------------------------------------------------------------------------------------
@@ -167,13 +205,17 @@ def _valid_time(t: str) -> bool:
 
 def parse_hours(text: str) -> list[tuple[str, str, str]] | None:
     """``"Mo-Fr 09:00-17:00"`` -> [(day, opens, closes), ...]; None when it cannot be read.
-    Day ranges may not wrap around the week; times are HH:MM (24:00 allowed as a close)."""
+    Two-letter English day codes only (Mo Tu We Th Fr Sa Su; Bengali or full names are
+    reported as unparsed). Ranges may wrap (Sa-Th). Times are HH:MM, 24:00 allowed as a
+    close; an equal open and close time is refused as ambiguous."""
     m = _HOURS.fullmatch(text.strip())
     if not m:
         return None
     o, c = m["o"], m["c"]
     if not (_valid_time(o) and _valid_time(c)):
         return None
+    if o.zfill(5) == c.zfill(5):
+        return None            # 09:00-09:00, 00:00-00:00, 24:00-24:00 are ambiguous: refused
     days: list[str] = []
     for chunk in re.split(r"\s*,\s*", m["days"]):
         ends = [d.capitalize() for d in re.split(r"\s*-\s*", chunk)]
@@ -183,9 +225,7 @@ def parse_hours(text: str) -> list[tuple[str, str, str]] | None:
             days.append(ends[0])
         else:
             i, j = DAYS.index(ends[0]), DAYS.index(ends[1])
-            if i > j:
-                return None
-            days += DAYS[i:j + 1]
+            days += DAYS[i:j + 1] if i <= j else DAYS[i:] + DAYS[:j + 1]    # Sa-Th wraps
     pad = lambda t: t if len(t) == 5 else "0" + t
     return [(d, pad(o), pad(c)) for d in days]
 
@@ -223,7 +263,8 @@ class LocalReport:
     findings: list[PackFinding] = field(default_factory=list)
     nap: dict = field(default_factory=dict)
     hours: dict = field(default_factory=dict)
-    schema: dict = field(default_factory=lambda: {"existing": [], "proposal": None})
+    schema: dict = field(default_factory=lambda: {"existing": [], "proposal": None,
+                                                  "entities": []})
     reviews: dict = field(default_factory=dict)
     checklist: list[dict] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
@@ -267,6 +308,7 @@ class LocalReport:
         else:
             out.append(f"  {p['type']} proposal, built only from the sources listed below "
                        "(paste it yourself; nothing was written):")
+            out += [f"  WARNING: {clean(w, 400)}" for w in p.get("warnings", [])]
             out.append(render_script_tag(p["jsonld"]))
             out += [f"      {k} <- {clean(v)}" for k, v in p["sources"].items()]
             out += [f"      omitted {g['property']}: {clean(g['reason'], 200)}"
@@ -373,7 +415,7 @@ def _nap_check(run: _Run) -> None:
                 "footers or <address> elements; nothing to compare and nothing to generate", CORR)
 
 
-def _address_check(run: _Run) -> None:
+def _address_occurrences(run: _Run) -> list[tuple[str, dict, str]]:
     site = run.site
     occ: list[tuple[str, dict, str]] = []
     cnap = (site.config or {}).get("nap") or {}
@@ -389,33 +431,36 @@ def _address_check(run: _Run) -> None:
                 occ.append((f"{page.rel} (schema)", p, page.rel))
         for text in page.addresses:
             occ.append((f"{page.rel} (address element)", {"text": text}, page.rel))
+    return occ
+
+
+def _address_check(run: _Run) -> None:
+    occ = _address_occurrences(run)
     if not occ:
         return
     ref_src, ref, _ = next(((s, p, g) for s, p, g in occ if "streetAddress" in p or
                             "postalCode" in p), occ[0])
-    structured = "streetAddress" in ref or "postalCode" in ref
-    core = _core_tokens(ref) if structured else []
-    ref_tokens = set(norm_address_tokens(ref["text"]))
-    consistent, variants = [ref_src], []
+    consistent, variants, incomplete = [ref_src], [], []
     for src, parts, page in occ:
         if src == ref_src:
             continue
-        toks = norm_address_tokens(parts["text"])
-        if structured and core:
-            ok = set(core) <= set(toks)
-        else:
-            union = ref_tokens | set(toks)
-            ok = bool(union) and len(ref_tokens & set(toks)) / len(union) >= ADDRESS_JACCARD
-        if ok:
+        status = address_status(ref, parts["text"])
+        if status == "match":
             consistent.append(src)
+        elif status == "incomplete":
+            incomplete.append(src)
+            run.add("local.nap.address-incomplete", ADVICE,
+                    f"address {parts['text']!r} in {src} matches the reference street "
+                    f"({ref['text']!r} from {ref_src}) but has no postal code; adding it makes "
+                    "the NAP unambiguous", CORR, page or None)
         else:
             variants.append({"value": parts["text"], "sources": [src]})
             run.add("local.nap.address-inconsistent", WARNING,
-                    f"address {parts['text']!r} in {src} does not contain the reference street "
-                    f"and postal code ({ref['text']!r} from {ref_src}); heuristic token match "
-                    f"on {' '.join(core) if core else 'the whole address'}", CORR, page or None)
+                    f"address {parts['text']!r} in {src} does not match the reference "
+                    f"{ref['text']!r} from {ref_src} (ordered street tokens and postal code; "
+                    "a heuristic)", CORR, page or None)
     run.rep.nap["address"] = {"reference": ref["text"], "variants": variants,
-                              "consistent": consistent}
+                              "consistent": consistent, "incomplete": incomplete}
 
 
 # --- hours ---------------------------------------------------------------------------------------
@@ -514,14 +559,21 @@ def _review_check(run: _Run) -> None:
     flagged = []
     for page in run.site.pages:
         text = schema_norm(ascii_digits(page.text))
+        items: list[tuple] = []
         for node in _lb_nodes(page) + [n for n in page.jsonld if n not in _lb_nodes(page)
                                        and any(is_org_type(t) for t in node_types(n))]:
-            agg, rev = node.get("aggregateRating"), node.get("review")
+            items.append((node.get("aggregateRating"), node.get("review"), "own markup"))
+        for node in page.jsonld:
+            reviewed = node.get("itemReviewed")
+            if "Review" in node_types(node) and isinstance(reviewed, dict) and any(
+                    is_local_type(t) or is_org_type(t) for t in node_types(reviewed)):
+                items.append((None, [node], "a standalone Review of the business"))
+        for agg, rev, kind in items:
             if not agg and not rev:
                 continue
             flagged.append(page.rel)
             run.add("local.review.self-serving", WARNING,
-                    "this business's own markup carries "
+                    f"this business's {kind} carries "
                     + " and ".join(x for x, v in (("aggregateRating", agg), ("review", rev)) if v)
                     + ". Reviews a business writes about itself are self-serving and not "
                       "eligible for review rich results under Google's review-snippet rules "
@@ -546,6 +598,11 @@ def _review_check(run: _Run) -> None:
             for r in (rev if isinstance(rev, list) else [rev] if isinstance(rev, dict) else []):
                 if not isinstance(r, dict):
                     continue
+                rr = r.get("reviewRating")
+                if isinstance(rr, dict) and (why := rating_problem(rr)):
+                    run.add("local.review.rating-range", ERROR,
+                            f"a marked-up review's rating is out of range: {why}", GUIDE,
+                            page.rel)
                 author = r.get("author")
                 name = schema_norm(author.get("name", "") if isinstance(author, dict)
                                    else author or "")
@@ -623,8 +680,61 @@ def _strip_meta(obj):
     return obj
 
 
+def _entities(run: _Run) -> list[dict]:
+    """Distinct business entities (NAP) stated in the config and in LocalBusiness markup.
+
+    Two statements are the same entity unless they conflict: both have a phone and the
+    phones differ, or both have an address and it is a mismatch. Names are ignored."""
+    cands: list[dict] = []
+    cfg = (run.site.config or {}).get("nap") or {}
+    cparts = {k: clean(cfg[a], 200) for k, a in (
+        ("streetAddress", "street"), ("addressLocality", "city"), ("addressRegion", "region"),
+        ("postalCode", "postalCode"), ("addressCountry", "country")) if cfg.get(a)}
+    if cparts:
+        cparts["text"] = ", ".join(cparts.values())
+    cphone = _str(cfg.get("phone"))
+    if cphone or cparts:
+        cands.append({"source": "config:nap", "phone": cphone, "address": cparts or None})
+    for page in run.site.pages:
+        for node in _lb_nodes(page):
+            raw = node.get("telephone")
+            phone = _str(raw[0] if isinstance(raw, list) and raw else raw)
+            addr = _addr_parts(node.get("address"))
+            if phone or addr:
+                cands.append({"source": f"{page.rel} (schema)", "phone": phone, "address": addr})
+    groups: list[dict] = []
+    for c in cands:
+        for g in groups:
+            ref = g["address"] or {}
+            clash = (c["phone"] and g["phone"] and not phones_match(c["phone"], g["phone"])) or \
+                (c["address"] and g["address"]
+                 and address_status(ref, c["address"]["text"]) == "mismatch")
+            if not clash:
+                g["sources"].append(c["source"])
+                g["phone"] = g["phone"] or c["phone"]
+                g["address"] = g["address"] or c["address"]
+                break
+        else:
+            groups.append({"sources": [c["source"]], "phone": c["phone"],
+                           "address": c["address"]})
+    return [{"sources": g["sources"], "phone": g["phone"],
+             "address": g["address"]["text"] if g["address"] else None} for g in groups]
+
+
 def _proposal(run: _Run) -> None:
     site = run.site
+    entities = _entities(run)
+    run.rep.schema["entities"] = entities
+    if len(entities) > 1:
+        listing = "; ".join(f"[{', '.join(e['sources'][:3])}] phone {e['phone'] or '-'}, "
+                            f"address {e['address'] or '-'}" for e in entities)
+        run.add("local.multi-location", WARNING,
+                f"multi-location detected: {len(entities)} entities with different phone or "
+                f"address: {listing}. A LocalBusiness proposal describes one entity, so none "
+                "was generated and config values were not mixed with markup from another "
+                "location. Run the pack once per location (one site root or config each)",
+                GUIDE)
+        return
     rec_cfg = _config_record(site)
     rec_ld, ld_rel = _jsonld_record(run)
     rec = merge_rec(rec_cfg, rec_ld)
@@ -635,10 +745,9 @@ def _proposal(run: _Run) -> None:
     if "page.url" not in facts and "url" in rec:
         facts["page.url"] = rec["url"]
     if "telephone" not in rec:
-        for page in site.pages:
-            if page.tel and (s := _str(page.tel[0])):
-                rec["telephone"] = Fact(s, f"html:a[href^=tel:] in {page.rel}")
-                break
+        tels = [(p.rel, t) for p in site.pages for t in p.tel if _str(t)]
+        if tels and all(phones_match(tels[0][1], t) for _r, t in tels):
+            rec["telephone"] = Fact(_str(tels[0][1]), f"html:a[href^=tel:] in {tels[0][0]}")
     if "name" not in rec and "site.name" in facts:
         rec["name"] = facts["site.name"]
     cfg_type = ((site.config or {}).get("site") or {}).get("entityType")
@@ -661,7 +770,11 @@ def _proposal(run: _Run) -> None:
         notes.append(f"values missing from the config were read from the LocalBusiness markup "
                      f"in {ld_rel} (config values win)")
     report = validate(result.jsonld)
+    warnings = [f"visible/markup NAP conflict ({f.id}): {clean(f.message, 300)}"
+                for f in run.rep.findings
+                if f.id in ("local.nap.phone-inconsistent", "local.nap.address-inconsistent")]
     run.rep.schema["proposal"] = {
+        "warnings": warnings,
         "type": type_, "jsonld": result.jsonld, "script": render_script_tag(result.jsonld),
         "omitted": [g.to_dict() for g in result.omitted], "sources": result.sources,
         "notes": notes, "validation": report.to_dict(), "evidence": result.evidence}
