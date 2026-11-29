@@ -38,10 +38,15 @@ class Fetched:
 transport_factory: Callable[[], httpx.BaseTransport] | None = None
 
 
-def make_client(timeout: float = 15.0) -> httpx.Client:
+def make_client(timeout: float = 15.0,
+                transport: httpx.BaseTransport | None = None) -> httpx.Client:
+    """``transport`` (a caller's own guard, e.g. ``omnirank portfolio``) wins over the
+    module-wide ``transport_factory``."""
     extra = {}
     factory = transport_factory
-    if factory is not None:
+    if transport is not None:
+        extra["transport"] = transport
+    elif factory is not None:
         extra["transport"] = factory()
     return httpx.Client(
         follow_redirects=False,

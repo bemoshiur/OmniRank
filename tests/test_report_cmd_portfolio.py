@@ -203,3 +203,95 @@ def test_hostile_site_name_in_all_outputs(tmp_path):
 def test_roll_up_uses_delta_module(tmp_path):
     d = delta.compute(previous_report(), current_report())
     assert d.has_regression      # sanity: portfolio's definition equals the monitor's
+
+
+# ---- egress guard on the real sweep (no network: fake resolver, mocked inner transport) --
+
+import httpx  # noqa: E402
+from omnirank import netguard  # noqa: E402
+
+_DNS = {"public.example": ["93.184.216.34"], "sneaky.example": ["10.0.0.5"]}
+
+
+def _fake_resolver(host):
+    if host in _DNS:
+        return _DNS[host]
+    raise OSError("no such host")
+
+
+def _site_config(tmp_path, url):
+    p = tmp_path / "site.json"
+    p.write_text(json.dumps({"site": {"name": "X", "url": url,
+                                      "entityType": "Organization"}}))
+    return "site.json"
+
+
+@pytest.mark.parametrize("url", ["http://169.254.169.254", "http://127.0.0.1:8080",
+                                 "http://localhost", "http://metadata.google.internal"])
+def test_sweep_refuses_private_host_in_resolved_site_config(tmp_path, url):
+    rel = _site_config(tmp_path, url)
+    c = portfolio.load_config(cfg(tmp_path, [site("A", "https://public.example",
+                                                  config=rel)]))
+    seen = []
+
+    def factory(policy):
+        t = netguard.GuardedTransport(policy)
+        t._inner = httpx.MockTransport(lambda r: seen.append(str(r.url))
+                                       or httpx.Response(404))
+        return t
+    with pytest.raises(portfolio.PortfolioError, match="allowPrivate"):
+        portfolio.default_sweep(c.sites[0], base_dir=c.base_dir, sample_size=5,
+                                resolver=_fake_resolver, transport_factory=factory)
+    assert seen == []
+    rows = portfolio.run_sweeps(c, state_root=tmp_path, sweep=lambda s, **kw:
+                                portfolio.default_sweep(s, resolver=_fake_resolver,
+                                                        transport_factory=factory, **kw))
+    assert rows[0]["status"] == "error" and seen == []
+
+
+def test_sweep_does_not_follow_sitemap_locs_to_internal_hosts(tmp_path):
+    index = ('<?xml version="1.0"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/'
+             'sitemap/0.9"><sitemap><loc>https://public.example/pages.xml</loc></sitemap>'
+             '<sitemap><loc>http://169.254.169.254/latest/meta-data/</loc></sitemap>'
+             '</sitemapindex>')
+    pages = ('<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/'
+             '0.9"><url><loc>https://public.example/</loc></url>'
+             '<url><loc>http://169.254.169.254/latest/meta-data/iam</loc></url>'
+             '<url><loc>http://sneaky.example/admin</loc></url>'
+             '<url><loc>http://[::1]/x</loc></url></urlset>')
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.host)
+        path = request.url.path
+        if path == "/sitemap.xml":
+            return httpx.Response(200, text=index)
+        if path == "/pages.xml":
+            return httpx.Response(200, text=pages)
+        return httpx.Response(200, text="<html><head><title>t</title></head>"
+                                        "<body><h1>Hi</h1></body></html>",
+                              headers={"content-type": "text/html"})
+
+    def factory(policy):
+        t = netguard.GuardedTransport(policy)
+        t._inner = httpx.MockTransport(handler)
+        return t
+    c = portfolio.load_config(cfg(tmp_path, [site("A", "https://public.example")]))
+    portfolio.default_sweep(c.sites[0], base_dir=c.base_dir, sample_size=10,
+                            resolver=_fake_resolver, transport_factory=factory)
+    assert seen and set(seen) == {"public.example"}
+
+
+def test_default_sweep_uses_guarded_transport_by_default(tmp_path, monkeypatch):
+    made = []
+
+    class Spy(netguard.GuardedTransport):
+        def __init__(self, policy, **kw):
+            made.append(policy)
+            super().__init__(policy, **kw)
+            self._inner = httpx.MockTransport(lambda r: httpx.Response(404))
+    monkeypatch.setattr(netguard, "GuardedTransport", Spy)
+    c = portfolio.load_config(cfg(tmp_path, [site("A", "https://public.example")]))
+    portfolio.default_sweep(c.sites[0], base_dir=c.base_dir, sample_size=2,
+                            resolver=_fake_resolver)
+    assert made and made[0].allow_private is False

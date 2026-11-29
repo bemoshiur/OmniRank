@@ -154,21 +154,43 @@ def _slug(name: str, index: int) -> str:
     return f"{index:02d}-" + (re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "site")
 
 
+def _check_resolved_url(site: Site, url: str) -> None:
+    """The URL actually swept (a per-site config's ``site.url`` can differ from the
+    portfolio entry's ``url``) gets the same literal private-host check."""
+    why = None if site.allow_private else private_host_reason(url)
+    if why:
+        raise PortfolioError(
+            f"site {clean(site.name, 80)!r}: the swept url {clean(url, 200)!r}: {why}. Set "
+            "\"allowPrivate\": true on that site only if you really mean to sweep a local "
+            "or internal host")
+
+
 def default_sweep(site: Site, *, base_dir: Path, sample_size: int = DEFAULT_SAMPLE_SIZE,
+                  resolver: Callable[[str], list[str]] | None = None,
+                  transport_factory: Callable[..., object] | None = None,
                   **_: object) -> dict:
-    """The real sweep (network). Tests inject their own."""
+    """The real sweep (network). Tests inject their own sweep, or a resolver and a
+    transport factory. Every request (start page, sitemap and child-sitemap hops, page
+    fetches) goes through the shared egress guard: DNS answers and the connected address
+    must be public unless the site opted in with ``allowPrivate``."""
+    from .. import netguard
     from ..audit import audit_site, default_config
     from ..config import Config
     from ..config import load_config as load_site_config
+    from ..fetch import make_client
     if site.config:
         config = load_site_config(base_dir / site.config)
     else:
         config = default_config(site.url.rstrip("/"))
+    _check_resolved_url(site, config.site_url)
     raw = json.loads(json.dumps(config.raw))
     audit = raw.setdefault("audit", {})
     audit["sampleSize"] = min(audit.get("sampleSize", sample_size), sample_size,
                               MAX_SAMPLE_SIZE)
-    return model.validate(audit_site(Config(raw)).to_dict())
+    policy = netguard.EgressPolicy(allow_private=site.allow_private, resolver=resolver)
+    factory = transport_factory or netguard.GuardedTransport
+    with make_client(transport=factory(policy)) as client:
+        return model.validate(audit_site(Config(raw), client).to_dict())
 
 
 def _row(site: Site, status: str, error: str = "") -> dict:

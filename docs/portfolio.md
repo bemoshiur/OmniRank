@@ -28,12 +28,24 @@ omnirank portfolio ./clients                      # offline: reads reports alrea
   portfolio file's directory.
 * `policy.failOn` (optional) lists gate ids; a site with an error finding on one of them is
   marked `(policy)` in the table.
-* `allowPrivate` (optional, default false): site URLs whose host is `localhost`, an
-  `.internal`/`.local`/`.localhost` name or a private, loopback, link-local (including the
-  cloud metadata address), shared or reserved IP literal (decimal, hex and short forms
-  included) are refused, because the sweep would fetch them from your machine. The check is
-  literal (no DNS lookup). Set `"allowPrivate": true` on a site only when you really mean to
-  sweep a local or internal host.
+* `allowPrivate` (optional, default false): the sweep runs from your machine, so it is
+  kept off local and internal hosts in two layers.
+  1. When the file is loaded, and again before each sweep for the URL actually swept (a
+     per-site `config` file's `site.url` can differ from `url`), a host that is
+     `localhost`, an `.internal`/`.local`/`.localhost` name or a private, loopback,
+     link-local (including the cloud metadata address), shared or reserved IP literal
+     (decimal, hex and short forms included) is refused.
+  2. Every request of the sweep (start page, `sitemap.xml`, child sitemaps and every page
+     URL a sitemap lists, on any host) goes through the same egress guard as
+     `omnirank crawl` and `omnirank mcp`: the host must resolve, and only to public
+     addresses; the address actually connected to is checked again (DNS rebinding); a
+     redirect target a gate fetches gets the same check; environment proxies are not
+     used. A refused request is never sent; a refused page shows up as unreachable.
+
+  Set `"allowPrivate": true` on a site only when you really mean to sweep a local or
+  internal host; it switches off both layers for that site, including for any other host
+  its sitemap lists. Residual limit: sitemap URLs are not restricted to the site's own
+  host, so a sitemap can still point the sweep at any other public host.
 * `root` (optional) is recorded as a label in the JSON output only.
 
 ## How it runs
