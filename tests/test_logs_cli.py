@@ -50,7 +50,8 @@ def test_all_four_files_json(root, capsys):
     hits = {b["token"]: b["hits"] for b in data["bots"]}
     assert hits == {"GPTBot": 2, "ClaudeBot": 2, "ChatGPT-User": 1, "PerplexityBot": 1,
                     "OAI-SearchBot": 2, "Claude-User": 2}
-    assert data["taxonomy"]["checked_on"] is None and "UNVERIFIED" in data["taxonomy"]["note"]
+    assert data["taxonomy"]["checked_on"] and data["taxonomy"]["source"].endswith("ai_crawlers.json")
+    assert ("UNVERIFIED" in data["taxonomy"]["note"]) == bool(data["taxonomy"]["unverified"])
     assert any("no user-agent" in n for n in data["notes"])     # the common-format file
 
 

@@ -40,12 +40,13 @@ def test_non_ai_or_lookalike_user_agents_are_not_classified(ua):
     assert bots.classify(ua) is None
 
 
-def test_the_taxonomy_comes_through_one_adapter_and_says_it_is_unverified():
+def test_the_taxonomy_comes_through_one_adapter_and_keeps_its_verified_flags():
     table = bots.taxonomy()
     assert {b.token for b in table} >= {"GPTBot", "ClaudeBot", "PerplexityBot"}
     assert all(b.purpose in bots.PURPOSES for b in table)
     assert all(b.source.startswith("https://") for b in table)
-    assert bots.taxonomy_checked_on() is None           # packs/crawlers.py: UNVERIFIED
+    assert bots.taxonomy_checked_on()                   # dated table (data/ai_crawlers.json)
+    assert all(isinstance(b.verified, bool) for b in table)
 
 
 def test_huge_user_agent_is_bounded():

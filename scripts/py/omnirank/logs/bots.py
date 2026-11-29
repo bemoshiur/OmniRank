@@ -1,8 +1,8 @@
 """AI-crawler classification for access logs.
 
-All access to the crawler taxonomy goes through ``taxonomy()``. Today it reads the small,
-UNVERIFIED token table in ``omnirank/packs/crawlers.py``; when the dated taxonomy
-(``omnirank/crawlers.py`` + ``data/ai_crawlers.json``) lands, only ``taxonomy()`` changes.
+All access to the crawler taxonomy goes through ``taxonomy()``. It reads the dated taxonomy
+(``omnirank/crawlers.py`` + ``data/ai_crawlers.json``); each entry keeps its own ``verified``
+flag and ``checked_on`` date, so unverified tokens stay visibly unverified.
 
 A user-agent string is a CLAIM: anyone can send ``GPTBot`` in a request. Matching here only
 says which crawler a request claims to be; ``ipranges`` can check the claim against IP
@@ -33,15 +33,16 @@ def taxonomy() -> tuple[Bot, ...]:
     """THE adapter to the crawler taxonomy (one place to switch to the dated table).
 
     robots.txt control tokens (Google-Extended, Applebot-Extended) are left out: they never
-    appear in a User-Agent header, so they cannot be seen in a log."""
-    from ..packs import crawlers
-    return tuple(Bot(c.token, c.vendor, _PURPOSE[c.category], c.source, c.verified,
+    appear in a User-Agent header, so they cannot be seen in a log. Reference crawlers
+    (classic search engines, outside the AI policy) are left out too."""
+    from .. import crawlers
+    return tuple(Bot(c.token, c.operator, _PURPOSE[c.category], c.source_url, c.verified,
                      c.checked_on)
-                 for c in crawlers.CRAWLERS if "control token" not in c.note)
+                 for c in crawlers.CRAWLERS if not c.control_token and c.scope == "ai")
 
 
 def taxonomy_checked_on() -> str | None:
-    from ..packs import crawlers
+    from .. import crawlers
     return crawlers.TABLE_CHECKED_ON
 
 

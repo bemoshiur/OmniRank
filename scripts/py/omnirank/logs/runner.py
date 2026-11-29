@@ -29,10 +29,17 @@ PRIVACY_NOTE = ("IP addresses are not printed. Query strings are dropped (use --
 
 def _taxonomy_block() -> dict:
     checked = bots.taxonomy_checked_on()
-    return {"source": "omnirank/packs/crawlers.py", "checked_on": checked,
-            "note": ("UNVERIFIED: the crawler token table has not been checked against the "
-                     "vendors' live documentation; each entry links its source"
-                     if checked is None else f"checked {checked}")}
+    table = bots.taxonomy()
+    unverified = sorted(b.token for b in table if not b.verified)
+    if not table:
+        note = "no crawler tokens loaded"
+    elif unverified:
+        note = (f"table dated {checked}; {len(table) - len(unverified)} of {len(table)} "
+                f"tokens verified on vendor pages, UNVERIFIED: {', '.join(unverified)}")
+    else:
+        note = f"table dated {checked}; all {len(table)} tokens verified on vendor pages"
+    return {"source": "omnirank/data/ai_crawlers.json", "checked_on": checked,
+            "unverified": unverified, "note": note}
 
 
 def _format_sources(formats: set[str | None]) -> dict:
