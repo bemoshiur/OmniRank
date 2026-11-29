@@ -8,8 +8,10 @@ links and Korean-language signals.
 
 It reports; it never advises blocking or allowing a crawler (that is the owner's choice) and
 never says a site is verified, collected or indexed. Every finding carries an evidence tag
-(``[standard]``, ``[guideline]`` or ``[heuristic]``). Naver-specific facts are UNVERIFIED
-(see constants.py).
+from the four OmniRank tags (``[standard]``, ``[guideline]``, ``[correlational]``,
+``[experimental]``): OmniRank's own operating limits are ``[guideline]``, unproven signals
+and the UNVERIFIED crawler token names are ``[experimental]``. Naver-specific facts are
+UNVERIFIED (see constants.py).
 """
 from __future__ import annotations
 
@@ -39,7 +41,7 @@ from .secrets import redact
 SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
 MAX_ROBOTS_BYTES = 1_000_000
 MAX_ELEMENTS = 2_000_000       # every element of one sitemap, whatever its name
-UNVERIFIED_TOKEN = "[UNVERIFIED token]"
+TOKEN_EVIDENCE = "[experimental]"   # the token names are UNVERIFIED (third-party sources)
 MAX_HTML_BYTES = 5_000_000
 MAX_FILES = 5_000
 MAX_SECONDS = 20.0
@@ -199,7 +201,7 @@ def check_sitemap(path: str | Path) -> dict:
         findings.append(_finding("naver.sitemap.unreadable", "error",
                                  f"cannot read the sitemap {shown} (missing, not a regular "
                                  "file, or a symlink, which is not followed)",
-                                 "[heuristic]", shown))
+                                 "[guideline]", shown))
         return done()
     if data == "large":
         findings.append(_finding("naver.sitemap.too-large", "error",
@@ -234,7 +236,7 @@ def check_sitemap(path: str | Path) -> dict:
             if events % 1000 == 0 and time.monotonic() - started > MAX_SECONDS:
                 findings.append(_finding("naver.sitemap.time-budget", "warning",
                                          f"stopped after {MAX_SECONDS:.0f}s; the counts below "
-                                         "are partial", "[heuristic]", shown))
+                                         "are partial", "[guideline]", shown))
                 break
             name = _local(el.tag)
             if event == "start":
@@ -244,7 +246,7 @@ def check_sitemap(path: str | Path) -> dict:
                     findings.append(_finding("naver.sitemap.too-many-elements", "error",
                                              f"more than {MAX_ELEMENTS:,} XML elements; "
                                              "stopped (a real sitemap has a few per URL)",
-                                             "[heuristic]", shown))
+                                             "[guideline]", shown))
                     break
                 if depth == 1:
                     facts["kind"] = name
@@ -320,7 +322,7 @@ def check_robots(path: str | Path) -> dict:
         findings.append(_finding("naver.robots.too-large", "warning",
                                  f"robots.txt is larger than {MAX_ROBOTS_BYTES:,} bytes; not "
                                  "analysed here (crawlers may ignore the excess)",
-                                 "[heuristic]", shown))
+                                 "[guideline]", shown))
         return {"facts": facts, "findings": findings}
     assert isinstance(data, bytes)
     rp = RobotFileParser()
@@ -334,7 +336,7 @@ def check_robots(path: str | Path) -> dict:
         rule = "explicit" if explicit else ("wildcard" if has_star else "none")
         allowed = bool(rp.can_fetch(token, "/"))
         facts["tokens"].append({"token": token, "allowed": allowed, "rule": rule,
-                                "evidence": UNVERIFIED_TOKEN, "token_verified": False})
+                                "evidence": TOKEN_EVIDENCE, "token_verified": False})
         if not allowed:
             blocked.append(token)
     facts["sitemaps"] = [s[:500] for s in (rp.site_maps() or [])][:MAX_LIST]
@@ -344,7 +346,7 @@ def check_robots(path: str | Path) -> dict:
             f"robots.txt currently blocks {', '.join(blocked)} from '/'. This reports what the "
             "file says for names that are UNVERIFIED as Naver's crawler tokens; it is not "
             "advice either way: check that it is intended.",
-            UNVERIFIED_TOKEN, shown))
+            TOKEN_EVIDENCE, shown))
     if not facts["sitemaps"]:
         findings.append(_finding("naver.robots.no-sitemap", "info",
                                  "robots.txt has no Sitemap: line (optional; the console "
@@ -426,24 +428,24 @@ def scan_html(root: str | Path, files: list[str | Path] | None = None) -> dict:
     if stop:
         findings.append(_finding("naver.scan.truncated", "warning",
                                  f"scan stopped: {stop}; {scanned} file(s) were read "
-                                 "(use --file for specific pages)", "[heuristic]"))
+                                 "(use --file for specific pages)", "[guideline]"))
     if scanned:
         if not feeds:
             findings.append(_finding("naver.feed.none", "info",
                                      'no <link rel="alternate" type="application/rss+xml|'
                                      'atom+xml"> found in the pages scanned. A feed is '
                                      "optional; Naver's RSS submission is UNVERIFIED.",
-                                     "[heuristic]"))
+                                     "[experimental]"))
         if not facts["lang_ko"] and not hreflang_ko:
             findings.append(_finding("naver.ko.none", "info",
                                      f'no lang="ko" or hreflang "ko" signal in {scanned} '
                                      "page(s). This only matters if the site targets Korea; "
                                      "OmniRank does not suggest adding one otherwise.",
-                                     "[heuristic]"))
+                                     "[experimental]"))
     elif not stop:
         findings.append(_finding("naver.html.none", "info",
                                  "no HTML files were scanned (feed and language signals not "
-                                 "checked)", "[heuristic]"))
+                                 "checked)", "[guideline]"))
     return {"facts": facts, "findings": findings, "skipped": skipped}
 
 

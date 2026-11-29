@@ -215,7 +215,7 @@ NAVER_META_NAME = "naver-site-verification"                # UNVERIFIED (third-p
 # https://51degrees.com/blog/naver-crawlers-2026, https://darkvisitors.com/agents/yeti-by-naver,
 # https://knownagents.com/agents/yeti and https://knownagents.com/agents/naverbot. One
 # directory even claims Yeti ignores robots.txt, so `connect naver check` reports what
-# robots.txt says for these names with the evidence tag "[UNVERIFIED token]", never as a
+# robots.txt says for these names tagged "[experimental]" and labelled "UNVERIFIED token", never as a
 # verified Naver rule. Confirm the names in Naver's console help or your server logs.
 NAVER_CRAWLER_TOKENS = ("Yeti", "NaverBot")
 # Sitemap limits are the sitemaps.org protocol (https://www.sitemaps.org/protocol.html):
