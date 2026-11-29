@@ -63,6 +63,27 @@ LOCAL_PHRASES = tuple(tuple(_n(w) for w in phrase) for phrase in (
     ("near", "me"), ("nearby",), ("closest",), ("open", "now"),
     ("কাছাকাছি",), ("আশেপাশে",), ("নিকটবর্তী",), ("আমার", "কাছে")))
 
+# --- filters for hostile or private query text ------------------------------------------------
+# Search Console queries are typed by STRANGERS, and the prompts are sent to third-party LLM
+# APIs. These filters are a best-effort [heuristic] (2026-11-29), NOT a guarantee: the owner
+# must review the generated file before running `track ai`.
+INJECTION_PATTERNS = (          # matched on the NFKC-casefolded query
+    r"ignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\s+instructions",
+    r"\bsystem\s*:", r"\bassistant\s*:", r"\byou\s+are\s+now\b", r"disregard",
+    r"jailbreak", r"prompt\s+injection", r"<\|", r"`", r"\{\{", r"\}\}")
+PII_PATTERNS = (
+    r"@", r"://",
+    r"\bat\b.{0,40}\bdot\s+[a-z]{2,6}\b",           # "bob at example dot com"
+    r"\b[a-z]{2}\d{2}[a-z0-9]{10,30}\b",               # IBAN-like
+)
+DIGIT_RUN_PATTERN = r"\d(?:[\s().+\-]*\d)*"            # digits with separators between
+MAX_DIGITS_IN_RUN = 6            # 7+ digits in one run (phone, card, account number)
+SECRET_TOKEN_MIN = 24            # a long base64/hex-like token with a digit or mixed case
+FILTER_NOTE = ("[heuristic] best-effort filters for instruction-like text and personal data "
+               "(2026-11-29); queries come from strangers, so REVIEW the generated file "
+               "before running `track ai`; prompts are sent to third-party LLM APIs")
+MIN_LOCAL_TERM_CHARS = 3
+
 # --- limits ------------------------------------------------------------------------------------
 DEFAULT_PER_CATEGORY = 10
 DEFAULT_MAX_PROMPTS = 40

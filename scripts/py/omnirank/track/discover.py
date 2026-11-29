@@ -10,12 +10,15 @@ Steps (all deterministic):
 1. Queries are merged by normalized text (NFKC, casefold, whitespace); clicks and
    impressions are summed and the displayed variant is the one with the most impressions
    (ties: the smallest string).
-2. Unsafe queries are dropped and counted: control or bidi characters, longer than
-   ``MAX_QUERY_CHARS``, an ``@`` or ``://``, a run of 7+ digits (a phone or account number
-   would be sent to a paid API), or no letter at all.
+2. Unsafe queries are dropped and counted by reason: ``unsafe`` (control, bidi or other
+   invisible format characters; zero-width joiners are kept only in Indic text; longer than
+   ``MAX_QUERY_CHARS``; no letter), ``injection_like`` (instruction-like phrases, template
+   markers) and ``pii_like`` (``@``, ``://``, "at ... dot com", 7+ digits in one run with
+   separators, IBAN-like, long secret-like tokens). Best-effort [heuristic] filters; queries
+   come from strangers and the owner must review the file (``DC.FILTER_NOTE``).
 3. Queries below ``--min-impressions`` are dropped when the export has impressions.
 4. Each remaining query gets ONE category, by cue, in this order of precedence:
-   comparison, branded, local, how-to (a question). A query with no cue is skipped and
+   comparison, branded, local, how-to (a question); so "why is acme slow" is branded. A query with no cue is skipped and
    counted, never guessed.
 5. Within a category, rank = impressions desc, clicks desc, normalized query asc; a prompt
    whose text equals a higher-ranked one (ignoring case, spacing and trailing "?") is a
@@ -25,6 +28,7 @@ Steps (all deterministic):
 """
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Sequence
@@ -77,20 +81,42 @@ def _clean(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).split())
 
 
-def _unsafe(raw: str) -> bool:
+_INJECTION = [re.compile(p) for p in DC.INJECTION_PATTERNS]
+_PII = [re.compile(p) for p in DC.PII_PATTERNS]
+_DIGITS = re.compile(DC.DIGIT_RUN_PATTERN)
+_SECRET = re.compile(rf"[A-Za-z0-9+/_=-]{{{DC.SECRET_TOKEN_MIN},}}")
+
+
+def _indic(text: str) -> bool:
+    return any(0x0900 <= ord(c) <= 0x0DFF for c in text)
+
+
+def _reject(raw: str) -> str | None:
+    """Why a raw query must not become a prompt: ``unsafe`` (control, invisible or bidi
+    characters, too long, no letter), ``injection_like`` or ``pii_like``; else None."""
     if analysis._CTRL.search(raw):
-        return True
+        return "unsafe"
     text = _clean(raw)
-    if not text or len(text) > DC.MAX_QUERY_CHARS or "@" in text or "://" in text:
-        return True
+    if not text or len(text) > DC.MAX_QUERY_CHARS:
+        return "unsafe"
+    indic = _indic(text)
+    for ch in text:
+        if unicodedata.category(ch) == "Cf" and not (ch in "\u200c\u200d" and indic):
+            return "unsafe"
     if not any(unicodedata.category(c)[0] == "L" for c in text):
-        return True
-    run = 0
-    for c in text:
-        run = run + 1 if unicodedata.category(c) == "Nd" else 0
-        if run > DC.MAX_DIGIT_RUN:
-            return True
-    return False
+        return "unsafe"
+    low = unicodedata.normalize("NFKC", text).casefold()
+    if any(p.search(low) for p in _INJECTION):
+        return "injection_like"
+    if any(p.search(low) for p in _PII):
+        return "pii_like"
+    if any(sum(c.isdigit() for c in m.group()) > DC.MAX_DIGITS_IN_RUN
+           for m in _DIGITS.finditer(text)):
+        return "pii_like"
+    for tok in _SECRET.findall(text):
+        if any(c.isdigit() for c in tok) or (tok != tok.lower() and tok != tok.upper()):
+            return "pii_like"
+    return None
 
 
 def aggregate(stats: Iterable[QueryStat]) -> list[QueryStat]:
@@ -116,8 +142,9 @@ def local_term_tokens(terms: Iterable[str]) -> tuple[tuple[str, ...], ...]:
     out = []
     for t in terms:
         toks = tokens(t)
-        if not toks:
-            raise DiscoverError("a --local-term needs at least one letter or digit")
+        if not toks or len("".join(toks)) < DC.MIN_LOCAL_TERM_CHARS:
+            raise DiscoverError(f"a --local-term needs at least {DC.MIN_LOCAL_TERM_CHARS} "
+                                "letters or digits (short terms match too much)")
         out.append(tuple(toks))
     if len(out) > DC.MAX_LOCAL_TERMS:
         raise DiscoverError(f"at most {DC.MAX_LOCAL_TERMS} --local-term values")
@@ -176,14 +203,17 @@ def select(stats: Iterable[QueryStat], brand: BrandSpec | None, *,
     local_terms = tuple(local_terms)
     skipped: Counter[str] = Counter()
     safe: list[QueryStat] = []
-    dropped: set[str] = set()
+    dropped: dict[str, set[str]] = {}
     for s in stats:
-        if _unsafe(s.query):
-            dropped.add(norm_query(s.query))
+        why = _reject(s.query)
+        if why:
+            dropped.setdefault(why, set()).add(norm_query(s.query))
         else:
             safe.append(s)
     merged = aggregate(safe)
-    skipped["unsafe"] = len(dropped - {norm_query(s.query) for s in merged})
+    kept = {norm_query(s.query) for s in merged}
+    for why, keys in dropped.items():
+        skipped[why] = len(keys - kept)
     ranked = sorted(merged, key=_rank)
     cands: dict[str, list[tuple[QueryStat, str]]] = {c: [] for c in DC.CATEGORY_ORDER}
     seen: set[str] = set()
