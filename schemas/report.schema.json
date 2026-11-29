@@ -33,6 +33,23 @@
         "warned": { "type": "integer", "minimum": 0, "description": "Number of warning-severity findings (not URLs)." }
       }
     },
+    "crawlerPolicy": {
+      "type": "object",
+      "description": "Informational AI-crawler policy block: what robots.txt does per category (training, search, user), the owner's configured choices, and per-token verification (verified/checkedOn/source). Never recommends allowing or blocking; robots.txt is advisory.",
+      "required": ["checkedOn", "tableVerified", "categories", "reference", "configured", "mismatches"],
+      "properties": {
+        "checkedOn": { "type": "string" },
+        "tableVerified": { "type": "boolean" },
+        "tableNote": { "type": "string" },
+        "disclaimer": { "type": "string" },
+        "robotsTxtPresent": { "type": "boolean" },
+        "truncated": { "type": "boolean" },
+        "configured": { "type": "object" },
+        "mismatches": { "type": "array", "items": { "type": "object" } },
+        "categories": { "type": "array", "items": { "type": "object" } },
+        "reference": { "type": "array", "items": { "type": "object" } }
+      }
+    },
     "findings": {
       "type": "array",
       "items": {

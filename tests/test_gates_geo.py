@@ -70,10 +70,11 @@ def test_all_artifacts_present_produces_no_findings():
 
 
 @respx.mock
-def test_missing_llms_txt_is_an_error():
+def test_missing_llms_txt_is_info_and_experimental():
     mock_all(llms=404)
     found = [f for f in geo.run(make_client(), SITE) if f.id == "geo.llms.missing"]
-    assert found and found[0].severity == "error"
+    assert found and found[0].severity == "info"
+    assert "[experimental]" in found[0].fix and "not a ranking or citation lever" in found[0].fix
     assert found[0].gate == "llms-txt"
 
 
@@ -100,18 +101,20 @@ def test_facts_json_invalid_json_is_an_error():
 
 
 @respx.mock
-def test_blocked_ai_crawler_is_an_error():
+def test_blocked_ai_crawler_is_info_and_not_a_recommendation():
     mock_all(robots_body=ROBOTS_BLOCKS_AI)
     found = [f for f in geo.run(make_client(), SITE) if f.id == "geo.ai-allowlist.blocked"]
-    assert found and "GPTBot" in found[0].observed
+    assert found and "GPTBot" in found[0].observed and found[0].severity == "info"
+    text = (found[0].expected + found[0].fix).lower()
+    assert "legitimate choice" in text and "remove the" not in text and "visibility" not in text
 
 
 @respx.mock
-def test_missing_citation_licence_is_a_warning():
+def test_missing_citation_licence_is_info():
     mock_all(llms_body="# X Example\n\nJust a plain company description, nothing else.\n")
     found = [f for f in geo.run(make_client(), SITE)
              if f.id == "geo.citation-licence.missing"]
-    assert found and found[0].severity == "warning"
+    assert found and found[0].severity == "info"
 
 
 @respx.mock

@@ -57,7 +57,7 @@ Docs are looked for under `docs/`, `doc/`, `documentation/` and `website/docs/`.
 
 ## `llms.txt` and `llms-full.txt` `[experimental]`
 
-A missing file is advice, never a warning. `llms.txt` is a developer convenience for tools that
+[experimental] A missing file is advice, never a warning. `llms.txt` is a developer convenience for tools that
 read docs; **there is no evidence that it affects rankings or AI citations** and OmniRank does
 not present it as a lever. An existing file is checked only for the `# Title` first line.
 `--llms-preview` builds a preview with `geo_artifacts.build_llms_txt` and prints it; nothing is
@@ -106,10 +106,10 @@ person asked an assistant to). For each token it shows what the project's `robot
 matcher this Python lacks, via `omnirank.robots`). A blanket `Disallow: /` for everyone is a
 `[standard]` warning, because it blocks search engines too.
 
-The crawler token table (`omnirank.packs.crawlers.CRAWLERS`, eleven entries) is **minimal and
-unverified**: it was written offline from vendor documentation as remembered, so every entry
-carries its source URL with `verified: false` and `checked_on: null`. Confirm each token at its
-source before relying on it. The full dated taxonomy is a later roadmap item.
+The crawler token table is the dated taxonomy in `omnirank/data/ai_crawlers.json` (shared with
+`omnirank sweep`; see [crawler-policy.md](crawler-policy.md)). Each entry carries its source URL,
+`checked_on` and a `verified` flag: `true` only when it was read on that official page that day,
+otherwise it is shown as UNVERIFIED in text and JSON. Confirm unverified tokens at their source.
 
 `--robots-snippet training=block search=allow` prints a robots.txt snippet to **stdout only** for
 the categories you chose (`training`, `search`, `user`; `allow` or `block`); categories you did

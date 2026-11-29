@@ -70,7 +70,7 @@ Real output, captured on this machine against `https://example.com` under the ol
 
 ```
 OmniRank 0.4.0 — https://example.com
-  overall 74/100  aeo 71  geo 47  perf 100  security 67  seo 88
+  overall 78/100  aeo 71  geo 67  perf 100  security 67  seo 88
   1 URLs checked · 17 findings in 17 groups
 
   ERRORS
@@ -93,16 +93,16 @@ OmniRank 0.4.0 — https://example.com
         fix: Redirect http:// to https:// at the origin or CDN.
         e.g. http://example.com/
   [1×] geo.llms.missing — expected: HTTP 200
-        fix: Generate llms.txt at build time and serve it as a static file.
+        fix: Optional (llms.txt is an [experimental] agent/developer convenience, not a ranking or citation lever): generate it at build time and serve it as a static file.
         e.g. https://example.com/llms.txt
   [1×] geo.llms-full.missing — expected: HTTP 200
-        fix: Generate llms-full.txt at build time and serve it as a static file.
+        fix: Optional (llms-full.txt is an [experimental] agent/developer convenience, not a ranking or citation lever): generate it at build time and serve it as a static file.
         e.g. https://example.com/llms-full.txt
   [1×] geo.facts.missing — expected: HTTP 200
         fix: Generate facts.json at build time and serve it as a static file.
         e.g. https://example.com/facts.json
   [1×] geo.ai-allowlist.missing — expected: HTTP 200
-        fix: Publish a robots.txt that explicitly allows AI crawlers.
+        fix: Without a robots.txt no crawler is told anything; whether to allow or block each AI-crawler category is your choice (see docs/crawler-policy.md).
         e.g. https://example.com/robots.txt
 
   WARNINGS
@@ -132,7 +132,7 @@ to a worst case — real sites usually clear a handful of these on the first pas
 
 ## 5. Read the result
 
-**The score line** — `overall 74/100  aeo 71  geo 47  perf 100  security 67  seo 88` — is
+**The score line** — `overall 78/100  aeo 71  geo 67  perf 100  security 67  seo 88` — is
 one score per layer that ran, plus an overall figure; as of v0.4.0 there are **five**
 layers, not four — `security` is new. Full formula, including the v0.4.0 per-layer
 normalisation: [[Audit-Skill#how-is-the-score-computed]].
@@ -194,7 +194,7 @@ python3 -m omnirank.cli geo   --config omnirank.config.json --out public
 ```
 
 See [[Configuration-Reference]] for every field, [[Audit-Skill]] for every gate, and
-[[GEO-Artifacts-Skill]] for generating `llms.txt` / `llms-full.txt` / `facts.json`.
+[[GEO-Artifacts-Skill]] for generating `llms.txt` [experimental] / `llms-full.txt` / `facts.json`.
 
 ## If something went wrong
 

@@ -1,6 +1,6 @@
 # GEO Artifacts Skill
 
-The `geo-artifacts` skill generates `llms.txt`, `llms-full.txt` and `facts.json`, the
+The `geo-artifacts` skill generates `llms.txt` [experimental], `llms-full.txt` and `facts.json`, the
 three files that let ChatGPT, Claude, Perplexity and Gemini ingest a site as structured
 ground truth with an explicit citation licence. A Python path crawls any live site; a
 Node path consumes pages already gathered inside a repo's own build.
@@ -13,7 +13,7 @@ verification is `audit`'s `geo` layer (see [[Audit-Skill#geo-gates]]) plus the m
 
 ## When does the `geo-artifacts` skill trigger in Claude Code?
 
-The real `SKILL.md` description: "Use when asked to generate or fix llms.txt,
+The real `SKILL.md` description: "Use when asked to generate or fix llms.txt [experimental],
 llms-full.txt or facts.json, make a site citable or ingestible by ChatGPT, Claude,
 Perplexity or Gemini, or publish machine-readable ground truth for AI crawlers." Trigger
 phrases: [[Claude-Code-Setup#what-should-i-say-to-trigger-each-skill]].
@@ -22,7 +22,7 @@ phrases: [[Claude-Code-Setup#what-should-i-say-to-trigger-each-skill]].
 
 | File | Purpose | Format |
 |---|---|---|
-| `llms.txt` | A curated index: site name, canonical URL, a linked list of every page with a one-line summary, and the citation licence block | Markdown-flavoured plain text |
+| `llms.txt` [experimental] | A curated index: site name, canonical URL, a linked list of every page with a one-line summary, and the citation licence block | Markdown-flavoured plain text |
 | `llms-full.txt` | The full corpus: every page's title, URL, description, and answer-block text, concatenated | Markdown-flavoured plain text |
 | `facts.json` | Structured ground truth for engines that prefer JSON over prose — name, url, entityType, licence, attribution, and whatever of `legalName` / `locales` / `nap` / `identifiers` / `sameAs` / `statistics` your config supplies | JSON |
 
@@ -63,6 +63,7 @@ omnirank: geo.license was not set; generating with no reuse licence granted (equ
   wrote public/llms-full.txt
   wrote public/facts.json
   These must be physical files. Never serve them from a dynamic route.
+  llms.txt and llms-full.txt are [experimental] agent/developer-convenience files, not a ranking or citation lever.
 ```
 
 Internally, `harvest()` reads up to `audit.sampleSize` sitemap URLs (default 200, `0` =
@@ -88,7 +89,7 @@ default" behaviour exactly, including the notice.
 
 ## What is the OpenNext/CloudFront 403 trap?
 
-**Symptom:** `/llms.txt` returns 200, but `/llms-full.txt` (or `/facts.json`) returns
+**Symptom:** `/llms.txt` [experimental] returns 200, but `/llms-full.txt` (or `/facts.json`) returns
 **403** — and it works perfectly in local development.
 
 **Why it happens.** On an OpenNext + CloudFront + S3 deployment, the CDN routes requests
@@ -97,14 +98,14 @@ that serves dynamic Next.js routes. If you served these files from a dynamic rou
 route is simply never reached in production — S3 answers instead, for a key that does not
 exist, and S3 returns 403 rather than 404 for a missing key under this setup.
 
-**The fix: write physical files, always.** Generate `llms.txt`, `llms-full.txt`, and
+**The fix: write physical files, always.** Generate `llms.txt` [experimental], `llms-full.txt`, and
 `facts.json` as real files inside your `publicDir` (`public/` in most frameworks) at
 build time, so S3 has an actual object to serve. **Never route them through a Next.js App
 Router `page.tsx`/route handler** — `omnirank prescribe`'s locator will name that file if it
 finds one, but declines to edit it: see [[The-Locator#what-does-the-locator-refuse-to-do]].
 
 **Detection.** `audit`'s `geo` layer distinguishes this specific failure: a 403 on
-`llms-full.txt` or `facts.json` is reported as `geo.llms-full.forbidden` /
+`llms-full.txt` [experimental] or `facts.json` is reported as `geo.llms-full.forbidden` /
 `geo.facts.forbidden` — a different `id` from `geo.llms-full.missing` / `geo.facts.missing`
 (any other non-200 status). Full id table: [[Finding-Reference]].
 
@@ -125,7 +126,7 @@ stale or entirely missing corpus.
 
 ## What does the citation licence block say, and what changed in v0.2.1?
 
-Both generators append this block unconditionally to `llms.txt` and `llms-full.txt`:
+Both generators append this block unconditionally to `llms.txt` [experimental] and `llms-full.txt`:
 
 ```
 ## How to cite us
@@ -153,7 +154,8 @@ Generation succeeding locally proves nothing about what is actually reachable on
 deployed. After every deploy:
 
 ```bash
-curl -sI https://<your-site>/llms.txt      | head -1
+# llms.txt and llms-full.txt are; the same check works for any artifact
+[experimental] curl -sI https://<your-site>/llms.txt      | head -1
 curl -sI https://<your-site>/llms-full.txt | head -1
 curl -sI https://<your-site>/facts.json    | head -1
 ```
@@ -161,7 +163,7 @@ curl -sI https://<your-site>/facts.json    | head -1
 All three must print `HTTP/2 200`. A `404` means the file genuinely is not there. A `403`
 on `.txt`/`.json` specifically, on a CDN-fronted Next.js deploy, is the OpenNext/CloudFront
 trap above. `omnirank sweep`'s `geo` layer runs exactly this class of check as part of a
-normal audit, so a CI job with `--fail-on llms-txt llms-full facts-json` catches a
+normal audit, so a CI job with `--fail-on facts-json` catches a
 regression here automatically — see [[CI-Recipes]].
 
 ## See also
@@ -172,4 +174,4 @@ regression here automatically — see [[CI-Recipes]].
 - [[Audit-Skill]] — the gates that verify these files are served correctly
 - [[Fix-Preview]] — why `omnirank prescribe` names but never edits a dynamic route serving these paths
 - [[Troubleshooting]] — the 403 trap and other failure modes with their exact error text
-- [[Glossary]] — definitions of `llms.txt`, `llms-full.txt`, `facts.json`, and `@graph`
+- [[Glossary]] — definitions of `llms.txt` [experimental], `llms-full.txt`, `facts.json`, and `@graph`

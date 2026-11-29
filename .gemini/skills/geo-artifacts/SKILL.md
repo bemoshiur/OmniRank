@@ -1,17 +1,20 @@
 ---
 name: geo-artifacts
-description: Use when asked to generate or fix llms.txt, llms-full.txt or facts.json, make a site citable or ingestible by ChatGPT, Claude, Perplexity or Gemini, or publish machine-readable ground truth for AI crawlers (GEO, AEO, schema.org, JSON-LD, robots).
+description: Use when asked to generate or fix llms.txt [experimental], llms-full.txt or facts.json, make a site citable or ingestible by ChatGPT, Claude, Perplexity or Gemini, or publish machine-readable ground truth for AI crawlers (GEO, AEO, schema.org, JSON-LD, robots).
 ---
 
 # GEO artifacts
 
-Generate the three files that let generative engines ingest a site as ground truth:
-`llms.txt` (curated index), `llms-full.txt` (full corpus), and `facts.json` (structured
-facts). Each carries an explicit citation licence.
+Generate three machine-readable files: `llms.txt` [experimental] (curated index),
+`llms-full.txt` [experimental] (full corpus), and `facts.json` (structured facts). Each
+carries an explicit licence statement. `llms.txt` / `llms-full.txt` are an agent and
+developer-convenience interface, NOT a ranking or citation lever: Google has said it does
+not use them (attributed to the owner's notes; unverified here). Never promise rank or
+citations from them; a missing one is an `info` finding that costs no score.
 
 ## When to use
 
-"Make us citable by AI", "generate llms.txt", "why doesn't Perplexity know about us",
+"Make us citable by AI", "generate llms.txt [experimental]", "why doesn't Perplexity know about us",
 "update facts.json after publishing".
 
 ## When NOT to use
@@ -76,6 +79,7 @@ Verify the files actually serve — generation succeeding locally proves nothing
 production:
 
 ```bash
+# llms.txt / llms-full.txt are [experimental]; same check for every artifact
 curl -sI https://<site>/llms.txt      | head -1
 curl -sI https://<site>/llms-full.txt | head -1
 curl -sI https://<site>/facts.json    | head -1

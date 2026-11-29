@@ -15,7 +15,7 @@ once — see "Why the targets below have already slipped" below.
 | Skill / command | What it does |
 |---|---|
 | **`audit`** | Scores a site's SEO, AEO, GEO, perf and security gates against its real HTML — including a site-level cross-URL pass and an indexability-contradictions pass — and emits a prioritised fix list with `observed` / `expected` / `fix` / `fixTier` per finding. Runs with no configuration beyond a URL. See [[Audit-Skill]], [[Security-Layer]], [[Contradictions]]. |
-| **`geo-artifacts`** | Generates `llms.txt`, `llms-full.txt` and `facts.json`, each carrying an explicit citation licence (no licence granted by default as of v0.2.1). Python crawl path works on any stack; Node path imports a site's own content layer. See [[GEO-Artifacts-Skill]]. |
+| **`geo-artifacts`** | Generates `llms.txt` [experimental], `llms-full.txt` and `facts.json`, each carrying an explicit citation licence (no licence granted by default as of v0.2.1). Python crawl path works on any stack; Node path imports a site's own content layer. See [[GEO-Artifacts-Skill]]. |
 | **`omnirank fix`** *(CLI, not a registered skill; now `prescribe`, unreleased)* | Resolves a finding's URL to its source file and prints the diff for the 4 `mechanical` finding ids, when locator confidence and blast radius both allow it. Writes nothing — no `--write` flag exists. See [[Fix-Preview]]. |
 
 Supporting surface that also ships: the `omnirank.config.json` schema

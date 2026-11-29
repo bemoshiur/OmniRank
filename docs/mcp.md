@@ -39,7 +39,7 @@ error (`-32602 Unknown tool`) and nothing is run.
 Not exposed, on purpose, and there is no flag that adds them:
 
 - `apply --write` and `undo` (they change files);
-- `geo` (it writes `llms.txt`, `llms-full.txt` and `facts.json`);
+- `geo` (it writes `llms.txt` [experimental], `llms-full.txt` and `facts.json`);
 - every `connect` command: logins, every write (sitemap submit/delete, IndexNow, Bing URL
   submission, Yandex add-host/verify/add-sitemap) and also the credentialed network reads
   (`connect gsc|ga4|bing|indexnow|yandex`), because they need your credentials;

@@ -182,6 +182,8 @@ export async function generate(
   outDir: string,
 ): Promise<string[]> {
   await mkdir(outDir, { recursive: true });
+  // [experimental] llms.txt / llms-full.txt: agent/developer convenience, not a ranking or
+  // citation lever (same framing as the Python generator).
   const files: Array<[string, string]> = [
     ["llms.txt", buildLlmsTxt(c, pages)],
     ["llms-full.txt", buildLlmsFull(c, pages)],

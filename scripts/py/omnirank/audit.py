@@ -8,6 +8,7 @@ from .fetch import fetch, make_client, read_sitemap
 from .gates import (
     aeo,
     contradictions,
+    crawler_policy,
     geo,
     hygiene,
     jsonld,
@@ -163,6 +164,13 @@ def audit_site(config: Config, client: httpx.Client | None = None,
 
         report.urls_checked = len(targets)
         report.extend(geo.run(client, config.site_url))
+
+        policy = crawler_policy.run(client, config)
+        report.extend(policy.findings)
+        for entry in policy.not_evaluated:
+            report.flag_not_evaluated(entry)
+        report.crawler_policy = policy.to_report()
+        report.robots_text = policy.robots_text
 
         sitemap = fetch(client, f"{config.site_url}/sitemap.xml")
         if sitemap.ok:

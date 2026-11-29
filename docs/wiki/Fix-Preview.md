@@ -62,7 +62,7 @@ OmniRank 0.4.0 — http://127.0.0.1:8792
         fix: Emit the canonical as an absolute URL including scheme and host.
         e.g. http://127.0.0.1:8792/about/
   [1×] geo.ai-allowlist.missing — expected: HTTP 200
-        fix: Publish a robots.txt that explicitly allows AI crawlers.
+        fix: Without a robots.txt no crawler is told anything; whether to allow or block each AI-crawler category is your choice (see docs/crawler-policy.md).
         e.g. http://127.0.0.1:8792/robots.txt
   ...
 ```

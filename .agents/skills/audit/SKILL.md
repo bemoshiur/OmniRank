@@ -15,7 +15,7 @@ pre-deploy verification, or "why doesn't ChatGPT cite us?"
 
 ## When NOT to use
 
-- Generating `llms.txt` / `facts.json` — that is `geo-artifacts`.
+- Generating `llms.txt` [experimental] / `facts.json` — that is `geo-artifacts`.
 - Writing schema or AnswerBlocks — that is `aeo-onpage` *(planned, not in v0.1.0)*.
 - Submitting URLs for indexing — that is `indexing` *(planned, not in v0.1.0)*.
 - Off-site, backlink, or entity work — that is `offsite-entity` *(planned, not in v0.1.0)*.
@@ -43,8 +43,8 @@ python3 -m omnirank.cli sweep --config omnirank.config.json --fail-on h1 canonic
 Exit codes: `0` clean, `1` a configured gate failed, `2` usage or config error.
 The JSON report lands in `.omnirank/reports/<date>-audit.json`.
 
-`--fail-on` takes **gate names** (`h1`, `canonical`, `title-length`, `llms-txt`,
-`facts-json`, `schema`, ...), not finding ids — see `references/gates.md` for the
+`--fail-on` takes **gate names** (`h1`, `canonical`, `title-length`,
+`facts-json`, `schema`, ...; `llms-txt` is an [experimental] info-only gate and cannot fail a build), not finding ids — see `references/gates.md` for the
 full name list and how ids relate to them.
 
 ## Reading the output

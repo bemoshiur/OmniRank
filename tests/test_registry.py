@@ -30,6 +30,10 @@ GENERATED_IDS = frozenset({
     "geo.llms.missing", "geo.llms-full.missing", "geo.facts.missing",
     "geo.llms-full.forbidden", "geo.facts.forbidden",
 })
+# gates/crawler_policy.py builds its three per-category ids from a suffix table
+GENERATED_IDS = GENERATED_IDS | frozenset({
+    "geo.crawler-policy.training", "geo.crawler-policy.search", "geo.crawler-policy.user-fetch",
+})
 
 EMITTING_SOURCES = (
     *sorted((SOURCE_DIR / "gates").glob("*.py")),
@@ -57,8 +61,9 @@ def test_every_registered_id_is_emitted_by_some_gate():
     assert not orphans, f"registered but never emitted: {orphans}"
 
 
-def test_registry_covers_all_sixty_seven_findings():
-    assert len(REGISTRY) == 67, (
+def test_registry_covers_all_seventy_one_findings():
+    assert len(REGISTRY) == 71, (
+        "67 through v0.4.0 plus 4 crawler-policy ids (3 info, 1 warning). Older: "
         "48 through v0.3.0, plus 19 in v0.4.0: 8 security (S4's final-review fix "
         "split mixed-content into an active/passive pair), 5 contradictions, "
         "1 schema-required, 5 onpage")
@@ -72,9 +77,10 @@ def test_tier_distribution_matches_the_fixability_classification():
     # mechanical stays at exactly 4: a new mechanical id would need a new fix
     # generator (test_generators_cover_exactly_the_mechanical_tier), and v0.4.0
     # deliberately adds no fix surface.
+    # +4 advisory crawler-policy ids (informational; the owner decides, nothing is applied)
     assert counts == {"mechanical": 4, "templated": 19, "drafted": 16,
-                      "advisory": 16, "infrastructure": 12}
-    assert sum(counts.values()) == 67
+                      "advisory": 20, "infrastructure": 12}
+    assert sum(counts.values()) == 71
 
 
 def test_the_seo_layer_has_twenty_four_scoring_gates_after_v0_4_0():
@@ -171,7 +177,7 @@ def test_registry_records_the_severity_layer_and_gate_the_code_emits():
         "seo.schema.no-context": ("warning", "seo", "schema"),
         "seo.canonical.chained": ("warning", "seo", "canonical-cluster"),
         "geo.facts.missing": ("error", "geo", "facts-json"),
-        "geo.llms.missing": ("error", "geo", "llms-txt"),
+        "geo.llms.missing": ("info", "geo", "llms-txt"),
         "seo.page.unreachable": ("error", "seo", "sitemap-health"),
         "perf.render-blocking.head-scripts": ("warning", "perf", "render-blocking"),
     }

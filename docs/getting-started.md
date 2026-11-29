@@ -131,18 +131,18 @@ OmniRank 0.2.0 — https://example.com
   [FAIL] seo.schema.absent  https://example.com/
          observed: no application/ld+json blocks
          fix: Emit JSON-LD describing this page and cross-reference the site organisation by stable @id.
-  [FAIL] geo.llms.missing  https://example.com/llms.txt
+  [INFO] geo.llms.missing  https://example.com/llms.txt
          observed: HTTP 404 at llms.txt
-         fix: Generate llms.txt at build time and serve it as a static file.
-  [FAIL] geo.llms-full.missing  https://example.com/llms-full.txt
+         fix: Optional (llms.txt is an [experimental] agent/developer convenience, not a ranking or citation lever): generate it at build time and serve it as a static file.
+  [INFO] geo.llms-full.missing  https://example.com/llms-full.txt
          observed: HTTP 404 at llms-full.txt
-         fix: Generate llms-full.txt at build time and serve it as a static file.
+         fix: Optional (llms-full.txt is an [experimental] agent/developer convenience, not a ranking or citation lever): generate it at build time and serve it as a static file.
   [FAIL] geo.facts.missing  https://example.com/facts.json
          observed: HTTP 404 at facts.json
          fix: Generate facts.json at build time and serve it as a static file.
-  [FAIL] geo.ai-allowlist.missing  https://example.com/robots.txt
+  [INFO] geo.ai-allowlist.missing  https://example.com/robots.txt
          observed: HTTP 404 at /robots.txt
-         fix: Publish a robots.txt that explicitly allows AI crawlers.
+         fix: Without a robots.txt no crawler is told anything; whether to allow or block each AI-crawler category is your choice (see docs/crawler-policy.md).
   report: .omnirank/reports/2026-08-03-audit.json
 ```
 

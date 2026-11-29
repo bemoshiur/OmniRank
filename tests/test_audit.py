@@ -66,7 +66,9 @@ def test_default_config_needs_only_a_url():
 def test_clean_site_scores_100():
     mock_site()
     report = audit_site(default_config(SITE), make_client())
-    assert report.findings == []
+    # the informational crawler-policy findings (info, no score) are always present
+    assert [f for f in report.findings if f.gate != "crawler-policy"] == []
+    assert {f.severity for f in report.findings} <= {"info"}
     assert report.score()["overall"] == 100
     assert report.urls_checked == 1
 

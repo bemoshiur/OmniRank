@@ -20,7 +20,7 @@ machine-readable ground truth AI engines can cite.
 
 OmniRank scores a website's live HTML against the concrete rules that search engines,
 answer engines and generative AI systems use to crawl, quote and cite content, then
-generates `llms.txt`, `llms-full.txt` and `facts.json` so the page becomes machine-readable
+generates `llms.txt` [experimental], `llms-full.txt` and `facts.json` so the page becomes machine-readable
 ground truth an AI engine can cite directly.
 
 ![Terminal recording of `omnirank audit` scoring a live site and printing a prioritised fix list](.github/assets/demo.gif)
@@ -37,7 +37,7 @@ all three at once — that is the entire bet OmniRank makes, and why it audits o
 |---|---|---|---|
 | **SEO** | Googlebot, Bingbot | Crawlable, canonical, correctly sized metadata, valid structured data | Checks `h1`, `canonical`, title/description length, OpenGraph, JSON-LD |
 | **AEO** | AI Overviews, Copilot, voice assistants | A short, liftable, factual answer near the top of the page | Checks for a 40–60 word AnswerBlock, an FAQ section, and `speakable` markup |
-| **GEO** | ChatGPT, Claude, Perplexity, Gemini | Machine-ingestible ground truth plus explicit permission to cite | Generates and verifies `llms.txt`, `llms-full.txt`, `facts.json` with a citation licence |
+| **GEO** | ChatGPT, Claude, Perplexity, Gemini | Machine-ingestible ground truth plus explicit permission to cite | Generates and verifies `llms.txt` [experimental], `llms-full.txt`, `facts.json` with a citation licence |
 
 The table above is not aspirational copy — it is also, deliberately, how this README is
 written. It has one `<h1>`, an AnswerBlock-shaped opening paragraph, an FAQ section, and
@@ -97,18 +97,18 @@ OmniRank 0.2.0 — https://example.com
   [FAIL] seo.schema.absent  https://example.com/
          observed: no application/ld+json blocks
          fix: Emit JSON-LD describing this page and cross-reference the site organisation by stable @id.
-  [FAIL] geo.llms.missing  https://example.com/llms.txt
+  [INFO] geo.llms.missing  https://example.com/llms.txt
          observed: HTTP 404 at llms.txt
-         fix: Generate llms.txt at build time and serve it as a static file.
-  [FAIL] geo.llms-full.missing  https://example.com/llms-full.txt
+         fix: Optional (llms.txt is an [experimental] agent/developer convenience, not a ranking or citation lever): generate it at build time and serve it as a static file.
+  [INFO] geo.llms-full.missing  https://example.com/llms-full.txt
          observed: HTTP 404 at llms-full.txt
-         fix: Generate llms-full.txt at build time and serve it as a static file.
+         fix: Optional (llms-full.txt is an [experimental] agent/developer convenience, not a ranking or citation lever): generate it at build time and serve it as a static file.
   [FAIL] geo.facts.missing  https://example.com/facts.json
          observed: HTTP 404 at facts.json
          fix: Generate facts.json at build time and serve it as a static file.
-  [FAIL] geo.ai-allowlist.missing  https://example.com/robots.txt
+  [INFO] geo.ai-allowlist.missing  https://example.com/robots.txt
          observed: HTTP 404 at /robots.txt
-         fix: Publish a robots.txt that explicitly allows AI crawlers.
+         fix: Without a robots.txt no crawler is told anything; whether to allow or block each AI-crawler category is your choice (see docs/crawler-policy.md).
   report: .omnirank/reports/2026-08-03-audit.json
 ```
 
@@ -133,7 +133,7 @@ non-zero exit is what makes it a CI gate, not just a report — see
 | Skill | Status | What it does |
 |---|---|---|
 | `audit` | **Shipped** | Scores SEO, AEO, GEO, perf, security and structured-data gates against a site's real HTML — including a cross-URL pass over the whole crawled set — and reports `observed` / `expected` / `fix` for every gap |
-| `geo-artifacts` | **Shipped** | Generates `llms.txt`, `llms-full.txt` and `facts.json`, each with an explicit citation licence |
+| `geo-artifacts` | **Shipped** | Generates `llms.txt` [experimental], `llms-full.txt` and `facts.json`, each with an explicit citation licence |
 | `fix` *(preview)* | **Shipped** | Resolves a finding's URL to the source file that owns it and prints the unified diff it would apply for the four `mechanical` findings. Writes nothing — there is no `--write` flag |
 
 Still exactly two skills. v0.4.0 adds 18 new finding ids across four groups: a new
@@ -173,8 +173,9 @@ Google" will not trigger anything, because `aeo-onpage` and `indexing` are not b
 
 ## Every gate OmniRank checks, grouped by layer
 
-42 gate names exist in the config schema; 21 can fail a build (error-capable) and 21
-cannot — 16 are warning-only, 4 (the security header gates) are info-only, and one mixes
+43 gate names exist in the config schema; 18 can fail a build (error-capable) and 25
+cannot — 16 are warning-only, 8 are info-only (the 4 security header gates plus the
+`llms-txt` [experimental], `llms-full`, `ai-allowlist` and `citation-licence` gates), and one mixes
 warning and info. (As of v0.2.1, `crawl-hygiene` — a gate name that could never actually
 fire, since its only source was never called from `audit_site()` — was removed from the
 schema rather than shipped as a config option that silently did nothing;
@@ -208,11 +209,12 @@ and
 
 | Gate | Rule | Severity |
 |---|---|---|
-| `llms-txt` | `/llms.txt` returns 200 | error |
-| `llms-full` | `/llms-full.txt` returns 200 | error |
+| `llms-txt` | `/llms.txt` returns 200 — [experimental], informational: never costs score or fails a build | info |
+| `llms-full` | `/llms-full.txt` returns 200 — [experimental], informational: never costs score or fails a build | info |
 | `facts-json` | `/facts.json` returns 200 and parses | error |
-| `ai-allowlist` | `robots.txt` does not `Disallow: /` any AI crawler | error |
-| `citation-licence` | `llms.txt` contains a licence or attribution statement | warning |
+| `ai-allowlist` | `robots.txt` does not `Disallow: /` any AI crawler — informational: a deliberate block is a legitimate choice; see `crawler-policy` | info |
+| `citation-licence` | `llms.txt` contains a licence or attribution statement — [experimental], informational: never costs score or fails a build | info |
+| `crawler-policy` | Informational: what `robots.txt` does per AI-crawler category (training / search / user-triggered fetch). Only if `crawlerPolicy` is set in config: whether it matches your stated choice (a mismatch is a warning). Never recommends allowing or blocking; see [crawler-policy.md](docs/crawler-policy.md) | info (warning only for a configured mismatch) |
 
 **Structured data**
 
@@ -509,7 +511,7 @@ jobs:
       - name: Audit
         run: |
           omnirank sweep --config omnirank.config.json --out omnirank-report.json \
-            --fail-on h1 canonical schema llms-txt llms-full facts-json ai-allowlist
+            --fail-on h1 canonical schema facts-json
 ```
 
 ```bash
@@ -518,7 +520,7 @@ python3 -m omnirank.cli prescribe --config omnirank.config.json --root .
 ```
 
 Picking `--fail-on h1 canonical schema` (structural baseline) is a better starting point
-than listing all 42 gate names — 21 of them are warning- or info-only and can never fail
+than listing all 43 gate names — 25 of them are warning- or info-only and can never fail
 a build.
 The full reasoning, plus a GitLab CI job and a generic shell script, is in
 [ci-integration.md](docs/ci-integration.md).
@@ -577,7 +579,7 @@ answer.
 
 No — OmniRank runs entirely on your machine or CI runner and only makes outbound HTTP
 requests to the URL you point it at, fetching pages, `sitemap.xml`, `robots.txt`,
-`llms.txt`, `llms-full.txt` and `facts.json` from that one site. There is no telemetry and
+`llms.txt` [experimental], `llms-full.txt` and `facts.json` from that one site. There is no telemetry and
 no third-party API call in the `audit` or `geo-artifacts` code paths.
 </details>
 
@@ -585,7 +587,7 @@ no third-party API call in the `audit` or `geo-artifacts` code paths.
 <summary>What's the difference between the `audit` and `geo-artifacts` skills?</summary>
 
 `audit` reads a site and reports what's wrong, with no side effects. `geo-artifacts` writes
-three new files (`llms.txt`, `llms-full.txt`, `facts.json`) and nothing else. They compose:
+three new files (`llms.txt` [experimental], `llms-full.txt`, `facts.json`) and nothing else. They compose:
 run `geo-artifacts` to generate the files, deploy them, then run `audit` to confirm they
 actually serve in production — the GEO layer checks exactly that.
 </details>
@@ -620,7 +622,7 @@ is not required at all for the CLI.
 <details>
 <summary>Will using OmniRank guarantee ChatGPT or Perplexity cites my site?</summary>
 
-No — publishing `llms.txt`, `llms-full.txt` and `facts.json` follows the community
+No — publishing `llms.txt` [experimental], `llms-full.txt` and `facts.json` follows the community
 [llms.txt convention](https://llmstxt.org/) and grants an explicit citation licence, which
 removes a real barrier to a model quoting the content, but no engine's retrieval or
 citation behaviour is under OmniRank's control. Publishing them is a low-cost,
@@ -680,6 +682,7 @@ applicable, and every command shown was actually run (recorded terminal output w
 | [schema-generator.md](docs/schema-generator.md) | `omnirank schema generate`, `list` and `validate`: the no-fabrication gate, the type catalog, eligibility limits |
 | [apply.md](docs/apply.md) | `omnirank apply` and `undo`: dry run by default, journal, what `--write` refuses, exit codes |
 | [blog-pack.md](docs/blog-pack.md) | `omnirank pack blog`: frontmatter, dates, links, feeds, refresh warning, Search Console CSV |
+| [crawler-policy.md](docs/crawler-policy.md) | AI-crawler policy in `sweep`: the dated taxonomy, per-category robots.txt state, `crawlerPolicy`, `--crawler-snippet` (informational, never recommends either way) |
 | [ai-product-pack.md](docs/ai-product-pack.md) | `omnirank pack product`: manifest-based markup, docs health, agent discovery, crawler policy |
 | [connect/README.md](docs/connect/README.md) | `omnirank connect` and `omnirank doctor`: write confirmation, the action log, redaction, where credentials may live |
 | [connect/gsc.md](docs/connect/gsc.md) | `omnirank connect gsc`: Search Analytics, URL Inspection quota, derived reports, verification helper, Indexing API rule |
@@ -716,7 +719,7 @@ OmniRank implements and builds on public standards and published research:
 
 - [schema.org](https://schema.org) — structured-data vocabulary
 - [IndexNow](https://www.indexnow.org/) — instant indexing protocol
-- [llms.txt](https://llmstxt.org/) — the proposal for AI-readable site indexes
+- [llms.txt](https://llmstxt.org/) [experimental] — the proposal for AI-readable site indexes
 - [Sitemaps XML](https://www.sitemaps.org/) and the Robots Exclusion Protocol (RFC 9309)
 - [**arXiv 2311.09735**](https://arxiv.org/abs/2311.09735) — *GEO: Generative Engine
   Optimization* (Princeton, KDD 2024). Source of the finding that statistics, quotations
@@ -748,5 +751,5 @@ rather than direct message — it keeps the answer searchable for the next perso
 
 ## Licence
 
-Code is [MIT](LICENSE). Documentation and the content corpus exposed via `llms.txt` and
+Code is [MIT](LICENSE). Documentation and the content corpus exposed via `llms.txt` [experimental] and
 `llms-full.txt` are [CC BY 4.0](LICENSE-CONTENT).

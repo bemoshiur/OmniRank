@@ -91,7 +91,7 @@ They move independently.
 
 | Claim | Status |
 |---|---|
-| "Publishing `llms.txt` causes AI engines to cite you" | **Unproven.** It is a public proposal. No engine has documented reading it as a ranking or retrieval input. See [[FAQ#is-llmstxt-a-real-established-standard]]. |
+| "Publishing `llms.txt` [experimental] causes AI engines to cite you" | **Unproven.** It is a public proposal. No engine has documented reading it as a ranking or retrieval input. See [[FAQ#is-llmstxt-a-real-established-standard]]. |
 | "These techniques guarantee rankings" | **False.** Nothing guarantees rankings. OmniRank fixes signals engines demonstrably use; outcomes are downstream and uncontrolled. |
 | "A 40% lift is what you will get" | **Misreading.** That figure is one benchmark under one set of conditions, not a forecast for your site. |
 | "Brand mentions cause citations" | **Not established.** The correlation is real; the causal direction is not demonstrated and brand size confounds it. |

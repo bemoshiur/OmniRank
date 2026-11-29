@@ -6,7 +6,41 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Scoring: scores can shift; scores from before this change are not comparable on the
+  `geo` layer** (the same kind of break as 0.4.0). `llms.txt` and `llms-full.txt` are an
+  `[experimental]` agent/developer-convenience interface and not a ranking or citation lever
+  (Google has said it does not use them; attributed to the owner's notes, Google's page not
+  read: unverified), so `geo.llms.missing`, `geo.llms-full.missing`, `geo.llms-full.forbidden`
+  and `geo.citation-licence.missing` are now `info` (were `error`/`error`/`error`/`warning`).
+  `geo.ai-allowlist.missing` and `geo.ai-allowlist.blocked` are `info` too (were `error`) and
+  no longer tell you to allow AI crawlers: blocking is a legitimate owner choice, see
+  `crawler-policy`. `info` findings cost nothing and leave the scoring denominator, so the
+  `geo` layer's scoring gates went from 5 to 2 (`facts-json` and `crawler-policy`): a missing
+  `facts.json` now costs 33 points of `geo` (was 13) and a missing `llms.txt` costs 0 (was 13).
+  The gate names stay in the `failOn` enum, so existing configs validate, but `llms-txt`,
+  `llms-full` and `ai-allowlist` can no longer fail a build (18 of 43 gate names can). Every
+  doc, gate message and skill that mentions llms.txt now says `[experimental]`; a test
+  enforces it. The files `omnirank geo` writes are unchanged.
+
 ### Added
+
+- `omnirank sweep` gains the `crawler-policy` finding family and an "AI crawler policy"
+  section: what `robots.txt` does per category (training / search / user-triggered fetch:
+  allowed, blocked, partially, not mentioned), shown with each category's tradeoff and
+  per-token verification, as `info` findings that never fail a build and never recommend
+  blocking or allowing. New config key `crawlerPolicy` (`training`, `search`, `userFetch`:
+  `allow` | `block`; added to both config schema copies): when set, a robots.txt that
+  contradicts it is a `warning` (`geo.crawler-policy.mismatch`) for that category only.
+  `sweep --crawler-snippet` prints a robots.txt snippet for your choices to stdout (never
+  writes a file). The JSON report gains an additive `crawlerPolicy` block. See
+  [docs/crawler-policy.md](docs/crawler-policy.md).
+- `omnirank/data/ai_crawlers.json`: the dated AI-crawler taxonomy by purpose (20 entries,
+  checked 2026-11-29, each with operator, purpose, documentation URL, `verified` and
+  `source_note`); 19 were read on official pages that day, Bingbot is UNVERIFIED. It replaces
+  the unverified minimal table of `omnirank pack product`, which now shares it. Classic
+  search crawlers are reference-only and never written into a snippet.
 
 - `omnirank sweep` — the new primary name for the site-scoring command (formerly `audit`).
   Same flags, same output, same exit codes.
@@ -653,7 +687,7 @@ against a real 57-URL site.
 - 403-versus-404 discrimination on `.txt` and `.json` artifacts, which identifies the
   OpenNext/CloudFront dynamic-route failure rather than reporting a generic miss.
 - Real-only fabrication guards: unbacked `AggregateRating` and anonymous `Review` are errors.
-- `geo-artifacts` skill: `llms.txt`, `llms-full.txt` and `facts.json`, via a Python crawl
+- `geo-artifacts` skill: `llms.txt` [experimental], `llms-full.txt` and `facts.json`, via a Python crawl
   path and a Node in-repo path producing identical output.
 - `omnirank` CLI with a zero-config URL mode and CI-usable exit codes.
 

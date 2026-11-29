@@ -24,7 +24,7 @@ it — but do not expect it to change behaviour today.
 
 | Field | Type | Required | Default | Status | Description |
 |---|---|---|---|---|---|
-| `name` | string (min length 1) | yes | — | Consumed | Site/brand display name. Used as the `llms.txt` / `llms-full.txt` header and `facts.json`'s `name`. |
+| `name` | string (min length 1) | yes | — | Consumed | Site/brand display name. Used as the `llms.txt` [experimental] / `llms-full.txt` header and `facts.json`'s `name`. |
 | `legalName` | string | no | — | Consumed | Registered legal entity name. Adds a "Published by ..." line to `llms.txt`, and is the fallback `attribution` in the citation licence when `geo.attribution` is unset. |
 | `url` | string (`uri`, must match `^https?://`) | yes | — | Consumed | Site root. A trailing slash is stripped automatically. |
 | `entityType` | enum (see below) | yes | — | Consumed (partial) | Passed through into `facts.json`'s `entityType`. Does **not** yet drive JSON-LD emission — that is the unshipped `aeo-onpage` skill's job. |
@@ -186,9 +186,9 @@ Free-form string map. **Schema-only** — validated, not read.
 | `sampleSize` | integer, minimum `0` | no | `200` | Maximum URLs pulled from the sitemap for a crawl. `0` means no limit. |
 | `failOn` | array of gate-name enum values | no | `[]` | Gate names that make `omnirank sweep` exit `1` when they carry an error-severity finding. Overridden by `--fail-on` whenever that flag is present at all, even with zero names. |
 
-`failOn`'s allowed values grew to **42 gate names** as of v0.4.0 (up from 28 at
-v0.2.0/v0.2.1): `h1`, `canonical`, `title-length`, `description-length`, `hreflang`, `og`,
-`image-dims`, `answer-block`, `faq`, `speakable`, `llms-txt`, `llms-full`, `facts-json`,
+`failOn`'s allowed values grew to **43 gate names** (42 as of v0.4.0, up from 28 at
+v0.2.0/v0.2.1; the crawler-policy release adds `crawler-policy`): `h1`, `canonical`, `title-length`, `description-length`, `hreflang`, `og`,
+`image-dims`, `answer-block`, `faq`, `speakable`, `llms-txt` [experimental], `llms-full`, `facts-json`,
 `ai-allowlist`, `citation-licence`, `sitemap-health`, `lastmod-inflation`, `schema`,
 `schema-fabrication`, `duplicate-title`, `duplicate-description`, `noindex-in-sitemap`,
 `canonical-cluster`, `hreflang-reciprocity`, `response-time`, `page-weight`,
@@ -199,9 +199,10 @@ The last 14 are new in v0.4.0 (`hsts` through `lang`) — six from the new `secu
 three indexability-contradiction gates, one structured-data gate, and four on-page
 accessibility gates. See [[Security-Layer]] and [[Contradictions]].
 
-Of those 42, **21 can actually produce an error-severity finding and trip `--fail-on`; 21
-cannot** — 16 are warning-only, 4 (the `security` response-header gates) are info-only and
-can never fail a build under any circumstance, and one (`link-text`) mixes warning and
+Of those 43, **18 can actually produce an error-severity finding and trip `--fail-on`; 25
+cannot** — 16 are warning-only, 8 are info-only (the 4 `security` response-header gates plus
+`llms-txt` [experimental], `llms-full`, `ai-allowlist`, `citation-licence`) and can never fail a build under
+any circumstance, and one (`link-text`) mixes warning and
 info. Full breakdown: [[CI-Recipes#which-gates-can-actually-fail-a-build-with---fail-on]].
 
 **`crawl-hygiene` was removed from this enum in v0.2.1** — it validated successfully but
@@ -324,5 +325,5 @@ EOF
 - [[Quick-Start]] — install and run your first audit
 - [[Audit-Skill]] — every gate `audit.failOn` can reference
 - [[GEO-Artifacts-Skill]] — how `geo`, `nap`, `identifiers`, `sameAs`, and `statistics`
-  become `llms.txt` / `llms-full.txt` / `facts.json`
+  become `llms.txt` [experimental] / `llms-full.txt` / `facts.json`
 - [[Fix-Tiers-and-Applicability]] — why `stack.framework` is unread by the locator

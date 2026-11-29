@@ -65,7 +65,7 @@ Two deliberate choices, either of which silences the notice:
   `facts.json`'s `license` field carries that string.
 - The explicit opt-out, `"geo": { "license": "none" }` (or JSON `null`) — for sites that
   grant no reuse rights. `facts.json`'s `license` field is then the literal string
-  `"none"`, and the citation block in `llms.txt`/`llms-full.txt` states plainly that no
+  `"none"`, and the citation block in `llms.txt` [experimental]/`llms-full.txt` states plainly that no
   reuse licence is granted instead of asserting one. This is functionally identical to
   leaving `geo.license` unset — it just records the choice explicitly and skips the
   stderr notice.

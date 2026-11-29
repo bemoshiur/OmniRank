@@ -36,19 +36,24 @@ too little to answer with, over 60 gets truncated or skipped. The selector defau
 
 | Gate | Rule | Severity |
 |---|---|---|
-| `llms-txt` | `/llms.txt` returns 200 | error |
-| `llms-full` | `/llms-full.txt` returns 200 | error |
+| `llms-txt` | `/llms.txt` returns 200 — [experimental], informational: never costs score or fails a build | info |
+| `llms-full` | `/llms-full.txt` returns 200 — [experimental], informational: never costs score or fails a build | info |
 | `facts-json` | `/facts.json` returns 200 and parses | error |
-| `ai-allowlist` | `robots.txt` does not `Disallow: /` any AI crawler | error |
-| `citation-licence` | `llms.txt` contains a licence or attribution statement | warning |
+| `ai-allowlist` | `robots.txt` does not `Disallow: /` any AI crawler — informational: a deliberate block is a legitimate choice; see `crawler-policy` | info |
+| `citation-licence` | `llms.txt` contains a licence or attribution statement — [experimental], informational: never costs score or fails a build | info |
+| `crawler-policy` | Informational: what `robots.txt` does per AI-crawler category (training / search / user-triggered fetch). Only if `crawlerPolicy` is set in config: whether it matches your stated choice (a mismatch is a warning). Never recommends allowing or blocking; see [crawler-policy.md](../../../../docs/crawler-policy.md) | info (warning only for a configured mismatch) |
 
 **Finding ids are derived from the artifact's filename with its extension stripped, not
 from the gate name** — read the `id`, not the `gate`, when matching a specific check:
 
+`llms.txt` and `llms-full.txt` are [experimental] agent/developer conveniences, not ranking
+or citation levers (Google has said it does not use them; owner's notes, unverified here):
+their findings are `info` and cost no score.
+
 | Path | Gate | Missing-artifact id | 403 id |
 |---|---|---|---|
 | `llms.txt` | `llms-txt` | `geo.llms.missing` | *(no 403 variant)* |
-| `llms-full.txt` | `llms-full` | `geo.llms-full.missing` | `geo.llms-full.forbidden` |
+| `llms-full.txt` [experimental] | `llms-full` | `geo.llms-full.missing` | `geo.llms-full.forbidden` |
 | `facts.json` | `facts-json` | `geo.facts.missing` | `geo.facts.forbidden` |
 
 **Only `llms-full` and `facts` are checked for a distinguishable 403 — `llms.txt` is
