@@ -596,6 +596,8 @@ def _build_parser() -> argparse.ArgumentParser:
     add_track_parsers(sub)
     from .mcp_server import add_parser as add_mcp_parser
     add_mcp_parser(sub)
+    from .cms.runner import add_parsers as add_cms_parsers
+    add_cms_parsers(sub)
     return parser
 
 
@@ -638,6 +640,11 @@ def main(argv: list[str] | None = None) -> int:
         from .track.runner import run_track
 
         return run_track(args)
+
+    if args.command == "cms":
+        from .cms.runner import run_cms
+
+        return run_cms(args)
 
     if args.command == "mcp":
         from .mcp_server import run_cli
