@@ -1,0 +1,16 @@
+$ omnirank schema validate docs/site/index.html
+# capture: local file, no network; exit 0
+Validated 3 JSON-LD block(s) from docs/site/index.html
+VALID: no structural or vocabulary errors found
+NOT ELIGIBLE (7): valid markup that lacks properties Google's documentation requires or recommends (tables dated 2026-11-29)
+  [recommended] $.@graph[0]: Organization is missing 'logo' (recommended by Google's Organization documentation)
+  [recommended] $.@graph[0]: Organization is missing 'address' (recommended by Google's Organization documentation)
+  [recommended] $.@graph[0]: Organization is missing 'contactPoint' (recommended by Google's Organization documentation)
+  [recommended] $.@graph[1]: WebSite is missing 'alternateName' (recommended by Google's WebSite documentation)
+  [required] $.@graph[0]: SoftwareApplication is missing 'offers.price' (required by Google's SoftwareApplication documentation)
+  [required] $.@graph[0]: SoftwareApplication is missing 'aggregateRating|review' (required by Google's SoftwareApplication documentation)
+  [recommended] $.@graph[0]: SoftwareApplication is missing 'operatingSystem' (recommended by Google's SoftwareApplication documentation)
+Notes
+  Eligibility tables were transcribed on 2026-11-29 from Google's documentation and were not re-verified at runtime; meeting them does not promise a rich result.
+  no Google rich-result requirements are embedded for SoftwareSourceCode; nothing was checked for eligibility
+  3 JSON-LD scripts found; OmniRank emits one per page

@@ -1,0 +1,50 @@
+$ omnirank sweep https://bemoshiur.github.io/OmniRank/ --out .omnirank/site-sweep.json
+# capture: this repo's docs/site served by an in-process mock transport (no network; the public site is not deployed); exit 0
+OmniRank 0.4.0 — https://bemoshiur.github.io/OmniRank
+  overall 95/100  aeo 100  geo 100  perf 75  security 100  seo 100
+  11 URLs checked · 47 findings in 7 groups
+
+  WARNINGS
+  [11×] perf.compression.missing — expected: gzip, brotli or zstd
+        fix: Enable compression at the origin or CDN. HTML compresses well and this is usually a one-line server change.
+        e.g. https://bemoshiur.github.io/OmniRank/, https://bemoshiur.github.io/OmniRank/install.html, https://bemoshiur.github.io/OmniRank/commands.html, …and 8 more
+
+  INFO
+  [11×] security.hsts.missing — expected: a Strict-Transport-Security header
+        fix: Send Strict-Transport-Security from the origin or CDN so browsers refuse to downgrade to http. This is reported as a fact, not a defect: OmniRank grades security headers only where their absence breaks crawling, indexing or rendering, and this one does not.
+        e.g. https://bemoshiur.github.io/OmniRank/, https://bemoshiur.github.io/OmniRank/install.html, https://bemoshiur.github.io/OmniRank/commands.html, …and 8 more
+  [11×] security.nosniff.missing — expected: X-Content-Type-Options: nosniff
+        fix: Send X-Content-Type-Options: nosniff so browsers honour the declared Content-Type. Reported as a fact: this is not an SEO or AEO signal and OmniRank does not grade it.
+        e.g. https://bemoshiur.github.io/OmniRank/, https://bemoshiur.github.io/OmniRank/install.html, https://bemoshiur.github.io/OmniRank/commands.html, …and 8 more
+  [11×] security.referrer-policy.missing — expected: a Referrer-Policy header
+        fix: Consider sending a Referrer-Policy. Reported as a fact: its absence affects neither crawling nor indexing, and OmniRank does not grade which policy value you should choose.
+        e.g. https://bemoshiur.github.io/OmniRank/, https://bemoshiur.github.io/OmniRank/install.html, https://bemoshiur.github.io/OmniRank/commands.html, …and 8 more
+  [1×] geo.crawler-policy.training — expected: an owner decision per category; no choice recorded (config `crawlerPolicy`)
+        fix: If allowed: Your public pages may become part of model training data; you keep no say over that crawler's later collection. If blocked: That crawler is asked not to collect your pages from now on. It does not remove what was already collected and does not stop other collectors. OmniRank does not recommend either: the choice is yours. robots.txt is advisory: well-behaved crawlers honour it, some user-triggered fetchers document that they may not, and it is not access control. What crawlers really do needs server logs: `omnirank logs` counts requests by claimed user-agent, verified only against IP ranges the operator publishes if you supply them.
+        e.g. https://bemoshiur.github.io/OmniRank/robots.txt
+  [1×] geo.crawler-policy.search — expected: an owner decision per category; no choice recorded (config `crawlerPolicy`)
+        fix: If allowed: Your pages can be retrieved and may be cited or linked in that product's answers. OmniRank cannot say how often, or that traffic changes. If blocked: Your pages are not added to that product's retrieval index, so they cannot be cited from it; any referral traffic from it is also not available. OmniRank does not recommend either: the choice is yours. robots.txt is advisory: well-behaved crawlers honour it, some user-triggered fetchers document that they may not, and it is not access control. What crawlers really do needs server logs: `omnirank logs` counts requests by claimed user-agent, verified only against IP ranges the operator publishes if you supply them.
+        e.g. https://bemoshiur.github.io/OmniRank/robots.txt
+  [1×] geo.crawler-policy.user-fetch — expected: an owner decision per category; no choice recorded (config `crawlerPolicy`)
+        fix: If allowed: An assistant can read your page when a person points it at the page. If blocked: Assistants that honour robots.txt for user-initiated fetches will not read your page on request; several vendors document that these fetchers may ignore robots.txt, so a rule may not be honoured. OmniRank does not recommend either: the choice is yours. robots.txt is advisory: well-behaved crawlers honour it, some user-triggered fetchers document that they may not, and it is not access control. What crawlers really do needs server logs: `omnirank logs` counts requests by claimed user-agent, verified only against IP ranges the operator publishes if you supply them.
+        e.g. https://bemoshiur.github.io/OmniRank/robots.txt
+
+AI crawler policy (informational: never fails a build)
+    OmniRank does not recommend allowing or blocking any category: each choice has a cost and a benefit that depend on your goals, and the choice is yours, per category. robots.txt is advisory: well-behaved crawlers honour it, some user-triggered fetchers document that they may not, and it is not access control. What crawlers really do needs server logs: `omnirank logs` counts requests by claimed user-agent, verified only against IP ranges the operator publishes if you supply them.
+    training: Training and dataset crawlers: robots.txt says not mentioned  (no choice recorded)
+        If allowed: Your public pages may become part of model training data; you keep no say over that crawler's later collection.
+        If blocked: That crawler is asked not to collect your pages from now on. It does not remove what was already collected and does not stop other collectors.
+        Caveats: Some tokens (Google-Extended, Applebot-Extended) are control tokens whose exact scope the vendor defines; blocking training says nothing about the same vendor's search or user-triggered fetchers.
+        Tokens: GPTBot [verified 2026-11-29], ClaudeBot [verified 2026-11-29], Google-Extended [verified 2026-11-29], Applebot-Extended [verified 2026-11-29], CCBot [verified 2026-11-29], meta-externalagent [verified 2026-11-29], Amazonbot [verified 2026-11-29]
+    search: AI search and retrieval crawlers: robots.txt says not mentioned  (no choice recorded)
+        If allowed: Your pages can be retrieved and may be cited or linked in that product's answers. OmniRank cannot say how often, or that traffic changes.
+        If blocked: Your pages are not added to that product's retrieval index, so they cannot be cited from it; any referral traffic from it is also not available.
+        Caveats: A separate token usually governs the same vendor's training and user-triggered crawlers: choosing here does not choose there. Classic search crawlers (Googlebot, Bingbot) are not part of this choice.
+        Tokens: OAI-SearchBot [verified 2026-11-29], Claude-SearchBot [verified 2026-11-29], PerplexityBot [verified 2026-11-29], Amzn-SearchBot [verified 2026-11-29]
+    user: User-triggered fetchers: robots.txt says not mentioned  (no choice recorded)
+        If allowed: An assistant can read your page when a person points it at the page.
+        If blocked: Assistants that honour robots.txt for user-initiated fetches will not read your page on request; several vendors document that these fetchers may ignore robots.txt, so a rule may not be honoured.
+        Caveats: Because a person initiated the request, some vendors treat these differently from automatic crawling. Check each vendor's documentation.
+        Tokens: ChatGPT-User [verified 2026-11-29], Claude-User [verified 2026-11-29], Perplexity-User [verified 2026-11-29], meta-externalfetcher [verified 2026-11-29], Amzn-User [verified 2026-11-29]
+    Reference only (never written into a snippet): Googlebot [verified 2026-11-29], Bingbot [UNVERIFIED], Applebot [verified 2026-11-29], facebookexternalhit [verified 2026-11-29]
+  report: .omnirank/site-sweep.json
