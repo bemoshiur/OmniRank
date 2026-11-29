@@ -1,7 +1,6 @@
 # OmniRank 0.5.0 release notes
 
-Date: 2026-11-29. Status: **prepared, not published.** No tag, PyPI upload, GitHub release,
-Marketplace listing or Pages deploy has been made; see [RELEASING.md](RELEASING.md).
+Date: 2026-11-29. Packages (PyPI) are not published; see [RELEASING.md](RELEASING.md).
 The authoritative list of changes is the `[0.5.0]` section of
 [CHANGELOG.md](../CHANGELOG.md). This page is the short version plus what was NOT verified.
 
