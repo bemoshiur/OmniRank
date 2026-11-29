@@ -16,7 +16,9 @@ Branch `feat/s5-logs`. For the controller to fold into the shared files during i
   optional check against operator-published IP ranges marks hits verified or mismatched
   (reverse DNS is not built). IP addresses are never printed; query strings are dropped by
   default and e-mail addresses / token-like segments masked. Read-only and offline.
-  The crawler token table is still the UNVERIFIED one from `packs/crawlers.py`.
+  Vercel requests are counted once per request (function output repeats them); memory is
+  bounded (100,000 tracked paths per crawler, bounded auto-detection). The crawler token
+  table is still the UNVERIFIED one from `packs/crawlers.py`.
 - `omnirank connect ga4 ai-referrals --property ID [--since 28d] [--json]` — sessions,
   engaged sessions and key events from AI-assistant referrers (data/ai_referrers.json) next
   to the Organic Search trend for the window ending yesterday: totals, per assistant, AI
@@ -46,7 +48,8 @@ conflicts with other tasks):
 ROADMAP: mark backlog item 20 (B3 log analyzer, B4 GA4 AI-referral attribution) as shipped
 (unreleased), with the open items: dated crawler taxonomy reconciliation (one-line change in
 `omnirank/logs/bots.py::taxonomy()`), reverse-DNS verification not built, Cloudflare/Vercel
-field names UNVERIFIED against a live export, no real logs or GA4 property tested (NOT RUN).
+field names checked against the vendor docs on 2026-11-29 but not against a live export, no
+real logs or GA4 property tested (NOT RUN).
 
 AGENTS.md (command list for agents):
 
@@ -62,7 +65,7 @@ AGENTS.md (command list for agents):
 - `scripts/py/omnirank/cli.py`: `add_logs_parser(sub)` from `omnirank.logs.runner` after the
   MCP parser, and a `if args.command == "logs": return run_logs(args)` dispatch branch
   (7 added lines; nothing else changed).
-- `scripts/py/omnirank/connect/runner_more.py`: one handler `_ga4_ai_referrals` (lazy-imports
+- `scripts/py/omnirank/connect/runner_more.py` (additive edit approved by the controller): one handler `_ga4_ai_referrals` (lazy-imports
   `connect/runner_ga4_ai.py`), one `GA4` dict entry and one `add_parser` call inside
   `add_parsers` (additive; the dispatch dict was the only way to add a `connect ga4`
   subcommand). `connect/ga4.py` itself is NOT edited: the new logic is in

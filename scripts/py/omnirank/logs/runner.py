@@ -35,6 +35,17 @@ def _taxonomy_block() -> dict:
                      if checked is None else f"checked {checked}")}
 
 
+def _format_sources(formats: set[str | None]) -> dict:
+    out = {}
+    if formats & {"cloudflare", "json"}:
+        out["cloudflare"] = {"source": parse.CLOUDFLARE_FIELDS_SOURCE,
+                             "checked_on": parse.FIELDS_CHECKED_ON}
+    if formats & {"vercel", "json"}:
+        out["vercel"] = {"source": parse.VERCEL_FIELDS_SOURCE,
+                         "checked_on": parse.FIELDS_CHECKED_ON}
+    return out
+
+
 def run_logs(args: argparse.Namespace) -> int:
     try:
         if args.top < 0:
@@ -72,8 +83,12 @@ def run_logs(args: argparse.Namespace) -> int:
     report = agg.report(all_stats)
     notes = [NO_UA_NOTE.format(path=s.path, fmt=s.format) for s in all_stats
              if s.format == "common"]
+    notes += [f"{s.path}: more than {parse.MAX_DEDUPE_KEYS} distinct request ids; later "
+              "repeats of a request may be counted again" for s in all_stats
+              if s.dedupe_capped]
     data = {"tool": f"OmniRank {__version__}", "files": [s.as_dict() for s in all_stats],
-            **report, "taxonomy": _taxonomy_block(), "notes": notes,
+            **report, "taxonomy": _taxonomy_block(),
+            "format_sources": _format_sources({s.format for s in all_stats}), "notes": notes,
             "caveats": [UA_CAVEAT, PRIVACY_NOTE]}
     truncated = any(s.truncated for s in all_stats)
     if args.json:
@@ -95,9 +110,13 @@ def _print_text(data: dict) -> None:
                 f"{k} {v}" for k, v in f["malformed"].items()) + ")"
         if f["non_request"]:
             line += f", {f['non_request']} non-request line(s)"
+        if f["duplicates"]:
+            line += f", {f['duplicates']} repeated line(s) of a request already counted"
         print(line)
         if f["truncated"]:
             print(f"    TRUNCATED: {f['truncated']}")
+    for name, src in data["format_sources"].items():
+        print(f"  {name} field names per {src['source']} (checked {src['checked_on']})")
     for note in data["notes"]:
         print(f"  NOTE: {privacy_safe(note)}")
     t = data["totals"]
@@ -110,7 +129,11 @@ def _print_text(data: dict) -> None:
         print(f"\n  {b['token']} ({b['vendor']}, {b['purpose']}): {b['hits']} hit(s) claimed "
               f"by user-agent; IP check: {v['verified']} verified, {v['mismatch']} "
               f"mismatch, {v['unverifiable']} unverifiable, {v['not_checked']} not checked")
-        print(f"    {b['unique_urls']} unique URL(s); {b['active_days']} active day(s) "
+        urls = (f">= {b['unique_urls']} unique URL(s) (capped), "
+                f"{b['untracked_path_hits']} hit(s) on untracked paths"
+                if b["unique_urls_capped"]
+                else f"{b['unique_urls']} unique URL(s)")
+        print(f"    {urls}; {b['active_days']} active day(s) "
               f"{b['first_day']}..{b['last_day']}, {b['avg_hits_per_active_day']:g} hit(s) "
               "per active day")
         print("    status: " + ", ".join(f"{k} {n}" for k, n in b["status_codes"].items()))

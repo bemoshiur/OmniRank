@@ -8,6 +8,11 @@ Definitions (docs/logs.md):
 * wasted crawl -- hits that got a redirect (301, 302, 303, 307, 308), a 4xx, a 5xx, or asked
   for a URL with a query string ("parameter URL"); a hit is counted once in ``total`` even
   when several apply. ``304 Not Modified`` is not waste.
+
+Memory is bounded: at most MAX_TRACKED_PATHS distinct paths are tracked per bot. After that,
+hits on paths already tracked are still counted, and hits on NEW paths are counted only in
+``untracked_path_hits``; ``unique_urls`` is then a lower bound (``unique_urls_capped``), and
+``top_paths`` ranks the tracked paths only.
 """
 from __future__ import annotations
 
@@ -19,6 +24,7 @@ from .ipranges import IpRanges
 from .parse import FileStats, Record
 
 REDIRECTS = frozenset({301, 302, 303, 307, 308})
+MAX_TRACKED_PATHS = 100_000
 VERIFICATION = ("verified", "mismatch", "unverifiable", "not_checked")
 
 
@@ -31,14 +37,16 @@ class _BotStats:
     days: Counter = field(default_factory=Counter)
     verification: Counter = field(default_factory=Counter)
     wasted: Counter = field(default_factory=Counter)
+    untracked_path_hits: int = 0
 
 
 class Aggregator:
     def __init__(self, *, ranges: IpRanges | None = None, keep_query: bool = False,
-                 top: int = 10):
+                 top: int = 10, max_paths: int | None = None):
         self.ranges = ranges
         self.keep_query = keep_query
         self.top = top
+        self.max_paths = MAX_TRACKED_PATHS if max_paths is None else max_paths
         self.other_hits = 0
         self._bots: dict[str, _BotStats] = {}
 
@@ -52,7 +60,10 @@ class Aggregator:
             st = self._bots[bot.token] = _BotStats(bot)
         st.hits += 1
         shown, had_query = privacy.clean_target(rec.target, keep_query=self.keep_query)
-        st.paths[shown] += 1
+        if shown in st.paths or len(st.paths) < self.max_paths:
+            st.paths[shown] += 1
+        else:
+            st.untracked_path_hits += 1
         st.statuses[rec.status] += 1
         st.days[rec.day.isoformat()] += 1
         st.verification[self.ranges.check(bot.token, rec.ip) if self.ranges
@@ -87,6 +98,8 @@ class Aggregator:
             "hits": st.hits, "claimed_by_user_agent": st.hits,
             "ip_verification": {k: st.verification[k] for k in VERIFICATION},
             "unique_urls": len(st.paths),
+            "unique_urls_capped": st.untracked_path_hits > 0,
+            "untracked_path_hits": st.untracked_path_hits,
             "status_codes": {str(k): v for k, v in sorted(st.statuses.items())},
             "status_classes": dict(sorted(classes.items())),
             "per_day": days, "active_days": len(days),
