@@ -540,6 +540,16 @@ All notable changes to this project are documented here. The format follows
   measured `track ai` run records; with none, every cell reads "not measured yet"). No data
   has been collected.
 - Config schema: new optional `report.cta` boolean (both schema copies).
+- `omnirank mcp` gains six read-only, offline tools over files inside the root: `keywords`
+  (Search Console CSV only; the API form is not offered), `logs` (smaller budgets than the
+  CLI: 256 MiB inflated and 2,000,000 lines per file, at most 60 s), `report` (HTML, Markdown
+  or CSV text returned in the result; no `out`, no `pdf`, nothing written), `backlinks_import`,
+  `pack_entity` and `pack_local`. Each has a strict schema (`additionalProperties: false`),
+  root confinement with the existing denylist and a per-argument extension allow-list, and
+  the usual output cap; tests check that the root is unchanged and that no socket is opened.
+  `brief`, `track discover`, `cms`, `monitor`, `portfolio`, `scanner`, `connect ga4
+  ai-referrals` and `crawl` are not exposed (reasons in `docs/mcp.md`). Still not tried with
+  a real MCP client.
 
 ### Changed
 
