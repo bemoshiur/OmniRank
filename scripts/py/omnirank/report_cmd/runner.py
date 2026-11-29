@@ -99,6 +99,10 @@ def add_parsers(sub) -> None:
                           "terminal, as in CI)")
     mon.add_argument("--fail-on-regression", action="store_true",
                      help="Exit 1 when a regression was found")
+    mon.add_argument("--min-drop", type=_positive_int(100), default=1, metavar="N",
+                     help="A layer score must fall by at least N points to count as a "
+                          "regression by itself (default 1); new error/warning findings "
+                          "always count")
 
     port = sub.add_parser(
         "portfolio", help="Roll up many sites into one table (config file: sweeps run one "
@@ -115,8 +119,25 @@ def add_parsers(sub) -> None:
     port.add_argument("--sample-size", type=_positive_int(portfolio.MAX_SAMPLE_SIZE),
                       default=portfolio.DEFAULT_SAMPLE_SIZE,
                       help="Pages sampled per site (ceiling 200)")
+    port.add_argument("--min-drop", type=_positive_int(100), default=1, metavar="N",
+                      help="Score points a layer must lose to count as a regression "
+                           "(default 1)")
     port.add_argument("--fail-on-regression", action="store_true",
                       help="Exit 1 when any site regressed or broke its policy")
+
+
+def _pair(args) -> model.PairInfo:
+    """Load current/previous and tell the operator, on stderr, exactly which files were
+    used and which were skipped (a silently skipped newest report must never look fine)."""
+    info = model.load_pair_info(args.input, args.previous)
+    if Path(args.input).is_dir():
+        cur = info.current_path.name if info.current_path else "?"
+        prev = info.previous_path.name if info.previous_path else "none"
+        print(f"omnirank: using current={clean(cur, 120)} previous={clean(prev, 120)}",
+              file=sys.stderr)
+    for w in info.warnings():
+        print(f"omnirank: WARNING: {w}", file=sys.stderr)
+    return info
 
 
 def run_command(args) -> int:
@@ -134,8 +155,9 @@ def _cta_enabled(args) -> bool:
         return False
     cfg_path = Path(args.config) if args.config else Path(args.root) / "omnirank.config.json"
     if args.config or cfg_path.is_file():
-        return load_config(cfg_path).raw.get("report", {}).get("cta", True) is not False
-    return True
+        cta = load_config(cfg_path).raw.get("report", {}).get("cta", render.CTA_DEFAULT_ON)
+        return cta is not False
+    return render.CTA_DEFAULT_ON
 
 
 def run_report(args) -> int:
@@ -143,7 +165,8 @@ def run_report(args) -> int:
     if name is not None and (not name or len(name) > MAX_WHITE_LABEL or clean(name) != name):
         _err(f"--white-label must be 1 to {MAX_WHITE_LABEL} printable characters")
         return 2
-    current, previous = model.load_pair(args.input, args.previous)
+    info = _pair(args)
+    current, previous = info.current, info.previous
     d = deltamod.compute(previous, current)
     today = clock.today().isoformat()
     options = render.Options(white_label=name, no_branding=args.no_branding,
@@ -182,8 +205,13 @@ def run_report(args) -> int:
 
 
 def run_monitor(args) -> int:
-    current, previous = model.load_pair(args.input, args.previous)
-    d = deltamod.compute(previous, current)
+    info = _pair(args)
+    if info.newest_broken:
+        _err("the newest report could not be used, so this run was NOT compared; fix or "
+             "remove it (see the warning above). Not reporting 'no regression'.")
+        return 2
+    current, previous = info.current, info.previous
+    d = deltamod.compute(previous, current, args.min_drop)
     if previous is None:
         print("monitor: no previous run to compare with; this run is the baseline.")
         return 0
@@ -194,18 +222,18 @@ def run_monitor(args) -> int:
     print(f"monitor: regression detected: {len(d.regressions)} new error/warning "
           f"finding(s), {len(d.score_drops)} layer score drop(s).")
     channels = args.github_issue or args.slack
-    if args.issue_body == "-" or (not channels and not args.issue_body):
-        print(body)
-    elif args.issue_body:
-        print(f"wrote {files.write_text(args.root, args.issue_body, body)}")
     actions = []
-    if args.github_issue:
+    if args.github_issue:       # validate every channel BEFORE anything is written
         repo = notify.validate_repo(args.repo) if args.repo else notify.repo_from_env()
         actions.append((notify.github_action(repo, notify.issue_title(d), body),
                         notify.execute_github))
     if args.slack:
         actions.append((notify.slack_action(notify.webhook_from_env(), notify.slack_text(d)),
                         notify.execute_slack))
+    if args.issue_body == "-" or (not channels and not args.issue_body):
+        print(body)
+    elif args.issue_body:
+        print(f"wrote {files.write_text(args.root, args.issue_body, body)}")
     rc = 0
     log = ActionLog(args.root)
     for action, execute in actions:
@@ -219,13 +247,14 @@ def run_monitor(args) -> int:
 def run_portfolio(args) -> int:
     source = Path(args.source)
     if source.is_dir():
-        rows = portfolio.from_directory(source, max_sites=args.max_sites)
+        rows = portfolio.from_directory(source, max_sites=args.max_sites,
+                                        min_drop=args.min_drop)
     else:
         cfg = portfolio.load_config(source)
         rows = portfolio.run_sweeps(
             cfg, sweep=portfolio.default_sweep, state_root=args.root or cfg.base_dir,
             max_sites=args.max_sites, max_seconds=args.max_seconds,
-            sample_size=args.sample_size)
+            sample_size=args.sample_size, min_drop=args.min_drop)
     out = {"table": portfolio.to_table, "json": portfolio.to_json,
            "csv": portfolio.to_csv}[args.format](rows)
     print(out, end="")

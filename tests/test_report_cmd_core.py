@@ -74,7 +74,7 @@ def test_dir_ignores_symlink_escaping_dir(tmp_path):
 
 
 def test_empty_dir_is_an_error(tmp_path):
-    with pytest.raises(model.ReportError, match="no report"):
+    with pytest.raises(model.ReportError, match="no usable report"):
         model.load_pair(tmp_path, None)
 
 

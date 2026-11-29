@@ -19,6 +19,7 @@ import base64
 import csv
 import hashlib
 import io
+import re
 from dataclasses import dataclass
 from html import escape
 
@@ -28,6 +29,10 @@ from .model import clean
 
 CTA_TEXT = "Want us to implement it?"
 CTA_URL = "https://cal.com/ticonsys/meeting"
+# Spec section 19 Q8 (is the consulting footer on by default?) is an OPEN owner question.
+# ON is the controller's ruling pending owner confirmation. To flip the default, set this to
+# False: `report.cta: true` in the config or a future --cta flag then opts in.
+CTA_DEFAULT_ON = True
 MAX_GROUPS = 200
 MAX_EXAMPLES = 3
 SEVERITY_RANK = {"error": 0, "warning": 1, "info": 2}
@@ -73,7 +78,7 @@ h2{break-after:avoid}a{color:inherit}}
 class Options:
     white_label: str | None = None
     no_branding: bool = False
-    cta: bool = True
+    cta: bool = CTA_DEFAULT_ON
     generated: str = ""
 
     def prepared_by(self) -> str | None:
@@ -266,9 +271,11 @@ def md_code(text: object) -> str:
 def md_text(text: object) -> str:
     """Escaped plain text for tool-authored strings and layer names."""
     t = clean(text)
-    for ch in "\\`*_[]<>|~@&":
+    for ch in "\\`*_[]<>|~@&#":
         t = t.replace(ch, "\\" + ch)
-    return t
+    # a bare URL or www. host would be auto-linked by GitHub/GFM renderers
+    t = t.replace("://", "\\://")
+    return re.sub(r"(?i)\bwww\.", lambda m: m.group()[:-1] + "\\.", t)
 
 
 def to_markdown(report: dict, delta: Delta | None, options: Options) -> str:
