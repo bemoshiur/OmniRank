@@ -17,17 +17,19 @@ from bs4 import BeautifulSoup
 
 from ..config import ConfigError, load_config
 from ..html import find_ldjson_scripts
+from ..schema.extract import HIDDEN_CLASSES as _EXTRACT_HIDDEN
+from ..schema.extract import OPACITY0
 from .frontmatter import split as split_frontmatter
 from .mdscan import inline_refs, is_hidden_attrs, prose_lines
 from .model import PackError
-from .textsafe import clean
+from .textsafe import clean, open_regular
 
 SKIP_DIRS = {"node_modules", ".git", ".omnirank", "dist", "build", "out", "_site", ".next",
              ".astro", ".nuxt", "vendor", "venv", ".venv", "__pycache__", "target", "coverage",
              ".tox", ".mypy_cache", ".pytest_cache"}
 HTML_SUFFIXES = {".html", ".htm"}
 MD_SUFFIXES = {".md", ".mdx", ".markdown"}
-MAX_FILE_BYTES = 2_000_000
+MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_PAGES = 5000
 MAX_FILES = 50_000
 MAX_DEPTH = 10
@@ -122,9 +124,22 @@ def node_types(node: dict) -> list[str]:
     return [x for x in (t if isinstance(t, list) else [t]) if isinstance(x, str)]
 
 
+_OFFSCREEN = re.compile(r"(?:^|;)(?:left|top|right|bottom|text-indent|margin-left|margin-top)"
+                        r":-\d{3,}(?:px|em|rem|vw|vh|%)?(?:;|!|$)")
+_CLIP = re.compile(r"(?:^|;)clip:rect\((?:0(?:px)?[ ,]*){4}\)|clip-path:inset\((?:50|100)%\)")
+_FONT0 = re.compile(r"(?:^|;)font-size:0(?:px|em|rem|pt|%)?(?:;|!|$)")
+
+
 def _hidden(el) -> bool:
-    return is_hidden_attrs({k: (" ".join(v) if isinstance(v, list) else str(v))
-                            for k, v in (el.attrs or {}).items()})
+    """The same notion of hidden as the schema extractor (display/visibility/opacity/hidden/
+    aria-hidden/sr-only classes) plus font-size:0, off-screen positioning and clipping."""
+    attrs = {k: (" ".join(v) if isinstance(v, list) else str(v)) for k, v in (el.attrs or {}).items()}
+    if is_hidden_attrs(attrs):
+        return True
+    style = attrs.get("style", "").replace(" ", "").lower()
+    classes = {c.lower() for c in attrs.get("class", "").split()}
+    return bool(OPACITY0.search(style) or _FONT0.search(style) or _OFFSCREEN.search(style)
+                or _CLIP.search(style) or classes & _EXTRACT_HIDDEN)
 
 
 def _meta(soup, attr: str, name: str) -> str | None:
@@ -227,8 +242,12 @@ def scan_site(root) -> Site:
         raise PackError(f"--root {root} is not a directory")
     site = Site(root)
     cfg = root / CONFIG_NAME
-    if cfg.is_file() and not cfg.is_symlink():
+    if cfg.is_symlink():
+        site.notes.append(f"{CONFIG_NAME} is a symlink and was ignored")
+    elif cfg.exists():
         try:
+            with open_regular(cfg, 1_000_000, follow_symlinks=False):
+                pass                       # refuses FIFOs/devices before load_config reads
             site.config = load_config(cfg).raw
         except (ConfigError, OSError, ValueError) as exc:
             site.notes.append(f"{CONFIG_NAME} is not usable and was ignored: {clean(exc, 300)}")
@@ -254,13 +273,10 @@ def scan_site(root) -> Site:
             try:
                 if not p.resolve().is_relative_to(real_root):
                     continue
-                if p.stat().st_size > MAX_FILE_BYTES:
-                    site.notes.append(f"{rel} is larger than {MAX_FILE_BYTES} bytes and was "
-                                      "not read")
-                    continue
-                raw = p.read_bytes()
-            except (OSError, RuntimeError):
-                site.notes.append(f"{rel} could not be read")
+                with open_regular(p, MAX_FILE_BYTES, follow_symlinks=False) as fh:
+                    raw = fh.read(MAX_FILE_BYTES + 1)
+            except (OSError, RuntimeError) as exc:
+                site.notes.append(f"{rel} was not read: {clean(exc.strerror or exc, 100)}")
                 continue
             if len(site.pages) >= MAX_PAGES:
                 site.notes.append(f"only the first {MAX_PAGES} pages were read")

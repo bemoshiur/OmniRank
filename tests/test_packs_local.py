@@ -76,7 +76,7 @@ def test_phone_matching(a, b, same):
     ("Mo,We,Fr 8:30-12:00", [("Mo", "08:30", "12:00"), ("We", "08:30", "12:00"),
                              ("Fr", "08:30", "12:00")]),
     ("Su 00:00-24:00", [("Su", "00:00", "24:00")]),
-    ("daily 9ish", None), ("Mo-Fr 25:00-17:00", None), ("Fr-Mo 09:00-17:00", None),
+    ("daily 9ish", None), ("Mo-Fr 25:00-17:00", None),
     ("", None),
 ])
 def test_parse_hours(text, expected):

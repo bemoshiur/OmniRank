@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 
 from .gsc import FIELD_LIMIT, MAX_ROWS, _header_key, _int, _sniff, norm_page
 from .model import PackError
-from .textsafe import clean, to_csv
+from .textsafe import clean, open_regular, to_csv
 
 FORMATS = ("auto", "gsc", "bing", "ahrefs-wmt", "csv")
 EXPERIMENTAL = "[experimental]"
@@ -48,8 +48,17 @@ GENERIC_ANCHORS = frozenset({
 # Second-level labels that make a two-letter country TLD a three-label registrable domain.
 # An approximation of the public-suffix list, which the standard library does not ship.
 SECOND_LEVELS = frozenset({"co", "com", "org", "net", "edu", "gov", "ac", "or", "ne", "go",
-                           "gob", "mil", "nic", "sch", "ltd", "plc", "info", "biz"})
+                           "gob", "mil", "nic", "sch", "ltd", "plc", "info", "biz", "pe", "re",
+                           "web", "gv", "ed", "ad", "mod", "govt", "nom", "gen", "priv", "firm",
+                           "ind", "res", "muni", "mobi", "name"})
+# Hosting platforms that hand out subdomains to unrelated sites: one more label is kept.
+# Neither list is the public-suffix list; both are heuristics (see docs/backlinks.md).
+MULTI_TENANT = frozenset({"blogspot.com", "wordpress.com", "github.io", "gitlab.io",
+                          "herokuapp.com", "vercel.app", "netlify.app", "pages.dev", "web.app",
+                          "firebaseapp.com", "azurewebsites.net", "wixsite.com",
+                          "myshopify.com", "substack.com", "tumblr.com"})
 TOP_DEFAULT = 20
+MAX_CSV_BYTES = 64 * 1024 * 1024
 
 _BAD_HOST = re.compile(r"[\s!\"#$%&'()*+,;<=>?@\[\\\]^`{|}~/:]")
 _NAKED = re.compile(r"(?:https?://)?[^\s/]+\.[^\s/.]{2,}(?:/\S*)?")
@@ -123,6 +132,7 @@ class ImportResult:
     duplicates: int = 0
     bad_rows: int = 0
     bad_sample: str = ""
+    skipped_scheme: int = 0
     truncated: bool = False
     headers: list[str] = field(default_factory=list)
     has_rel: bool = False
@@ -134,17 +144,24 @@ class ImportResult:
 
 
 def registrable_domain(host: str) -> str:
-    """The registrable domain, approximated: the last two labels, or three when a two-letter
-    country TLD follows a common second-level label (co.uk, com.bd, gov.bd). Not the public
-    suffix list, so exotic suffixes are treated as ordinary TLDs."""
+    """The registrable domain, approximated. A leading ``www.`` is dropped; then the last two
+    labels, three when a two-letter country TLD follows a common second-level label
+    (co.uk, com.bd, pe.kr, co.id ...), and one extra label under a known multi-tenant hosting
+    domain (x.blogspot.com). Not the public suffix list, so unlisted suffixes are treated as
+    ordinary TLDs."""
     host = host.strip(".").casefold()
+    if host.startswith("www.") and host.count(".") >= 2:
+        host = host[4:]
     labels = host.split(".")
     if len(labels) <= 2 or all(lab.isdigit() for lab in labels):
         return host
     tld, sld = labels[-1], labels[-2]
-    if len(tld) == 2 and tld.isascii() and sld in SECOND_LEVELS and len(labels) >= 3:
+    if len(tld) == 2 and tld.isascii() and sld in SECOND_LEVELS:
         return ".".join(labels[-3:])
-    return ".".join(labels[-2:])
+    base = ".".join(labels[-2:])
+    if base in MULTI_TENANT:
+        return ".".join(labels[-3:])
+    return base
 
 
 def tld_of(domain: str) -> str:
@@ -154,14 +171,35 @@ def tld_of(domain: str) -> str:
     return labels[-1]
 
 
-def _parse_source(value: str) -> tuple[str, str] | None:
-    """(registrable domain, page key) for a URL or bare host, or None when it is not one."""
+_SCHEME = re.compile(r"([a-z][a-z0-9+.\-]*):", re.IGNORECASE)
+SKIPPED = object()
+
+
+def _unicode_host(host: str) -> str:
+    out = []
+    for label in host.split("."):
+        if label.startswith("xn--"):
+            try:
+                label = label.encode("ascii").decode("idna")
+            except (UnicodeError, ValueError):
+                pass
+        out.append(label)
+    return ".".join(out)
+
+
+def _parse_source(value: str):
+    """(registrable domain, page key); ``SKIPPED`` for a non-http(s) scheme (javascript:,
+    data:, mailto: ...); None when it is not a URL or host."""
     raw = clean(value, 2000)
     if not raw:
         return None
+    m = _SCHEME.match(raw)
+    if m and m.group(1).casefold() not in ("http", "https") \
+            and not re.match(r"[^/:@\s]+:\d+(?:[/?#]|$)", raw):
+        return SKIPPED
     try:
         parts = urlsplit(raw if "://" in raw or raw.startswith("//") else "//" + raw)
-        host = (parts.hostname or "").casefold().strip(".")
+        host = _unicode_host((parts.hostname or "").casefold().strip("."))
     except ValueError:
         return None
     if not host or len(host) > 253 or _BAD_HOST.search(host):
@@ -226,7 +264,7 @@ def import_links(path, fmt: str = "auto") -> ImportResult:
         raise BacklinkError(f"unknown --format {fmt!r}; choose one of {', '.join(FORMATS)}")
     path = Path(path)
     try:
-        raw = path.open("rb")
+        raw = open_regular(path, MAX_CSV_BYTES)
     except OSError as exc:
         raise BacklinkError(f"cannot open {path}: {exc.strerror or exc}") from exc
     old_limit = csv.field_size_limit(FIELD_LIMIT)
@@ -284,6 +322,9 @@ def _read(path: Path, reader, header: list[str], fmt: str) -> ImportResult:
                 continue
             if kind == "linking-sites":
                 src = _parse_source(key)
+                if src is SKIPPED:
+                    res.skipped_scheme += 1
+                    continue
                 if src is None:
                     bad(f"{key[:40]!r} is not a host")
                     continue
@@ -295,6 +336,9 @@ def _read(path: Path, reader, header: list[str], fmt: str) -> ImportResult:
             res.rows += 1
             continue
         src = _parse_source(row[cols["source"]])
+        if src is SKIPPED:
+            res.skipped_scheme += 1
+            continue
         if src is None:
             bad(f"source {clean(row[cols['source']], 40)!r} is not a URL or host")
             continue
@@ -398,6 +442,9 @@ def summarise(res: ImportResult, *, top: int = TOP_DEFAULT, brand: str | None = 
         notes.append(f"{res.duplicates} exact duplicate row(s) removed.")
     if res.bad_rows:
         notes.append(f"{res.bad_rows} row(s) skipped ({res.bad_sample}).")
+    if res.skipped_scheme:
+        notes.append(f"{res.skipped_scheme} row(s) skipped: the source was not an http(s) URL "
+                     "(javascript:, data:, mailto: ...); they are not counted as domains.")
     if res.truncated:
         notes.append(f"only the first {MAX_ROWS} rows were read.")
     section_rd = res.kind in ("links", "linking-sites")
@@ -412,6 +459,7 @@ def summarise(res: ImportResult, *, top: int = TOP_DEFAULT, brand: str | None = 
     out: dict = {
         "format": res.format, "kind": res.kind, "writes": False, "rows": res.rows,
         "links": total, "duplicatesRemoved": res.duplicates, "badRows": res.bad_rows,
+        "skippedScheme": res.skipped_scheme,
         "truncated": res.truncated,
         "sections": {"referringDomains": section_rd, "topLinkedPages": section_pg,
                      "anchors": section_an},
@@ -485,9 +533,3 @@ def anchors_csv(summary: dict) -> str:
              "yes" if a["anchor"] in risky else ""]
             for a in (summary["anchors"] or {"top": []})["top"]]
     return to_csv(["anchor", "class", "links", "share", "heuristic_flag"], rows)
-
-
-def domains_csv(summary: dict) -> str:
-    rows = [[d["domain"], d["links"], tld_of(d["domain"])]
-            for d in summary.get("_allDomains", [])]
-    return to_csv(["referring_domain", "links", "tld"], rows)

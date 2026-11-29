@@ -25,3 +25,7 @@ AI citations.
   formula-injection safe.
 
 Exit codes: 0 no errors/warnings, 1 findings, 2 usage error.
+
+Pages must be regular files of at most 5 MiB; FIFOs, devices, sockets and symlinks are skipped
+with a note. Hidden-element detection matches the schema extractor (including `opacity:0`,
+`font-size:0`, off-screen positioning, `.sr-only`/`.visually-hidden`, clipping).

@@ -232,7 +232,7 @@ def test_hostile_files_do_not_crash(tmp_path):
     (tmp_path / "bad.html").write_text('<script type="application/ld+json">{nope</script><p>x')
     (tmp_path / "nul.html").write_bytes(b"<html>\x00\x00<title>t</title>")
     (tmp_path / "deep.html").write_text("<div>" * 20000 + "x" + "</div>" * 20000)
-    (tmp_path / "big.html").write_bytes(b"<p>" + b"a" * 3_000_000)
+    (tmp_path / "big.html").write_bytes(b"<p>" + b"a" * 6_000_000)
     outside = tmp_path.parent / (tmp_path.name + "-outside.html")
     outside.write_text(org_page(name="Outside Secret"))
     os.symlink(outside, tmp_path / "link.html")

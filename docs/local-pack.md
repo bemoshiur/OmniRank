@@ -25,5 +25,31 @@ Unreleased. Offline, read-only. Reads pages and `omnirank.config.json` (`site`, 
 - **Google Business Profile checklist (MANUAL)**: steps only a person can do; nothing is
   looked up.
 
+## Review-fix behaviour
+
+- **Multi-location is refused, not merged.** If the config and the LocalBusiness markup (or
+  several pages' markup) describe different entities (a conflicting phone or address), the pack
+  reports `local.multi-location`, lists the entities and generates **no** proposal. Config gaps
+  are never filled from another location's markup. Run it once per location root; an
+  `--entity` selector is not built.
+- **Addresses compare as ordered tokens.** A structured reference (street, postal code) must
+  appear as a contiguous street run plus the postal code: "House 5, Road 12" is not "12 Road
+  5". No postal code at all is `incomplete` (advice), a different one is a mismatch. Free text
+  against free text uses ordered-sequence similarity (>= 0.85). Cases run in the tests:
+  `12 Road 5, Dhaka 1205` match; `১২ Rd. ৫, Dhaka ১২০৫` match; `Floor 3, 12 Road 5, Dhaka 1205,
+  Bangladesh` match; `House 5, Road 12, Dhaka 1205` mismatch; `12 Road 5, Dhaka 1209` mismatch;
+  `12 Road 5, Dhaka` incomplete. Limits: a legitimate reorder ("Road 5, House 12") is a false
+  positive; the same street in another city with the same postal code is a false negative;
+  abbreviations are English only.
+- **Hidden means what the schema extractor means**, plus `font-size:0`, off-screen
+  positioning and clipping. A hidden `tel:` link is never NAP or the proposal's phone.
+- **Phones**: unprefixed numbers need a separator (an unbroken digit run is a registration
+  number, not a phone); a national number matches an international one only with 8+ national
+  digits and a country prefix of at most 4 digits.
+- **Hours**: two-letter English day codes, ranges may wrap (`Sa-Th`); equal open/close times
+  (`24:00-24:00`) are refused; Bengali or full weekday names are reported as unparsed.
+- **Standalone `Review` nodes** whose `itemReviewed` is the business are checked like own
+  review markup. The proposal carries `warnings` when visible NAP conflicts with the markup.
+
 Not covered: multi-location sites (one NAP reference is assumed), non-English street
 abbreviations, geocoding, citation-site checks. Exit codes: 0 / 1 findings / 2 usage error.

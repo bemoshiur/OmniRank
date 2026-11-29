@@ -163,6 +163,8 @@ def add_local_parsers(sub, pack_sub) -> None:
                           "most-linked target domain)")
     imp.add_argument("--top", type=int, default=20, help="Rows per table (default 20)")
     imp.add_argument("--json", action="store_true", help="Emit the summary as JSON")
+    imp.add_argument("--anchors-csv", action="store_true",
+                     help="Print only the anchor table as CSV (formula-injection safe)")
     ent = pack_sub.add_parser(
         "entity", help="Entity-footprint checklist: sameAs coverage, name/description "
                        "consistency, manual presence steps, outreach starting list")
@@ -228,6 +230,9 @@ def run_backlinks(args) -> int:
         _err(str(exc))
         return 2
     s.pop("_allDomains", None)
+    if args.anchors_csv:
+        print(bl.anchors_csv(s), end="")
+        return 0
     if args.json:
         print(json.dumps(s, indent=2, ensure_ascii=False))
     else:
