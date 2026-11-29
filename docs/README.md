@@ -27,7 +27,18 @@ Where a claim could not be verified, it was left out rather than guessed; see
 | [connect/yandex.md](connect/yandex.md) | `omnirank connect yandex`: OAuth token handling, hosts, summary, sitemaps, verification helper (never claims success), gated writes |
 | [connect/naver.md](connect/naver.md) | `omnirank connect naver`: guided checklist and offline readiness report (no Naver API is used) |
 | [track.md](track.md) | `omnirank track` (Search Console snapshots and deltas) and `omnirank track ai` (BYOK AI-answer tracking: cost estimate first, y/N, spending ceiling, per-engine numbers, never blended) |
+| [logs.md](logs.md) | `omnirank logs`: AI-crawler hits from your access logs (nginx/Apache, Cloudflare, Vercel, gzip), per-bot frequency and wasted crawl, user-agent claims vs operator IP ranges, privacy rules, budgets |
+| [keywords.md](keywords.md) | `omnirank keywords`: striking distance, decay, cannibalization, query clusters and questions from your own Search Console data (no paid index, no invented volume) |
+| [brief.md](brief.md) | `omnirank brief`: content brief and own-page score from a SERP file or your own Serper/DataForSEO key (paid call: estimate, y/N, log); `[experimental]` heuristics |
+| [backlinks.md](backlinks.md) | `omnirank backlinks import`: GSC / Bing / Ahrefs Webmaster Tools / generic link export summary (no link index, no network) |
+| [entity-pack.md](entity-pack.md) | `omnirank pack entity`: sameAs coverage, name/description consistency, manual presence checklist, outreach starting list |
+| [local-pack.md](local-pack.md) | `omnirank pack local`: NAP consistency, hours, LocalBusiness proposal via the schema gate, review-markup safety, manual GBP checklist |
+| [report.md](report.md) | `omnirank report`: single-file HTML, Markdown, PDF or Looker-Studio CSV from a sweep report; branding options; the consulting line |
+| [monitor.md](monitor.md) | `omnirank monitor` and the `monitor/` composite Action: regression check, dry-run GitHub issue / Slack notification (Action NOT RUN) |
+| [portfolio.md](portfolio.md) | `omnirank portfolio`: roll-up over many sites under site, time and sample caps |
+| [cms/wordpress.md](cms/wordpress.md) | `omnirank cms wordpress`: read, plan, confirmed apply and undo through the WordPress REST API (mock-tested; staging check NOT RUN) |
 | [mcp.md](mcp.md) | `omnirank mcp`: read-only MCP server over stdio (allow-listed tools, path confinement, SSRF rules, protocol notes, unverified client snippets) |
+| [scanner.md](scanner.md) | `omnirank scanner`: public read-only web scanner service and README badge (safety model, API, budgets, rate limits; NOT DEPLOYED) |
 | [aeo-onpage.md](aeo-onpage.md) | `omnirank aeo`: the 12 on-page answer-engine rules, sourced diff proposals, the no-invented-copy rule, TODO blocks, limits |
 | [crawler-policy.md](crawler-policy.md) | AI-crawler policy in `sweep`: dated taxonomy, per-category robots.txt state, `crawlerPolicy`, `--crawler-snippet` |
 | [geo-artifacts-guide.md](geo-artifacts-guide.md) | Generating `llms.txt` [experimental] (not a ranking or citation lever) / `llms-full.txt` / `facts.json`, the OpenNext/CloudFront 403 trap, verifying production |
@@ -35,6 +46,9 @@ Where a claim could not be verified, it was left out rather than guessed; see
 | [claude-code-setup.md](claude-code-setup.md) | Installing as a Claude Code plugin (ZIP or clone) and the real trigger phrases for each skill |
 | [troubleshooting.md](troubleshooting.md) | Real error text for the most likely failures, with the fix for each |
 | [faq.md](faq.md) | 16 direct, honest answers — including what OmniRank does not do |
+| [launch-checklist.md](launch-checklist.md) | Off-repo launch tasks as a manual checklist (every item NOT DONE) |
+| [state-of-geo/README.md](state-of-geo/README.md) | State of GEO benchmark: method, dataset schema, aggregator (no data collected) |
+| [site/](site/) | Source of the static project site (`python scripts/build-site.py`; GitHub Pages deployment UNVERIFIED) |
 
 ## Reading order, by what you're doing
 

@@ -42,6 +42,14 @@ All notable changes to this project are documented here. The format follows
   (README, docs, wiki, skills, gate messages); `tests/test_llms_wording.py` now requires "not a
   ranking or citation lever" in every paragraph that names the files and bans pitch phrases.
 - `crawlers.allowAI` is marked deprecated (never read); use `crawlerPolicy`.
+- `omnirank cms wordpress` journal states follow what happened on the site (security
+  review): a change is `unknown` until read back, then `applied`, `not-applied` or
+  `modified-unexpected` (stored value recorded); a 2xx answer followed by the old value is
+  `unknown`; a failed POST that leaves a third value is a non-undoable `conflict` (exit 2,
+  logged `failed`); a crash after the POST leaves an `in-progress` journal that undo accepts;
+  the precondition is checked again after confirmation, immediately before each POST, in
+  apply and undo; undo of a `modified-unexpected` change shows the stored value and needs
+  explicit confirmation; plan links are validated.
 
 ### Added
 
@@ -390,6 +398,148 @@ All notable changes to this project are documented here. The format follows
     `sys.stdout`; protocol writes loop on short writes; `-32022` lists every supported
     version.
 - `python -m omnirank` runs the CLI.
+- `omnirank keywords [--striking|--decay|--cannibal|--cluster|--questions] (--gsc-csv FILE |
+  --property SITE)`: a first-party keyword engine over your own Search Console data (CSV
+  export, or the read-only API): striking distance (position 8-20, compared raw), decay and
+  cannibalization (both reuse `packs/gsc.py`, `[correlational]`), deterministic query clusters,
+  questions mined from your own queries (English and Bengali) and heuristic intent labels
+  (`[experimental]`), optional `--volumes` import (no volume or difficulty is ever invented),
+  `--decay-window` (default 90 days). Clustering is bounded (`--max-queries` at most 50,000, a
+  3,000,000-comparison budget with an explicit "clustering truncated" note). `--format
+  text|json|csv` (CSV is formula-injection safe). `--property` was never run against a real
+  Search Console account (mock client only). See `docs/keywords.md`.
+- `omnirank brief <keyword|url>`: a content brief from SERP data and the ranking pages:
+  recommended terms (word n-grams shared by at least 2 pages and half of the pages
+  analysed), subtopics from competitor headings, People-Also-Ask questions, a word-count band,
+  internal-link targets from your sitemap and an optional score of your own page (term
+  coverage, missing terms, length position). All scores are `[experimental]` heuristics, not
+  ranking factors; competitor text is counted, never copied (a term or subtopic equal to a
+  whole competitor sentence, heading or title of 2+ tokens is dropped). SERP data comes from
+  an offline `--serp-file` (Serper, DataForSEO or OmniRank JSON) or your own Serper.dev /
+  DataForSEO key: cost estimate first, `[y/N]` (refused on a non-terminal without `--yes`),
+  `--max-cost` ceiling, decision logged before the call, one call, no retries, key only in a
+  header. DataForSEO needs `--price-per-query` (its Live price was not readable); Serper's
+  endpoint, header and price are UNVERIFIED. Result pages are fetched through the shared
+  egress guard (public addresses only, connect-time check, redirects re-checked), obey
+  robots.txt for `OmniRank` and stop past 2 MB of decoded body (gzip/deflate only, see
+  Security). Live provider calls are NOT RUN. See `docs/brief.md`.
+- `omnirank logs FILE... [--format auto|combined|common|cloudflare|vercel|json] [--root DIR]
+  [--ip-ranges [TOKEN=]FILE] [--keep-query] [--top N] [--json]`: AI-crawler activity from
+  your own access logs (nginx/Apache combined and common, Cloudflare Logpush NDJSON, Vercel
+  log-drain NDJSON; gzip detected by magic bytes). Per crawler: hits, unique URLs, status
+  codes, hits per day, most-crawled paths, wasted crawl (redirects, 4xx, 5xx, parameter URLs)
+  and hits by purpose (training / search / user-fetch), classified from the dated crawler
+  taxonomy (`omnirank/data/ai_crawlers.json`; each token keeps its own verified flag).
+  Streaming with line, byte, time and gzip-expansion budgets (exit 1 when a file is
+  TRUNCATED); malformed, binary and oversized lines are counted, never guessed; memory is
+  bounded (100,000 tracked paths per crawler). Every count is "claimed by user-agent"; an
+  optional check against operator-published IP ranges marks hits verified or mismatched
+  (reverse DNS is not built). IP addresses are never printed; query strings are dropped by
+  default and e-mail addresses / token-like segments masked. Read-only and offline. The
+  Cloudflare and Vercel field names were checked against the vendor docs on 2026-11-29, not
+  against a live export; no real logs were tested (NOT RUN). See `docs/logs.md`.
+- `omnirank connect ga4 ai-referrals --property ID [--since 28d] [--json]`: sessions, engaged
+  sessions and key events from AI-assistant referrers (`data/ai_referrers.json`) next to the
+  Organic Search trend for the window ending yesterday: totals, per assistant, AI sessions
+  per 100 organic sessions, first half vs second half. Two read-only `runReport` calls;
+  always a LOWER BOUND. Not run against a real GA4 property. `report --preset ai-referrals`
+  is unchanged.
+- `omnirank backlinks import FILE [--format auto|gsc|bing|ahrefs-wmt|csv]`: summarises a
+  Search Console / Bing / Ahrefs Webmaster Tools / generic link export (referring domains, top
+  pages, anchors, rel counts, `[experimental]` anchor heuristics). No link index, no network;
+  the vendor column names are UNVERIFIED and BYOK Ahrefs/Semrush API import is not built. See
+  `docs/backlinks.md`.
+- `omnirank pack entity`: sameAs coverage vs on-site profile links, name/description
+  consistency, a manual presence checklist and a TLD-grouped outreach starting list
+  (`[correlational]`, CSV formula-safe). See `docs/entity-pack.md`.
+- `omnirank pack local`: NAP consistency (Bengali digits, phone forms), hours, a
+  LocalBusiness proposal through the schema gate (never Review/AggregateRating), review-markup
+  safety and a manual Google Business Profile checklist (guideline URLs not fetched,
+  UNVERIFIED). See `docs/local-pack.md`.
+- `omnirank report [--format html|md|pdf|csv] [--white-label NAME|--no-branding] [--no-cta]`:
+  a single-file HTML (no external assets, CSP, print-optimized), Markdown, Looker-Studio CSV
+  or (when weasyprint/wkhtmltopdf is installed) PDF report from a sweep report, with
+  per-layer readiness, the evidence legend, prioritized findings, before/after deltas and a
+  limits section. `--white-label` / `--no-branding` change branding only; findings and
+  evidence are never altered. HTML and Markdown reports end with a consulting line ("Want us
+  to implement it? → https://cal.com/ticonsys/meeting"), on by default pending the owner's
+  confirmation, off with `--no-cta` or the new optional config key `report.cta: false`; it is
+  never written to JSON, SARIF, JUnit or CSV. See `docs/report.md`.
+- `omnirank monitor` and the `monitor/` composite Action (weekly cron example): compares the
+  latest sweep with the previous one and, on a regression, builds an issue body and, only
+  with `--send`, opens a GitHub issue / posts to a Slack webhook through the shared
+  confirmation flow (dry run by default, tokens from the environment only). The Action and
+  the real GitHub/Slack calls are NOT RUN; `actions/cache@v4` is unpinned and UNVERIFIED. See
+  `docs/monitor.md`.
+- `omnirank portfolio <dir|config> [--format table|json|csv]`: a local roll-up table (score
+  per layer, new regressions) over many sites; a directory is read as existing reports, a
+  config file runs sweeps one after another under site, time and sample caps. The
+  private-host check for config sites is literal only (no DNS resolution). No hosted
+  dashboard. See `docs/portfolio.md`.
+- `omnirank cms wordpress read|plan|apply|undo`, the first CMS connector (WordPress REST API,
+  Application Passwords over HTTPS, credentials from `OMNIRANK_WP_USER` /
+  `OMNIRANK_WP_APP_PASSWORD`). It reads SEO title, description, canonical, robots and schema;
+  plans changes only from mechanical, applicability-safe `sweep` findings
+  (`seo.canonical.missing`, `seo.canonical.relative`) or a human-written edits file; and
+  writes only the detected SEO plugin's title, description or canonical, and only when the
+  site exposes that field for REST writes. Writes are dry runs unless `--send`, are confirmed
+  through the `connect` write contract, are hash-checked against the current value
+  immediately before each POST, are never retried, are read back afterwards (with
+  `Cache-Control: no-cache`) and are journaled under `.omnirank/journal/cms-wordpress/` for
+  `undo`. Tested against a mock server only: the real staging-site check is NOT RUN and the
+  Yoast and Rank Math meta key names and plugin detection are UNVERIFIED. See
+  `docs/cms/wordpress.md`.
+- `omnirank scanner serve`: a rate-limited, robots-respecting, read-only public web scanner
+  (stdlib HTTP server around a pure `handle_request` function): `GET /` form, `GET /scan?url=`
+  JSON Readiness report, `GET /r/<id>` shareable content-hash results, `GET /badge.svg`
+  README badge. Public sites only (SSRF guard with connect-time DNS pinning), same-host
+  fetches, ports 80/443, per-scan request/byte/time/page budgets, per-IP (IPv6 aggregated to
+  /64) and global token buckets, a concurrency cap, a 10 s request-head deadline and 4
+  connections per client, no accounts, tracking or telemetry. It binds loopback unless
+  `--public` (which prints a warning). An oversized result is cut to the cap by dropping
+  findings first, then the not-evaluated list, then the per-crawler policy detail (the
+  roll-up stays and `crawlerPolicyDetailOmitted` says so), then the not-fetched list, and is
+  marked `truncated`. **Not deployed**: no public instance exists, no real site has been
+  scanned, and the worker deployment notes are untested. `omnirank scanner badge-url
+  --service URL --url URL [--format markdown|html|url]` prints the README badge snippet. See
+  `docs/scanner.md`.
+- `omnirank/netguard.py`: the egress (SSRF) layer shared by `omnirank mcp`, the scanner and
+  `brief` (URL policy, connect-time address pinning, bounded decoded bodies, deadlines).
+- `omnirank track discover (--gsc-csv FILE | --property SITE) [--out prompts.json]`: generates
+  a prompt set for `omnirank track ai` from your own Search Console queries (CSV export, or
+  the read-only API). No LLM is called and nothing is spent. Question-shaped queries become
+  how-to prompts, branded queries branded prompts, comparison cues (`vs`, `alternative`,
+  `বনাম`) comparison prompts and local cues (`near me`, `কাছাকাছি`, `--local-term`) local
+  prompts; prompt text is only your query plus a fixed, listed template. Selection is
+  deterministic, capped and de-duplicated; queries with control characters, `@`, URLs, long
+  digit runs, instruction-like or personal-data-like text are filtered (a best-effort
+  heuristic: queries come from strangers and prompts go to third-party LLMs, so review the
+  file). The cost estimate of running the set is printed first; `--out` writes only after
+  confirmation (or `--yes`), inside the project root, atomically, with the decision logged
+  first, never over an existing file that is not a valid prompt set (even with `--force`) and
+  never to project/tool config names. Not run against a real Search Console property.
+- `omnirank track ai` estimate output: a per-engine breakdown table (calls, tokens, USD,
+  price status), a confidence note (never "high"), an assumptions list, and `--budget USD`, a
+  what-if that prints how many runs of the prompt set fit a budget (implies `--estimate`;
+  sends nothing). Prices are still the dated table (Perplexity UNVERIFIED).
+- A static project site in `docs/site/` (HTML and CSS only: no scripts, no fonts or assets
+  from other hosts): landing page, install, commands, SEO for Claude Code, the schema.org
+  generator, the AEO checklist, evidence and limits, a sourced comparison, a cost-comparison
+  page, State of GEO and an FAQ. Its JSON-LD is produced by `omnirank schema generate`;
+  `scripts/build-site.py` regenerates it, the sitemap, `llms.txt` [experimental] (not a
+  ranking or citation lever), `llms-full.txt` and `facts.json` deterministically (`--check`
+  exits 1 when committed files are stale). Tests check the committed site is in sync and that
+  an in-process `omnirank sweep` finds no error-level finding and scores 90 or more. Whether
+  GitHub Pages is enabled, and the live scores, are UNVERIFIED; an unrun deployment workflow
+  example is in `docs/integration/pages-deploy.workflow.yml.example`.
+- `docs/launch-checklist.md`: the off-repo launch tasks as a manual checklist, every item
+  unchecked and marked NOT DONE.
+- `docs/state-of-geo/` (method, dataset schema), `scripts/state-of-geo/aggregate.py` (opt-in
+  sweep reports to a CSV/JSON dataset and summary tables, deterministically; formula-safe
+  CSV) and `scripts/state-of-geo/cost_comparison.py` (fills the cost-comparison page from
+  measured `track ai` run records; with none, every cell reads "not measured yet"). No data
+  has been collected.
+- Config schema: new optional `report.cta` boolean (both schema copies).
 
 ### Changed
 
@@ -410,6 +560,27 @@ All notable changes to this project are documented here. The format follows
 - `omnirank audit` and `omnirank fix` remain as aliases of `sweep` and `prescribe` for one
   more release, and print `omnirank: "audit" is now "sweep"; the old name still works for
   one more release.` (likewise `fix` to `prescribe`) to stderr.
+
+### Security
+
+- Fetch byte limits now apply to **decoded** bytes (`omnirank/netguard.py`): requests offer
+  only `Accept-Encoding: gzip, deflate`, compressed bodies are decoded alongside the download
+  in bounded steps and cut at the limit (decompression bombs), and any other
+  `Content-Encoding` (`br`, `zstd`, stacked encodings such as `gzip, br`) is refused without
+  decoding. Behaviour change for `omnirank mcp`: a site that answers with an encoding it was
+  not offered is now reported as not fetched (messages and the `--allow-private-network` hint
+  are unchanged). Bodiless responses (HEAD, 1xx, 204, 304) are not refused for their
+  `Content-Encoding` header; `Content-Length: 0` counts as bodiless only when it is the sole
+  framing header (not with `Transfer-Encoding` or a repeated `Content-Length`).
+- URL validation re-checks the host for an IP literal AFTER IDNA normalisation
+  (`http://８.８.８.８/`, `http://127。0。0。1/` are IP literals and are policed as such); this
+  applies to `omnirank mcp` too.
+- Write confirmations, the `connect` action log and the result JSON printed after a write
+  never show unsafe characters raw: C0/C1 controls, the Arabic letter mark, U+200B, LRM/RLM,
+  U+2028/9, bidi embeddings/overrides/isolates, U+2060-2064, the BOM, U+FFF9-FFFB and the tag
+  characters (`connect/confirm.py`). They appear as `?` in summaries and URLs and as `\uXXXX`
+  escapes in JSON bodies and log lines. This applies to all connectors. ZWNJ, ZWJ and U+FE0F
+  are kept (Bengali and emoji need them).
 
 ## [0.4.0] - 2026-08-04
 
