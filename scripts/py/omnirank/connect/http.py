@@ -229,7 +229,7 @@ class ApiClient:
                 send_params = {**(params or {}), name: provider()}
             try:
                 resp = self._send(method, url, json=json_body, params=send_params, data=form,
-                                  headers=headers)
+                                  headers=headers, _deadline=started + self.max_total)
             except httpx.TransportError as exc:
                 status, last = None, f"{type(exc).__name__}: {exc}"
                 if attempt < retries:
@@ -255,11 +255,22 @@ class ApiClient:
         raise ApiError(f"{method} {url} failed after {retries + 1} attempt(s): "
                        f"{last}", status)
 
-    def _send(self, method: str, url: str, **kwargs) -> _Resp:
+    def _send(self, method: str, url: str, *, _deadline: float | None = None,
+              **kwargs) -> _Resp:
         """Stream the body and stop reading past ``max_bytes`` (a hostile or runaway
-        response never has to fit in memory)."""
+        response never has to fit in memory) or past ``_deadline`` (the request's
+        ``max_total`` wall-clock budget, retries included), checked when the headers
+        arrive and on every chunk."""
         with self._http.stream(method, url, **kwargs) as resp:
             status = resp.status_code
+
+            def check_deadline() -> None:
+                if _deadline is not None and self._monotonic() > _deadline:
+                    raise ApiError(f"{method} {url} -> HTTP {status}: the response did not "
+                                   f"finish within the {self.max_total:.0f}s time budget for "
+                                   "this request; stopping. Try again later.", status)
+
+            check_deadline()
             declared = resp.headers.get("Content-Length", "")
             too_big = ApiError(f"{method} {url} -> HTTP {status}: response larger than "
                                f"{self.max_bytes} bytes; refusing to parse it", status)
@@ -270,6 +281,7 @@ class ApiClient:
                 buf += chunk
                 if len(buf) > self.max_bytes:
                     raise too_big
+                check_deadline()
             return _Resp(status, resp.headers, bytes(buf))
 
     def _parse(self, method: str, url: str, resp: _Resp) -> dict:

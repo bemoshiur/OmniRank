@@ -271,6 +271,11 @@ Without an installed `omnirank` command, use `python -m omnirank mcp --root …`
 
 - Up to 5 MiB per fetched body is held in memory, and a sweep fetches up to the config's
   sample size of pages within the call's time limit.
+- The fetch deadline caps every socket timeout of a request by the time left, and is checked
+  again when the headers arrive (bodiless responses included) and on every body chunk. A
+  server that trickles header bytes, each just inside the time left, can still hold one
+  request past the deadline until its headers complete; a cancel during that wait takes
+  effect when the headers arrive.
 - Cancellation is cooperative: a call that is stuck in computation (not in a fetch) after
   its time limit blocks new tool calls until it ends. Tool calls are not run in a separate
   process.
@@ -280,9 +285,14 @@ Without an installed `omnirank` command, use `python -m omnirank mcp --root …`
 - Directory walkers inside the packs and the locator decide for themselves how to treat
   symlinks inside an allowed directory (`os.walk(followlinks=False)`, `rglob`); confinement
   applies to the paths you pass.
-- `pack_blog` with `use_git: true` and `apply_preview` run read-only `git` commands in the
-  project, so the repository's own git configuration applies (`core.fsmonitor` and
-  `log.showSignature` are disabled, `git show` runs with `--no-textconv`, stdin is `/dev/null`).
+- `apply_preview` decides whether a target has uncommitted work from git plumbing
+  (`ls-files`, `ls-tree`, `diff-index --cached`, `check-attr`) and hashes the working-tree
+  bytes itself; it never runs `git status`, so a repository's clean/smudge filter, diff or
+  merge driver, fsmonitor or hook is never executed. A target whose bytes differ from its
+  blob only through a filter therefore reads as changed and is refused (fail-closed).
+  `pack_blog` with `use_git: true` runs `git log --follow` and `git show --no-textconv`
+  with `core.fsmonitor` and `log.showSignature` disabled and stdin set to `/dev/null`; the
+  repository's other git configuration applies to those two commands.
 - `pack_entity` and `pack_local`, like `pack_blog`, walk the directory you pass and read
   its HTML and Markdown files (dot-directories and symlinks are skipped, file size and count
   are capped); the per-argument extension allow-list applies to the paths you pass, not to

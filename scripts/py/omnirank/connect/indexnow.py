@@ -61,7 +61,8 @@ GOOGLE_NOTE = (
     "searchengines.json also lists Internet Archive and Amazonbot endpoints); it is a "
     "notification, not a guarantee of crawling or indexing [standard].")
 _CONTROL = re.compile(r"[\x00-\x20\x7f]")
-GIT_HARDENING = ("-c", "core.fsmonitor=false", "-c", "diff.external=", "--no-pager",
+GIT_HARDENING = ("-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+                 "-c", "diff.external=", "-c", "protocol.allow=never", "--no-pager",
                  "--literal-pathspecs")
 
 
@@ -295,12 +296,14 @@ def changed_files(root: str | Path, base: str, *,
                             "(branch, tag, commit or HEAD~N)")
     # --relative (run from --root): paths relative to the root and only files under it,
     # so a site in a subdirectory of the repository maps correctly and the rest of the
-    # repository is ignored. Hardened like apply: no fsmonitor hook, no external diff or
-    # textconv driver, no pager.
+    # repository is ignored. Hardened like apply: a commit-to-commit diff compares object
+    # ids only (no clean/smudge filter runs), and there is no fsmonitor, hook, external
+    # diff or textconv driver, pager or partial-clone lazy fetch.
     cmd = ["git", *GIT_HARDENING, "-C", str(root), "diff", "--name-status", "-z",
            "--no-renames", "--relative", "--no-ext-diff", "--no-textconv", "--no-color",
            f"{base}..HEAD", "--"]
-    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C", "GIT_PAGER": "cat"}
+    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C", "GIT_PAGER": "cat",
+           "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
     try:
         done = runner(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=GIT_TIMEOUT,
                       check=False, env=env)

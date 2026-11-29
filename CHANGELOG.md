@@ -29,6 +29,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Fetch deadlines: netguard caps a request's socket timeouts by the time left and checks the
+  deadline and cancel flag when headers arrive (bodiless responses too); the connect API
+  client enforces its 120 s budget while a body streams. Naver findings use only the four
+  evidence tags. `track ai` no longer claims the batch "stops before exceeding" `--max-cost`
+  (one call can overshoot its estimate).
 - The crawler-policy report no longer depends on the Python version: the root path is judged per
   group by a pure-Python RFC 9309 matcher (longest match, Allow wins ties, `*` and `$`), so
   results are identical on 3.11 to 3.14; "not evaluated" is now only for a file that is clearly
@@ -251,7 +256,7 @@ All notable changes to this project are documented here. The format follows
   sitemap/RSS submission was found (and Naver's pages could not be fetched), so this is a
   guided checklist (HTML tag/file verification, sitemap, RSS, robots.txt) plus an offline
   readiness report: sitemap well-formedness and the 50,000-URL / 50 MB limits (sitemaps.org),
-  what robots.txt says for the names `Yeti` and `NaverBot` (third-party names, UNVERIFIED, tagged `[UNVERIFIED token]`; reported, never advised; an `info` finding), feed links and
+  what robots.txt says for the names `Yeti` and `NaverBot` (third-party names, UNVERIFIED, tagged `[experimental]` with `token_verified: false`; reported, never advised; an `info` finding), feed links and
   Korean-language signals, all evidence-tagged and bounded. It calls no Naver service. Naver
   specifics are marked UNVERIFIED. See [docs/connect/naver.md](docs/connect/naver.md).
 - Review fixes for Yandex/Naver: the Naver crawler names are marked UNVERIFIED everywhere
@@ -603,6 +608,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- `apply` / `apply_preview` no longer run `git status`, which executes a repository's
+  clean/process filter on stat-dirty files: dirtiness comes from plumbing plus a raw-byte
+  hash, and git children run with hooks, fsmonitor and lazy fetch off (IndexNow's diff too).
 - Fetch byte limits now apply to **decoded** bytes (`omnirank/netguard.py`): requests offer
   only `Accept-Encoding: gzip, deflate`, compressed bodies are decoded alongside the download
   in bounded steps and cut at the limit (decompression bombs), and any other

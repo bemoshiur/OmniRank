@@ -375,7 +375,9 @@ def run_ai(args, root: Path) -> int:
                 "summary": summary_line, "body": None, "outcome": outcome, **extra}
 
     print(f"\nAbout to send {est['calls']} paid API call(s) ({', '.join(names)}), estimated "
-          f"~${est['total_usd']:.4f}; the batch stops before exceeding ${max_cost:.2f}.", file=info)
+          f"~${est['total_usd']:.4f}. The ${max_cost:.2f} ceiling is checked before each call "
+          "(spent so far plus that call's estimate); a single call can cost more than its "
+          "estimate, so the total can pass the ceiling once before the batch stops.", file=info)
     for e in names:
         print(f"  {C.ENGINE_LABELS[e]}: POST {engines.endpoint(e, prices[e].model)} "
               f"(model {prices[e].model}, key from ${C.ENV_KEYS[e]}, web search/grounding on, "
