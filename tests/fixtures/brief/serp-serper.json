@@ -1,0 +1,11 @@
+{"searchParameters": {"q": "cold brew coffee", "type": "search"},
+ "organic": [
+  {"title": "Cold Brew Coffee Basics", "link": "https://a.example/cold-brew", "snippet": "Cold brew coffee tastes smooth.", "position": 1},
+  {"title": "How to make cold brew", "link": "https://b.example/guide", "snippet": "Cold brew is coffee.", "position": 2},
+  {"title": "Iced coffee vs cold brew", "link": "https://c.example/how", "snippet": "Iced coffee is brewed hot.", "position": 3}
+ ],
+ "peopleAlsoAsk": [
+  {"question": "Is cold brew stronger than iced coffee?", "snippet": "x", "title": "t", "link": "https://a.example/q"},
+  {"question": "How long should cold brew steep?", "snippet": "y", "title": "t", "link": "https://b.example/q"}
+ ],
+ "relatedSearches": [{"query": "cold brew ratio"}]}
