@@ -1,0 +1,30 @@
+name: Good first issue
+description: A small, well-scoped task with a clear acceptance check
+labels: ["good first issue"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read [CONTRIBUTING.md](https://github.com/bemoshiur/OmniRank/blob/main/.github/CONTRIBUTING.md)
+        first. Run `python -m pytest tests -q` and `python -m ruff check scripts/py` before you
+        open a pull request. The repository moves: re-check the files named below.
+  - type: textarea
+    id: files
+    attributes:
+      label: Files
+      description: Where the work is, with the line numbers that were checked.
+    validations:
+      required: true
+  - type: textarea
+    id: task
+    attributes:
+      label: What to do
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance check
+      description: A command or test result that shows the task is done.
+    validations:
+      required: true
