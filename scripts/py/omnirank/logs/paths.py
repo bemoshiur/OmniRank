@@ -18,5 +18,5 @@ def confined(name: str, root: Path) -> Path:
     if real != root_real and root_real not in real.parents:
         raise PathError(f"{name} is outside the root {root} (use --root)")
     if not real.is_file():
-        raise PathError(f"{name} is not a readable file")
+        raise PathError(f"{name} is not a regular file (or does not exist)")
     return real

@@ -50,14 +50,17 @@ def _matcher() -> tuple[re.Pattern, dict[str, Bot]]:
     table = taxonomy()
     by_lower = {b.token.lower(): b for b in table}
     alternatives = "|".join(re.escape(t) for t in sorted(by_lower, key=len, reverse=True))
-    pattern = re.compile(rf"(?<![a-z0-9-])(?:{alternatives})(?![a-z0-9-])", re.IGNORECASE)
+    pattern = re.compile(rf"(?:^|(?<=[\s(;,]))(?:{alternatives})(?=[/;),\s]|$)",
+                         re.IGNORECASE)
     return pattern, by_lower
 
 
 def classify(user_agent: str) -> Bot | None:
-    """The AI crawler a user-agent string claims to be, or None. Case-insensitive; the token
-    must not be glued to letters, digits or '-' (so ``NotGPTBot`` or ``X-GPTBot`` do not
-    match)."""
+    """The AI crawler a user-agent string claims to be, or None. Case-insensitive, and only
+    as a PRODUCT token: at the start or after whitespace, ``(``, ``;`` or ``,``, and followed
+    by ``/``, ``;``, ``)``, ``,``, whitespace or the end. So ``NotGPTBot``, ``x_GPTBot``,
+    ``GPTBot-Image``, ``Claude-UserX``, ``foo=GPTBot`` and a token inside a URL or e-mail
+    address (``https://x/notes/gptbot``, ``+claudebot@anthropic.com``) do not match."""
     if not user_agent:
         return None
     pattern, by_lower = _matcher()

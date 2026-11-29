@@ -10,13 +10,17 @@ Formats:
   ``ClientRequestMethod``, ``ClientRequestUserAgent``, ``EdgeResponseStatus``,
   ``EdgeStartTimestamp``, ``ClientIP``).
 * ``vercel`` -- Vercel log-drain / export NDJSON: request lines carry a ``proxy`` object
-  (``path``, ``method``, ``userAgent``, ``statusCode``, ``clientIp``, ``timestamp`` in ms);
-  lines without one (build or function output) are counted as non-request lines.
+  (``path``, ``method``, ``userAgent``, ``statusCode``, ``clientIp``, ``timestamp`` in ms).
+  Lines without one (build output), with no ``proxy.statusCode`` (streaming function
+  runtime logs, edge logs) or with ``-1`` (background ISR revalidation) are non-request
+  lines. Function output repeats the request's ``proxy`` object on every log line, so a
+  request is counted ONCE per ``proxy.vercelId`` (else ``requestId``); the set of seen keys
+  is capped at MAX_DEDUPE_KEYS per file, after which repeats may be counted again (the
+  report says so).
 * ``json`` -- NDJSON where each line may be either JSON shape.
 
-The JSON field names were written from the vendors' documentation as remembered offline and
-are UNVERIFIED against a live export (docs/logs.md says how to check). A JSON *array* export
-is not read (it cannot be streamed); convert it to one object per line first.
+Field names: CLOUDFLARE_FIELDS_SOURCE and VERCEL_FIELDS_SOURCE, checked FIELDS_CHECKED_ON.
+A JSON *array* export is not read (it cannot be streamed); convert it to one object per line.
 
 Nothing is ever loaded whole: lines are read with a length cap, gzip is detected by its
 magic bytes and inflated with an expansion cap, and every file has byte, line and time
@@ -38,6 +42,13 @@ from pathlib import Path
 FORMATS = ("auto", "combined", "common", "cloudflare", "vercel", "json")
 MAX_LINE_BYTES = 64 * 1024
 DETECT_SAMPLE = 50
+DETECT_MAX_LINES = 2000             # auto-detection gives up after this many lines ...
+DETECT_MAX_BYTES = 4 * 1024 * 1024  # ... or this many bytes without DETECT_SAMPLE text lines
+MAX_DEDUPE_KEYS = 200_000           # per file (Vercel request ids)
+CLOUDFLARE_FIELDS_SOURCE = (
+    "https://developers.cloudflare.com/logs/logpush/logpush-job/datasets/zone/http_requests/")
+VERCEL_FIELDS_SOURCE = "https://vercel.com/docs/drains/reference/logs"
+FIELDS_CHECKED_ON = "2026-11-29"
 MAX_JSON_DEPTH = 64                 # the same result on every Python version (no recursion)
 GZIP_MAGIC = b"\x1f\x8b"
 GZIP_FLOOR_BYTES = 1024 * 1024      # a tiny .gz may always inflate to at least this
@@ -70,6 +81,7 @@ class Record:
     target: str
     status: int
     ua: str
+    request_id: str | None = None   # Vercel: proxy.vercelId or requestId, for de-duplication
 
 
 @dataclass
@@ -90,6 +102,8 @@ class FileStats:
     blank: int = 0
     records: int = 0
     non_request: int = 0
+    duplicates: int = 0
+    dedupe_capped: bool = False
     bytes_read: int = 0
     malformed: Counter = field(default_factory=Counter)
     truncated: str | None = None
@@ -97,7 +111,8 @@ class FileStats:
     def as_dict(self) -> dict:
         return {"path": self.path, "format": self.format, "compressed": self.compressed,
                 "lines": self.lines, "blank": self.blank, "records": self.records,
-                "non_request": self.non_request, "malformed": dict(sorted(
+                "non_request": self.non_request, "duplicates": self.duplicates,
+                "dedupe_capped": self.dedupe_capped, "malformed": dict(sorted(
                     self.malformed.items())), "truncated": self.truncated}
 
 
@@ -195,16 +210,20 @@ def _vercel(d: dict) -> tuple[Record | None, str | None]:
     ua = proxy.get("userAgent")
     if isinstance(ua, list):
         ua = " ".join(u for u in ua if isinstance(u, str))
+    raw_status = proxy.get("statusCode")
+    if raw_status is None or raw_status == -1:
+        return None, "not_request"     # streaming runtime / edge log, or background ISR
     target = _short_str(proxy.get("path"))
     method = _short_str(proxy.get("method"), 16)
-    status = _status(proxy.get("statusCode"))
+    status = _status(raw_status)
     day = _json_day(proxy.get("timestamp", d.get("timestamp")))
     if target is None or method is None or not isinstance(ua, str) or status is None \
             or day is None:
         return None, "unparsed"
     ip = proxy.get("clientIp") if isinstance(proxy.get("clientIp"), str) else None
+    rid = _short_str(proxy.get("vercelId"), 200) or _short_str(d.get("requestId"), 200)
     return Record(ip=ip, day=day, method=method, target=target, status=status,
-                  ua=ua[:8192]), None
+                  ua=ua[:8192], request_id=rid), None
 
 
 def _is_cloudflare(d: dict) -> bool:
@@ -315,6 +334,8 @@ def _raw_lines(path: Path, budget: Budget, stats: FileStats, now: Callable[[], f
             while too_long and not chunk.endswith(b"\n"):     # discard the rest, bounded
                 if stats.bytes_read > byte_cap:
                     break
+                if now() - started > budget.max_seconds:
+                    raise _Stop(f"time budget of {budget.max_seconds:g}s reached")
                 try:
                     chunk = fh.readline(budget.max_line_bytes + 1)
                 except (OSError, EOFError, zlib.error):
@@ -347,56 +368,85 @@ def _decode(raw: bytes) -> str | None:
 def iter_records(path: str | Path, fmt: str, budget: Budget, stats: FileStats,
                  now: Callable[[], float] = time.monotonic) -> Iterator[Record]:
     """Stream the records of one file. ``fmt="auto"`` detects the format from the first
-    lines; an undetectable file raises LogFormatError before any record is yielded."""
+    DETECT_SAMPLE non-blank text lines, looking at no more than DETECT_MAX_LINES lines or
+    DETECT_MAX_BYTES bytes; an undetectable file raises LogFormatError before any record is
+    yielded. Only decodable non-blank lines are buffered; blank, binary and over-long lines
+    seen while detecting are counted straight away."""
     path = Path(path)
     if fmt not in FORMATS:
         raise LogFormatError(f"unknown format {fmt!r}")
     source = _raw_lines(path, budget, stats, now)
-    pending: list[bytes | None] = []
+    pending: list[str] = []
+
+    def classify_raw(raw: bytes | None) -> str | None:
+        """Count a raw line that is not text; return the text otherwise."""
+        stats.lines += 1
+        if raw is None:
+            stats.malformed["too_long"] += 1
+            return None
+        text = _decode(raw)
+        if text is None:
+            stats.malformed["binary"] += 1
+            return None
+        if not text.strip():
+            stats.blank += 1
+            return None
+        return text
+
     if fmt == "auto":
-        sample: list[str] = []
         try:
             for raw in source:
-                pending.append(raw)
-                text = None if raw is None else _decode(raw)
-                if text is not None and text.strip():
-                    sample.append(text)
-                    if len(sample) >= DETECT_SAMPLE:
+                text = classify_raw(raw)
+                if text is not None:
+                    pending.append(text)
+                    if len(pending) >= DETECT_SAMPLE:
                         break
+                if stats.lines >= DETECT_MAX_LINES or stats.bytes_read >= DETECT_MAX_BYTES:
+                    break
         except _Stop as stop:
             stats.truncated = stop.reason
-        fmt = detect_format(sample) or ""
+        fmt = detect_format(pending) or ""
         if not fmt:
             raise LogFormatError(
-                f"cannot detect the log format of {path.name}; pass --format "
-                "(combined, common, cloudflare, vercel or json)")
+                f"cannot detect the log format of {path.name} from its first "
+                f"{stats.lines} line(s) ({stats.bytes_read} bytes, {len(pending)} text "
+                "line(s)); pass --format (combined, common, cloudflare, vercel or json)")
     stats.format = fmt
+    seen: set[str] = set()
 
-    def raws() -> Iterator[bytes | None]:
-        yield from pending
-        if stats.truncated is None:
-            yield from source
-
-    try:
-        for raw in raws():
-            stats.lines += 1
-            if raw is None:
-                stats.malformed["too_long"] += 1
-                continue
-            text = _decode(raw)
-            if text is None:
-                stats.malformed["binary"] += 1
-                continue
-            if not text.strip():
-                stats.blank += 1
-                continue
-            rec, reason = parse_line(fmt, text)
-            if rec is not None:
-                stats.records += 1
-                yield rec
-            elif reason == "not_request":
+    def emit(text: str) -> Record | None:
+        rec, reason = parse_line(fmt, text)
+        if rec is None:
+            if reason == "not_request":
                 stats.non_request += 1
             else:
                 stats.malformed[reason or "unparsed"] += 1
+            return None
+        if rec.request_id is not None:
+            if rec.request_id in seen:
+                stats.duplicates += 1
+                return None
+            if len(seen) < MAX_DEDUPE_KEYS:
+                seen.add(rec.request_id)
+            else:
+                stats.dedupe_capped = True
+        stats.records += 1
+        return rec
+
+    for text in pending:
+        rec = emit(text)
+        if rec is not None:
+            yield rec
+    pending.clear()
+    if stats.truncated is not None:
+        return
+    try:
+        for raw in source:
+            text = classify_raw(raw)
+            if text is None:
+                continue
+            rec = emit(text)
+            if rec is not None:
+                yield rec
     except _Stop as stop:
         stats.truncated = stop.reason
