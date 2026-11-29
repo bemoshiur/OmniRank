@@ -1,0 +1,9 @@
+{"status_code": 20000, "tasks": [{"status_code": 20000, "status_message": "Ok.",
+  "data": {"keyword": "চা বানানোর নিয়ম"},
+  "result": [{"keyword": "চা বানানোর নিয়ম", "items": [
+    {"type": "featured_snippet", "rank_group": 1, "url": "https://ignored.example/", "title": "x"},
+    {"type": "organic", "rank_group": 1, "url": "https://b1.example/cha", "title": "চা বানানোর সহজ নিয়ম", "description": "d"},
+    {"type": "people_also_ask", "items": [
+      {"type": "people_also_ask_element", "title": "চা কিভাবে বানাতে হয়?"}]},
+    {"type": "organic", "rank_group": 2, "url": "https://b2.example/dudh-cha", "title": "দুধ চা", "description": "d"}
+  ]}]}]}
