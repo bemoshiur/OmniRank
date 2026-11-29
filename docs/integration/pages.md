@@ -50,11 +50,39 @@ path (`tests/_site_support.py`). No MCP allow-list change is proposed.
 
 ## UNVERIFIED and manual items
 
-- GitHub Pages is not known to be enabled; set the Pages source to the `docs/site` folder
-  (or a workflow) and then sweep the live URL.
+- GitHub Pages is not known to be enabled. The branch source only offers `/` or `/docs`, so
+  `docs/site` cannot be chosen as a branch folder. Deploy it with a GitHub Actions Pages
+  workflow that uploads `docs/site`; an unrun example is in
+  `docs/integration/pages-deploy.workflow.yml.example` (deliberately outside
+  `.github/workflows`, so nothing deploys by itself; its action versions are unchecked).
+  Then sweep the live URL.
+- The canonical URLs, sitemap, JSON-LD and `llms` files
+  assume the site is served at https://bemoshiur.github.io/OmniRank/ . If it is served elsewhere (custom domain), change
+  `docs/site/site.config.json`, the `canonical` and `og:url` values and
+  `docs/site/robots.txt`, then run `python scripts/build-site.py`.
+- The schema generator strips the trailing slash of `site.url`; `scripts/build-site.py`
+  rewrites only JSON-LD `url` values equal to the bare root back to the slash form so they
+  match the canonical. Fixing it in `omnirank/schema/` is a possible follow-up.
 - Response headers (HSTS, `nosniff`, compression, `Referrer-Policy`) were not observed:
   the in-process transport sends none, so those findings remain in the local sweep.
 - `robots.txt` is read by crawlers only at the host root, which a project site does not
   control.
 - Competitor statements are the owner's notes dated 2026-11-28. Pricing page URLs were
   opened on 2026-11-29 and existed. Only two Ahrefs figures that matched were kept.
+
+## Review-fix round
+
+- `aggregate.py` validates hostnames strictly (lowercase labels, punycode for IDN, length
+  caps), prefixes any text cell that starts with `= + - @` tab or CR with `'` in every CSV
+  it writes, escapes markdown table cells and cleans the free-text frame, and counts
+  deeply nested or oversized reports (`RecursionError`, `MemoryError`) as `invalid-report`
+  instead of aborting. `cost_comparison.py` writes no CSV (HTML only, escaped) and got the
+  same parser-exhaustion handling.
+- Claims-guard tests were widened (ratings, counts of users or stars, savings in
+  currency, percentage improvements, "best-in-class", "Pages is live") and each
+  UNVERIFIED item is asserted by its specific sentence.
+- The evidence page links the Ahrefs 1,885-page study (opened 2026-11-29). For Google and
+  llms.txt it links Google's AI-features documentation, which does not name llms.txt, and
+  says the narrower statement comes from press summaries and is unverified.
+- The generator strips the trailing slash of `site.url`, so `build-site.py` rewrites a
+  `url` equal to the slash-less root to the canonical form with the slash.

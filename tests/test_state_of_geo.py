@@ -7,9 +7,12 @@ as measured) fails. No real data is used and nothing touches the network.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import re
 from pathlib import Path
+
+import pytest
 
 from tests._site_support import SITE, load_script
 
@@ -332,3 +335,117 @@ def test_a_call_saved_twice_is_counted_once(tmp_path):
     records, invalid = cost.load_records(d)
     assert invalid == 1 and len(records) == 5
     assert cost.summarize(records)["total_measured_usd"] == "0.006000"
+
+
+# --- review fixes: CSV/markdown injection, hostile hosts, parser exhaustion -------------------
+
+@pytest.mark.parametrize("value", ["=cmd|calc!a0", "+1+1", "-2+3", "@SUM(1)", "\tx", "\rx"])
+def test_csv_cells_starting_with_formula_characters_are_neutralised(value):
+    assert agg.csv_cell(value) == "'" + value
+    assert agg.csv_cell("plain") == "plain"
+    assert agg.csv_cell(7) == 7
+
+
+def test_render_csv_neutralises_every_cell_and_header():
+    out = agg.render_csv(["=a", "b"], [{"=a": "=HYPERLINK(1)", "b": "ok"}])
+    rows = list(csv.reader(io.StringIO(out)))
+    assert rows == [["'=a", "b"], ["'=HYPERLINK(1)", "ok"]]
+
+
+@pytest.mark.parametrize("site", [
+    "https://=cmd|calc!a0/", "https://a_b.example/", "https://-bad.example/",
+    "https://" + "a" * 64 + ".example/", "https://" + ".".join(["a"] * 130) + "/",
+    "https://[::1]/", "https://exa mple.com/"])
+def test_hostile_hosts_make_the_report_invalid(site):
+    assert agg.parse_report(report(site, 1, 1, 1, 1, 1, 1)) is None
+
+
+def test_idn_and_punycode_hosts_are_accepted():
+    ok = agg.parse_report(report("https://xn--bcher-kva.example/", 1, 1, 1, 1, 1, 1))
+    assert ok and ok["host"] == "xn--bcher-kva.example"
+
+
+def test_hostile_host_never_reaches_the_dataset(tmp_path):
+    src = make_input(tmp_path)
+    (src / "b.json").write_text(json.dumps(report(
+        "https://=cmd|calc!a0/", 80, 70, 90, 80, 75, 100)), encoding="utf-8")
+    out = tmp_path / "out"
+    assert agg.main(["--in", str(src), "--out", str(out)]) == 0
+    assert "calc" not in (out / "dataset.csv").read_text(encoding="utf-8")
+    s = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert s["sites"]["excluded"]["invalid-report"] == 2
+
+
+@pytest.mark.parametrize("field,value", [
+    ("category", "=cmd|calc"), ("category", "@x"), ("category", "a|b"),
+    ("category", "x\ny")])
+def test_hostile_manifest_category_is_refused(tmp_path, field, value):
+    src = make_input(tmp_path)
+    m = json.loads((src / "manifest.json").read_text(encoding="utf-8"))
+    m["entries"][0][field] = value
+    (src / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+    assert agg.main(["--in", str(src), "--out", str(tmp_path / "o")]) == 2
+
+
+@pytest.mark.parametrize("bad", [
+    {"version": "=1+1"}, {"finding": "=evil.id"}, {"finding": "a|b.c"}])
+def test_hostile_version_or_finding_id_makes_report_invalid(bad):
+    rep = report("https://a.example/", 1, 1, 1, 1, 1, 1,
+                 findings=[("seo.x", "error", "https://a.example/")])
+    if "version" in bad:
+        rep["tool"]["version"] = bad["version"]
+    else:
+        rep["findings"][0]["id"] = bad["finding"]
+    assert agg.parse_report(rep) is None
+
+
+def test_markdown_cells_are_escaped():
+    assert agg.md_cell("a|b\nc") == "a\\|b c"
+    assert "<" not in agg.md_cell("<script>")
+
+
+def test_hostile_frame_cannot_inject_markdown(tmp_path):
+    src = make_input(tmp_path)
+    m = json.loads((src / "manifest.json").read_text(encoding="utf-8"))
+    m["frame"] = "x\n# injected heading | <script>alert(1)</script>"
+    (src / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+    out = tmp_path / "out"
+    assert agg.main(["--in", str(src), "--out", str(out)]) == 0
+    md = (out / "summary.md").read_text(encoding="utf-8")
+    assert "\n# injected" not in md and "<script>" not in md
+    frame = json.loads((out / "summary.json").read_text(encoding="utf-8"))["frame"]
+    assert "\n" not in frame
+
+
+def test_deeply_nested_report_is_counted_invalid_and_the_run_continues(tmp_path):
+    src = make_input(tmp_path)
+    (src / "b.json").write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")
+    out = tmp_path / "out"
+    assert agg.main(["--in", str(src), "--out", str(out)]) == 0
+    s = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert s["sites"]["included"] == 3
+    assert s["sites"]["excluded"]["invalid-report"] == 2
+
+
+def test_huge_number_report_is_counted_invalid(tmp_path):
+    src = make_input(tmp_path)
+    (src / "b.json").write_text('{"score": {"overall": ' + "9" * 100_000 + "}}",
+                                encoding="utf-8")
+    out = tmp_path / "out"
+    assert agg.main(["--in", str(src), "--out", str(out)]) == 0
+    s = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert s["sites"]["included"] == 3
+
+
+def test_deeply_nested_manifest_is_a_usage_error_not_a_crash(tmp_path):
+    src = make_input(tmp_path)
+    (src / "manifest.json").write_text("[" * 200_000, encoding="utf-8")
+    assert agg.main(["--in", str(src), "--out", str(tmp_path / "o")]) == 2
+
+
+def test_cost_loader_survives_deep_nesting_and_huge_numbers(tmp_path):
+    d = make_runs(tmp_path)
+    (d / "deep.json").write_text("[" * 200_000, encoding="utf-8")
+    (d / "big.json").write_text("9" * 100_000, encoding="utf-8")
+    records, invalid = cost.load_records(d)
+    assert len(records) == 5 and invalid == 2

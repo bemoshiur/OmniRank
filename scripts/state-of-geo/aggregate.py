@@ -39,11 +39,32 @@ MAX_REPORT_BYTES = 20_000_000
 _FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.json")
 _FINDING_ID = re.compile(r"[a-z][a-z0-9.\-]{0,100}")
 _CATEGORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,40}")
+_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+_HOST = re.compile(rf"{_LABEL}(?:\.{_LABEL}){{0,126}}")   # IDN hosts arrive as xn-- punycode
+_UNREADABLE = (OSError, ValueError, RecursionError, MemoryError)
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 _VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]{0,30}")
 
 
 class UsageError(Exception):
     pass
+
+
+# --- output safety -----------------------------------------------------------------------------
+
+def csv_cell(value):
+    """Neutralise spreadsheet formula injection: a text cell that starts with = + - @ tab or
+    carriage return gets a leading apostrophe. Numbers are returned unchanged."""
+    if isinstance(value, str) and value.startswith(_FORMULA_START):
+        return "'" + value
+    return value
+
+
+def md_cell(value) -> str:
+    """Text safe inside a markdown table cell: one line, no pipe, no raw HTML."""
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(value))
+    text = text.replace("\\", "\\\\").replace("|", "\\|")
+    return text.replace("<", "&lt;").replace(">", "&gt;").strip()
 
 
 # --- exact statistics --------------------------------------------------------------------------
@@ -106,7 +127,7 @@ def parse_report(data) -> dict | None:
                 and isinstance(score, dict) and _int(score.get("overall"))):
             return None
         host = urlsplit(site).hostname
-        if not host:
+        if not host or len(host) > 253 or not _HOST.fullmatch(host):
             return None
         scores = {k: score[k] for k in LAYERS if k in score}
         if not all(_int(v) for v in scores.values()):
@@ -121,7 +142,7 @@ def parse_report(data) -> dict | None:
             sev[sv] += 1
         return {"host": host.lower(), "version": version, "urls": urls, "scores": scores,
                 "findings": counts, "severity": sev}
-    except (KeyError, TypeError, AttributeError, ValueError):
+    except (KeyError, TypeError, AttributeError, ValueError, RecursionError):
         return None
 
 
@@ -129,8 +150,8 @@ def load_manifest(src: Path) -> dict:
     path = src / "manifest.json"
     try:
         m = _read_json(path)
-    except (OSError, ValueError) as exc:
-        raise UsageError(f"cannot read {path}: {exc}") from None
+    except _UNREADABLE as exc:
+        raise UsageError(f"cannot read {path}: {type(exc).__name__}") from None
     if not (isinstance(m, dict) and m.get("schema") == MANIFEST_SCHEMA and m.get("version") == 1
             and isinstance(m.get("collected"), str)
             and re.fullmatch(r"\d{4}-\d{2}-\d{2}", m["collected"])
@@ -167,7 +188,7 @@ def collect(src: Path) -> tuple[list[dict], dict, dict]:
             parsed = parse_report(_read_json(src / entry["file"]))
         except UsageError:
             raise
-        except (OSError, ValueError):
+        except _UNREADABLE:
             parsed = None
         if parsed is None:
             excluded["invalid-report"] += 1
@@ -185,6 +206,12 @@ def collect(src: Path) -> tuple[list[dict], dict, dict]:
 
 
 # --- outputs -----------------------------------------------------------------------------------
+
+def clean_text(value, limit: int = 300) -> str:
+    """Free manifest text reduced to one printable line of at most ``limit`` characters."""
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", value if isinstance(value, str) else "")
+    return re.sub(r" {2,}", " ", text).strip()[:limit]
+
 
 def summarize(rows: list[dict], excluded: dict, manifest: dict) -> dict:
     n = len(rows)
@@ -208,7 +235,7 @@ def summarize(rows: list[dict], excluded: dict, manifest: dict) -> dict:
         categories[r["category"]] = categories.get(r["category"], 0) + 1
     return {
         "schema": "omnirank.state-of-geo.summary", "version": 1,
-        "collected": manifest["collected"], "frame": manifest.get("frame", ""),
+        "collected": manifest["collected"], "frame": clean_text(manifest.get("frame", "")),
         "licence": "CC BY 4.0",
         "pilot": n < TARGET_SITES, "target_sites": TARGET_SITES,
         "sites": {"listed": len(manifest["entries"]), "included": n,
@@ -240,8 +267,9 @@ def dataset_rows(rows: list[dict]) -> tuple[list[str], list[dict]]:
 def render_csv(cols: list[str], rows: list[dict]) -> str:
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=cols, lineterminator="\n")
-    w.writeheader()
-    w.writerows(rows)
+    w.writerow({c: csv_cell(c) for c in cols})
+    for row in rows:
+        w.writerow({c: csv_cell(v) for c, v in row.items()})
     return buf.getvalue()
 
 
@@ -260,23 +288,23 @@ def render_markdown(s: dict) -> str:
     excluded = ", ".join(f"{k} {v}" for k, v in s["sites"]["excluded"].items())
     lines += [
         f"Collected: {s['collected']}. Licence: {s['licence']}.", "",
-        f"Sampling frame: {s['frame'] or 'not stated'}.", "",
+        f"Sampling frame: {md_cell(s['frame']) or 'not stated'}.", "",
         bias, "",
         f"Sites listed: {s['sites']['listed']}; included: {n}. Excluded: {excluded}.", ""]
     if s["mixed_tool_versions"]:
         warn = ("**Warning:** reports come from several OmniRank versions "
-                f"({', '.join(s['tool_versions'])}); scores from different versions are "
+                f"({md_cell(', '.join(s['tool_versions']))}); scores from different versions are "
                 "not comparable.")
         lines += [warn, ""]
     else:
-        lines += [f"OmniRank version: {', '.join(s['tool_versions']) or 'none'}.", ""]
+        lines += [f"OmniRank version: {md_cell(', '.join(s['tool_versions'])) or 'none'}.", ""]
     if n == 0:
         return "\n".join(lines) + "\nNo sites included.\n"
     lines += ["## Scores (0 to 100)", "",
               "| Layer | n | Mean | Median | Min | P25 | P75 | Max |",
               "|---|---|---|---|---|---|---|---|"]
     for layer, d in s["scores"].items():
-        lines.append(f"| {layer} | {d['n']} | {d['mean']} | {d['median']} | {d['min']} | "
+        lines.append(f"| {md_cell(layer)} | {d['n']} | {d['mean']} | {d['median']} | {d['min']} | "
                      f"{d['p25']} | {d['p75']} | {d['max']} |")
     method = ("Quartiles use linear interpolation between closest ranks; means and "
               "percentages are rounded half up to one decimal.")
@@ -284,7 +312,7 @@ def render_markdown(s: dict) -> str:
               "## Share of sites with each finding", "",
               "| Finding | Sites | Share of sites (%) | Findings in total |", "|---|---|---|---|"]
     for f in s["findings"]:
-        lines.append(f"| {f['id']} | {f['sites']} | {f['share_percent']} | {f['findings']} |")
+        lines.append(f"| {md_cell(f['id'])} | {f['sites']} | {f['share_percent']} | {f['findings']} |")
     return "\n".join(lines) + "\n"
 
 

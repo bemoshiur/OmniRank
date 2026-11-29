@@ -80,7 +80,7 @@ def load_records(run_dir: Path) -> tuple[list[dict], int]:
             if p.is_symlink() or p.stat().st_size > MAX_RECORD_BYTES:
                 raise ValueError("refused")
             rec = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError, MemoryError):
             invalid += 1
             continue
         if not _valid(rec):
