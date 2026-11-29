@@ -343,3 +343,67 @@ def test_head_204_304_and_1xx_stay_bodiless():
         assert netguard._bodiless(httpx.Request("GET", "https://a.example/"),
                                   _fake_response(status))
     assert netguard._bodiless(httpx.Request("HEAD", "https://a.example/"), _fake_response())
+
+
+# --- the fetch deadline covers the wait for headers, not just the body ---------------------------
+
+class _NoChunks(httpx.SyncByteStream):
+    def __iter__(self):
+        return iter(())
+
+
+class _SlowHeaders(httpx.BaseTransport):
+    """Stands in for a server slow to send headers: it honours the read timeout the
+    request carries (as httpcore does) and otherwise waits `delay` seconds."""
+
+    def __init__(self, delay=4.0, status=200, on_call=None):
+        self.delay, self.status, self.on_call, self.seen = delay, status, on_call, []
+
+    def handle_request(self, request):
+        timeout = request.extensions.get("timeout", {})
+        self.seen.append(dict(timeout))
+        if self.on_call is not None:
+            self.on_call()
+        read = timeout.get("read")
+        if read is not None and read < self.delay:
+            time.sleep(read)
+            raise httpx.ReadTimeout("timed out", request=request)
+        time.sleep(self.delay)
+        return httpx.Response(self.status, stream=_NoChunks(), request=request)
+
+
+def _guarded(inner, deadline, cancel=None):
+    policy = N.EgressPolicy(allow_private=True, fetch_deadline=deadline)
+    transport = N.GuardedTransport(policy, cancel=cancel)
+    transport._inner = inner
+    return transport
+
+
+def test_slow_headers_are_cut_at_the_fetch_deadline():
+    inner = _SlowHeaders(delay=4.0)
+    started = time.monotonic()
+    with httpx.Client(transport=_guarded(inner, 0.3)) as c, \
+            pytest.raises(httpx.TransportError, match="deadline"):
+        c.get("http://127.0.0.1/")
+    assert time.monotonic() - started < 2
+    assert all(0 < inner.seen[0][k] <= 0.3 for k in ("connect", "read", "write", "pool"))
+
+
+@pytest.mark.parametrize("status", [200, 204])
+def test_deadline_is_checked_when_headers_arrive_even_without_a_body(status):
+    class Late(_SlowHeaders):
+        def handle_request(self, request):        # ignores the timeout: arrives late
+            time.sleep(0.3)
+            return httpx.Response(status, stream=_NoChunks(), request=request)
+    with httpx.Client(transport=_guarded(Late(), 0.1)) as c, \
+            pytest.raises(httpx.TransportError, match="deadline"):
+        c.get("http://127.0.0.1/")
+
+
+def test_cancel_during_the_header_wait_is_honoured():
+    import threading
+    ev = threading.Event()
+    inner = _SlowHeaders(delay=0.0, status=204, on_call=ev.set)
+    with httpx.Client(transport=_guarded(inner, 5, cancel=lambda: ev)) as c, \
+            pytest.raises(httpx.TransportError, match="cancelled"):
+        c.get("http://127.0.0.1/")
