@@ -1,6 +1,6 @@
 $ omnirank sweep https://trailhead.example/ --top 3 --out .omnirank/demo-sweep.json
 # capture: scripts/fixtures/demo-site served by an in-process mock transport (no network); exit 0
-OmniRank 0.4.0 — https://trailhead.example
+OmniRank 0.5.0 — https://trailhead.example
   overall 95/100  aeo 100  geo 100  perf 85  security 100  seo 93
   3 URLs checked · 25 findings in 13 groups
 

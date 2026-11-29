@@ -1,6 +1,6 @@
 $ omnirank sweep https://bemoshiur.github.io/OmniRank/ --out .omnirank/site-sweep.json
 # capture: this repo's docs/site served by an in-process mock transport (no network; the public site is not deployed); exit 0
-OmniRank 0.4.0 — https://bemoshiur.github.io/OmniRank
+OmniRank 0.5.0 — https://bemoshiur.github.io/OmniRank
   overall 95/100  aeo 100  geo 100  perf 75  security 100  seo 100
   11 URLs checked · 47 findings in 7 groups
 

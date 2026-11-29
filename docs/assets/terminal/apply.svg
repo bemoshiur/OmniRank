@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="854" height="750" viewBox="0 0 854 750" role="img" aria-labelledby="t d">
+<title id="t">omnirank apply (dry run)</title>
+<desc id="d">Terminal screenshot rendered from a real captured run of: omnirank apply https://trailhead.example/ --root site. The text is the program's actual output.</desc>
+<style>
+.bg{fill:#0d1117}.bar{fill:#161b22}.edge{stroke:#30363d}.title{fill:#8b949e}
+.t{fill:#e6edf3}.dim{fill:#8b949e}.red{fill:#ff7b72}.green{fill:#7ee787}
+.amber{fill:#e3b341}.blue{fill:#79c0ff}.cyan{fill:#56d4dd}.magenta{fill:#d2a8ff}
+.bold{font-weight:700}
+@media (prefers-color-scheme: light){
+.bg{fill:#ffffff}.bar{fill:#f6f8fa}.edge{stroke:#d0d7de}.title{fill:#57606a}
+.t{fill:#1f2328}.dim{fill:#6e7781}.red{fill:#cf222e}.green{fill:#116329}
+.amber{fill:#9a6700}.blue{fill:#0550ae}.cyan{fill:#1b7c83}.magenta{fill:#8250df}}
+text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+font-size:13px;white-space:pre}
+</style>
+<rect class="bg edge" x="0.5" y="0.5" width="853" height="749" rx="10" stroke-width="1"/>
+<path class="bar" d="M1 30V11a10 10 0 0 1 10-10h832a10 10 0 0 1 10 10v19z"/>
+<circle cx="20" cy="16" r="6" fill="#ff5f57"/>
+<circle cx="40" cy="16" r="6" fill="#febc2e"/>
+<circle cx="60" cy="16" r="6" fill="#28c840"/>
+<text class="title" x="427" y="20" text-anchor="middle" style="font-size:12px">omnirank apply (dry run)</text>
+<text x="20" y="48" xml:space="preserve"><tspan class="green bold">$ </tspan><tspan class="t bold">omnirank apply https://trailhead.example/ --root site</tspan></text>
+<text x="20" y="67" xml:space="preserve"><tspan class="dim"># capture: ./site is a scratch git copy of scripts/fixtures/demo-site; pages served by an in-process</tspan></text>
+<text x="20" y="86" xml:space="preserve"><tspan class="t">  </tspan><tspan class="dim">mock transport (no network); dry run; exit 1</tspan></text>
+<text x="20" y="105" xml:space="preserve"><tspan class="t bold">OmniRank 0.5.0 — apply (dry run: writes nothing; pass --write to apply)</tspan></text>
+<text x="20" y="124" xml:space="preserve"><tspan class="t">  framework: static (confidence high; evidence: index.html)</tspan></text>
+<text x="20" y="143" xml:space="preserve"><tspan class="t">  2 file(s) to change · 1 finding(s) skipped</tspan></text>
+<text x="20" y="162" xml:space="preserve"></text>
+<text x="20" y="181" xml:space="preserve"><tspan class="t bold">--- a/index.html</tspan></text>
+<text x="20" y="200" xml:space="preserve"><tspan class="t bold">+++ b/index.html</tspan></text>
+<text x="20" y="219" xml:space="preserve"><tspan class="cyan">@@ -8,6 +8,7 @@</tspan></text>
+<text x="20" y="238" xml:space="preserve"><tspan class="t"> &lt;script type="application/ld+json"&gt;</tspan></text>
+<text x="20" y="257" xml:space="preserve"><tspan class="t"> {"@context": "https://schema.org", "@type": "Organization", "name": "Trailhead Coffee Roasters"}</tspan></text>
+<text x="20" y="276" xml:space="preserve"><tspan class="t"> &lt;/script&gt;</tspan></text>
+<text x="20" y="295" xml:space="preserve"><tspan class="green">+&lt;link rel="canonical" href="https://trailhead.example/"&gt;</tspan></text>
+<text x="20" y="314" xml:space="preserve"><tspan class="t"> &lt;/head&gt;</tspan></text>
+<text x="20" y="333" xml:space="preserve"><tspan class="t"> &lt;body&gt;</tspan></text>
+<text x="20" y="352" xml:space="preserve"><tspan class="t"> &lt;h1&gt;Trailhead Coffee Roasters&lt;/h1&gt;</tspan></text>
+<text x="20" y="371" xml:space="preserve"></text>
+<text x="20" y="390" xml:space="preserve"><tspan class="t bold">--- a/about/index.html</tspan></text>
+<text x="20" y="409" xml:space="preserve"><tspan class="t bold">+++ b/about/index.html</tspan></text>
+<text x="20" y="428" xml:space="preserve"><tspan class="cyan">@@ -4,7 +4,7 @@</tspan></text>
+<text x="20" y="447" xml:space="preserve"><tspan class="t"> &lt;meta charset="utf-8"&gt;</tspan></text>
+<text x="20" y="466" xml:space="preserve"><tspan class="t"> &lt;title&gt;About Trailhead Coffee Roasters — Our Story&lt;/title&gt;</tspan></text>
+<text x="20" y="485" xml:space="preserve"><tspan class="t"> &lt;meta name="description" content="How Trailhead Coffee Roasters grew from a Portland garage into a</tspan></text>
+<text x="20" y="504" xml:space="preserve"><tspan class="t">   </tspan><tspan class="t">small nationwide roastery."&gt;</tspan></text>
+<text x="20" y="523" xml:space="preserve"><tspan class="red">-&lt;link rel="canonical" href="/about/"&gt;</tspan></text>
+<text x="20" y="542" xml:space="preserve"><tspan class="green">+&lt;link rel="canonical" href="https://trailhead.example/about/"&gt;</tspan></text>
+<text x="20" y="561" xml:space="preserve"><tspan class="t"> &lt;meta property="og:title" content="About Trailhead Coffee Roasters"&gt;</tspan></text>
+<text x="20" y="580" xml:space="preserve"><tspan class="t"> &lt;meta property="og:image" content="/og-about.png"&gt;</tspan></text>
+<text x="20" y="599" xml:space="preserve"><tspan class="t"> &lt;script type="application/ld+json"&gt;</tspan></text>
+<text x="20" y="618" xml:space="preserve"></text>
+<text x="20" y="637" xml:space="preserve"><tspan class="amber bold">  SKIPPED (1 finding(s) in 1 group(s))</tspan></text>
+<text x="20" y="656" xml:space="preserve"><tspan class="t">  </tspan><tspan class="blue bold">[1×]</tspan><tspan class="t"> pricing/index.html has no &lt;/head&gt; to insert before</tspan></text>
+<text x="20" y="675" xml:space="preserve"><tspan class="t">        </tspan><tspan class="dim">e.g.</tspan><tspan class="dim"> seo.canonical.missing https://trailhead.example/pricing/</tspan></text>
+<text x="20" y="694" xml:space="preserve"></text>
+<text x="20" y="713" xml:space="preserve"><tspan class="t">  Dry run: nothing was written. Re-run with --write to apply.</tspan></text>
+</svg>

@@ -1,0 +1,207 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="854" height="845" viewBox="0 0 854 845" role="img" aria-labelledby="t d">
+<title id="t">omnirank prescribe, apply --write, undo (animated replay)</title>
+<desc id="d">Animated terminal replay of real captured runs of: omnirank prescribe https://trailhead.example/ --root scripts/fixtures/demo-site; then omnirank apply https://trailhead.example/ --root site --write; then omnirank undo --last --root site. Every character comes from the capture files (docs/assets/terminal/prescribe.txt, docs/assets/terminal/apply-write.txt, docs/assets/terminal/undo.txt); only the typing and line-by-line timing are added. It loops every 25 seconds; with reduced motion, the final frame is shown without animation.</desc>
+<style>
+.bg{fill:#0d1117}.bar{fill:#161b22}.edge{stroke:#30363d}.title{fill:#8b949e}
+.t{fill:#e6edf3}.dim{fill:#8b949e}.red{fill:#ff7b72}.green{fill:#7ee787}
+.amber{fill:#e3b341}.blue{fill:#79c0ff}.cyan{fill:#56d4dd}.magenta{fill:#d2a8ff}
+.bold{font-weight:700}
+@media (prefers-color-scheme: light){
+.bg{fill:#ffffff}.bar{fill:#f6f8fa}.edge{stroke:#d0d7de}.title{fill:#57606a}
+.t{fill:#1f2328}.dim{fill:#6e7781}.red{fill:#cf222e}.green{fill:#116329}
+.amber{fill:#9a6700}.blue{fill:#0550ae}.cyan{fill:#1b7c83}.magenta{fill:#8250df}}
+text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+font-size:13px;white-space:pre}
+
+.cur{fill:#e6edf3}
+@media (prefers-color-scheme: light){.cur{fill:#1f2328}}
+.a{animation-duration:24.52s;animation-iteration-count:infinite;animation-timing-function:linear}
+.off{opacity:0}.ty{opacity:0}
+@media (prefers-reduced-motion: reduce){.a{animation:none!important}}
+@keyframes k1{0%,35.542%{opacity:1}35.583%,100%{opacity:0}}
+@keyframes k2{0%{transform:translateX(0);opacity:1}2.447%{transform:translateX(0);opacity:1;animation-timing-function:steps(79,end)}13.723%{transform:translateX(618.57px);opacity:1}15.559%,100%{transform:translateX(618.57px);opacity:0}}
+@keyframes k3{0%,15.559%{opacity:0}15.722%,100%{opacity:1}}
+@keyframes k4{0%,15.763%{opacity:0}15.926%,100%{opacity:1}}
+@keyframes k5{0%,15.967%{opacity:0}16.13%,100%{opacity:1}}
+@keyframes k6{0%,16.17%{opacity:0}16.334%,100%{opacity:1}}
+@keyframes k7{0%,16.374%{opacity:0}16.538%,100%{opacity:1}}
+@keyframes k8{0%,16.578%{opacity:0}16.741%,100%{opacity:1}}
+@keyframes k9{0%,16.782%{opacity:0}16.945%,100%{opacity:1}}
+@keyframes k10{0%,16.986%{opacity:0}17.149%,100%{opacity:1}}
+@keyframes k11{0%,17.19%{opacity:0}17.353%,100%{opacity:1}}
+@keyframes k12{0%,17.394%{opacity:0}17.557%,100%{opacity:1}}
+@keyframes k13{0%,17.598%{opacity:0}17.761%,100%{opacity:1}}
+@keyframes k14{0%,17.802%{opacity:0}17.965%,100%{opacity:1}}
+@keyframes k15{0%,18.006%{opacity:0}18.169%,100%{opacity:1}}
+@keyframes k16{0%,18.21%{opacity:0}18.373%,100%{opacity:1}}
+@keyframes k17{0%,18.414%{opacity:0}18.577%,100%{opacity:1}}
+@keyframes k18{0%,18.617%{opacity:0}18.781%,100%{opacity:1}}
+@keyframes k19{0%,18.821%{opacity:0}18.985%,100%{opacity:1}}
+@keyframes k20{0%,19.025%{opacity:0}19.188%,100%{opacity:1}}
+@keyframes k21{0%,19.229%{opacity:0}19.392%,100%{opacity:1}}
+@keyframes k22{0%,19.433%{opacity:0}19.596%,100%{opacity:1}}
+@keyframes k23{0%,19.637%{opacity:0}19.8%,100%{opacity:1}}
+@keyframes k24{0%,19.841%{opacity:0}20.004%,100%{opacity:1}}
+@keyframes k25{0%,20.045%{opacity:0}20.208%,100%{opacity:1}}
+@keyframes k26{0%,20.249%{opacity:0}20.412%,100%{opacity:1}}
+@keyframes k27{0%,20.453%{opacity:0}20.616%,100%{opacity:1}}
+@keyframes k28{0%,20.657%{opacity:0}20.82%,100%{opacity:1}}
+@keyframes k29{0%,20.861%{opacity:0}21.024%,100%{opacity:1}}
+@keyframes k30{0%,21.064%{opacity:0}21.228%,100%{opacity:1}}
+@keyframes k31{0%,21.268%{opacity:0}21.431%,100%{opacity:1}}
+@keyframes k32{0%,21.472%{opacity:0}21.635%,100%{opacity:1}}
+@keyframes k33{0%,21.676%{opacity:0}21.839%,100%{opacity:1}}
+@keyframes k34{0%,21.88%{opacity:0}22.043%,100%{opacity:1}}
+@keyframes k35{0%,22.084%{opacity:0}22.247%,100%{opacity:1}}
+@keyframes k36{0%,22.288%{opacity:0}22.451%,100%{opacity:1}}
+@keyframes k37{0%,35.542%{opacity:0}35.583%,69.739%{opacity:1}69.78%,100%{opacity:0}}
+@keyframes k38{0%{transform:translateX(0);opacity:1}37.989%{transform:translateX(0);opacity:1;animation-timing-function:steps(61,end)}46.697%{transform:translateX(477.63px);opacity:1}48.532%,100%{transform:translateX(477.63px);opacity:0}}
+@keyframes k39{0%,48.532%{opacity:0}48.695%,100%{opacity:1}}
+@keyframes k40{0%,48.736%{opacity:0}48.899%,100%{opacity:1}}
+@keyframes k41{0%,48.94%{opacity:0}49.103%,100%{opacity:1}}
+@keyframes k42{0%,49.144%{opacity:0}49.307%,100%{opacity:1}}
+@keyframes k43{0%,49.347%{opacity:0}49.511%,100%{opacity:1}}
+@keyframes k44{0%,49.551%{opacity:0}49.715%,100%{opacity:1}}
+@keyframes k45{0%,49.755%{opacity:0}49.918%,100%{opacity:1}}
+@keyframes k46{0%,49.959%{opacity:0}50.122%,100%{opacity:1}}
+@keyframes k47{0%,50.163%{opacity:0}50.326%,100%{opacity:1}}
+@keyframes k48{0%,50.367%{opacity:0}50.53%,100%{opacity:1}}
+@keyframes k49{0%,50.571%{opacity:0}50.734%,100%{opacity:1}}
+@keyframes k50{0%,50.775%{opacity:0}50.938%,100%{opacity:1}}
+@keyframes k51{0%,50.979%{opacity:0}51.142%,100%{opacity:1}}
+@keyframes k52{0%,51.183%{opacity:0}51.346%,100%{opacity:1}}
+@keyframes k53{0%,51.387%{opacity:0}51.55%,100%{opacity:1}}
+@keyframes k54{0%,51.591%{opacity:0}51.754%,100%{opacity:1}}
+@keyframes k55{0%,51.794%{opacity:0}51.958%,100%{opacity:1}}
+@keyframes k56{0%,51.998%{opacity:0}52.162%,100%{opacity:1}}
+@keyframes k57{0%,52.202%{opacity:0}52.365%,100%{opacity:1}}
+@keyframes k58{0%,52.406%{opacity:0}52.569%,100%{opacity:1}}
+@keyframes k59{0%,52.61%{opacity:0}52.773%,100%{opacity:1}}
+@keyframes k60{0%,52.814%{opacity:0}52.977%,100%{opacity:1}}
+@keyframes k61{0%,53.018%{opacity:0}53.181%,100%{opacity:1}}
+@keyframes k62{0%,53.222%{opacity:0}53.385%,100%{opacity:1}}
+@keyframes k63{0%,53.426%{opacity:0}53.589%,100%{opacity:1}}
+@keyframes k64{0%,53.63%{opacity:0}53.793%,100%{opacity:1}}
+@keyframes k65{0%,53.834%{opacity:0}53.997%,100%{opacity:1}}
+@keyframes k66{0%,54.038%{opacity:0}54.201%,100%{opacity:1}}
+@keyframes k67{0%,54.241%{opacity:0}54.405%,100%{opacity:1}}
+@keyframes k68{0%,54.445%{opacity:0}54.608%,100%{opacity:1}}
+@keyframes k69{0%,54.649%{opacity:0}54.812%,100%{opacity:1}}
+@keyframes k70{0%,54.853%{opacity:0}55.016%,100%{opacity:1}}
+@keyframes k71{0%,55.057%{opacity:0}55.22%,100%{opacity:1}}
+@keyframes k72{0%,55.261%{opacity:0}55.424%,100%{opacity:1}}
+@keyframes k73{0%,55.465%{opacity:0}55.628%,100%{opacity:1}}
+@keyframes k74{0%,55.669%{opacity:0}55.832%,100%{opacity:1}}
+@keyframes k75{0%,55.873%{opacity:0}56.036%,100%{opacity:1}}
+@keyframes k76{0%,56.077%{opacity:0}56.24%,100%{opacity:1}}
+@keyframes k77{0%,56.281%{opacity:0}56.444%,100%{opacity:1}}
+@keyframes k78{0%,56.485%{opacity:0}56.648%,100%{opacity:1}}
+@keyframes k79{0%,69.739%{opacity:0}69.78%,100%{opacity:1}}
+@keyframes k80{0%{transform:translateX(0);opacity:1}72.186%{transform:translateX(0);opacity:1;animation-timing-function:steps(32,end)}76.754%{transform:translateX(250.56px);opacity:1}78.589%,100%{transform:translateX(250.56px);opacity:0}}
+@keyframes k81{0%,78.589%{opacity:0}78.752%,100%{opacity:1}}
+@keyframes k82{0%,78.793%{opacity:0}78.956%,100%{opacity:1}}
+@keyframes k83{0%,78.997%{opacity:0}79.16%,100%{opacity:1}}
+@keyframes k84{0%,79.201%{opacity:0}79.364%,100%{opacity:1}}
+@keyframes k85{0%,79.405%{opacity:0}79.568%,100%{opacity:1}}
+</style>
+<clipPath id="w"><rect x="1" y="1" width="852" height="843" rx="10"/></clipPath>
+<rect class="bg edge" x="0.5" y="0.5" width="853" height="844" rx="10" stroke-width="1"/>
+<path class="bar" d="M1 30V11a10 10 0 0 1 10-10h832a10 10 0 0 1 10 10v19z"/>
+<circle cx="20" cy="16" r="6" fill="#ff5f57"/>
+<circle cx="40" cy="16" r="6" fill="#febc2e"/>
+<circle cx="60" cy="16" r="6" fill="#28c840"/>
+<text class="title" x="427" y="20" text-anchor="middle" style="font-size:12px">omnirank prescribe, apply --write, undo</text>
+<g clip-path="url(#w)">
+<g class="a off" style="animation-name:k1">
+<text x="20" y="48" xml:space="preserve" textLength="634.23" lengthAdjust="spacing"><tspan class="green bold">$ </tspan><tspan class="t bold">omnirank prescribe https://trailhead.example/ --root scripts/fixtures/demo-site</tspan></text>
+<g class="a ty" style="animation-name:k2"><rect class="bg" x="35.66" y="34" width="628.40" height="19"/><rect class="cur" x="35.66" y="35" width="7.83" height="16"/></g>
+<text x="20" y="67" xml:space="preserve" class="a" style="animation-name:k3"><tspan class="dim"># capture: scripts/fixtures/demo-site served by an in-process mock transport (no network); exit 1</tspan></text>
+<text x="20" y="86" xml:space="preserve" class="a" style="animation-name:k4"><tspan class="t bold">OmniRank 0.5.0 — fix preview (writes nothing)</tspan></text>
+<text x="20" y="105" xml:space="preserve" class="a" style="animation-name:k5"><tspan class="t">  framework: static (confidence high; evidence: index.html)</tspan></text>
+<text x="20" y="124" xml:space="preserve" class="a" style="animation-name:k6"><tspan class="t">  2 diff(s) ready · 1 finding(s) not fixable here</tspan></text>
+<text x="20" y="143" xml:space="preserve" class="a" style="animation-name:k7"></text>
+<text x="20" y="162" xml:space="preserve" class="a" style="animation-name:k8"><tspan class="t bold">--- a/index.html</tspan></text>
+<text x="20" y="181" xml:space="preserve" class="a" style="animation-name:k9"><tspan class="t bold">+++ b/index.html</tspan></text>
+<text x="20" y="200" xml:space="preserve" class="a" style="animation-name:k10"><tspan class="cyan">@@ -8,6 +8,7 @@</tspan></text>
+<text x="20" y="219" xml:space="preserve" class="a" style="animation-name:k11"><tspan class="t"> &lt;script type="application/ld+json"&gt;</tspan></text>
+<text x="20" y="238" xml:space="preserve" class="a" style="animation-name:k12"><tspan class="t"> {"@context": "https://schema.org", "@type": "Organization", "name": "Trailhead Coffee Roasters"}</tspan></text>
+<text x="20" y="257" xml:space="preserve" class="a" style="animation-name:k13"><tspan class="t"> &lt;/script&gt;</tspan></text>
+<text x="20" y="276" xml:space="preserve" class="a" style="animation-name:k14"><tspan class="green">+&lt;link rel="canonical" href="https://trailhead.example/"&gt;</tspan></text>
+<text x="20" y="295" xml:space="preserve" class="a" style="animation-name:k15"><tspan class="t"> &lt;/head&gt;</tspan></text>
+<text x="20" y="314" xml:space="preserve" class="a" style="animation-name:k16"><tspan class="t"> &lt;body&gt;</tspan></text>
+<text x="20" y="333" xml:space="preserve" class="a" style="animation-name:k17"><tspan class="t"> &lt;h1&gt;Trailhead Coffee Roasters&lt;/h1&gt;</tspan></text>
+<text x="20" y="352" xml:space="preserve" class="a" style="animation-name:k18"></text>
+<text x="20" y="371" xml:space="preserve" class="a" style="animation-name:k19"><tspan class="t bold">--- a/about/index.html</tspan></text>
+<text x="20" y="390" xml:space="preserve" class="a" style="animation-name:k20"><tspan class="t bold">+++ b/about/index.html</tspan></text>
+<text x="20" y="409" xml:space="preserve" class="a" style="animation-name:k21"><tspan class="cyan">@@ -4,7 +4,7 @@</tspan></text>
+<text x="20" y="428" xml:space="preserve" class="a" style="animation-name:k22"><tspan class="t"> &lt;meta charset="utf-8"&gt;</tspan></text>
+<text x="20" y="447" xml:space="preserve" class="a" style="animation-name:k23"><tspan class="t"> &lt;title&gt;About Trailhead Coffee Roasters — Our Story&lt;/title&gt;</tspan></text>
+<text x="20" y="466" xml:space="preserve" class="a" style="animation-name:k24"><tspan class="t"> &lt;meta name="description" content="How Trailhead Coffee Roasters grew from a Portland garage into a</tspan></text>
+<text x="20" y="485" xml:space="preserve" class="a" style="animation-name:k25"><tspan class="t">   </tspan><tspan class="t">small nationwide roastery."&gt;</tspan></text>
+<text x="20" y="504" xml:space="preserve" class="a" style="animation-name:k26"><tspan class="red">-&lt;link rel="canonical" href="/about/"&gt;</tspan></text>
+<text x="20" y="523" xml:space="preserve" class="a" style="animation-name:k27"><tspan class="green">+&lt;link rel="canonical" href="https://trailhead.example/about/"&gt;</tspan></text>
+<text x="20" y="542" xml:space="preserve" class="a" style="animation-name:k28"><tspan class="t"> &lt;meta property="og:title" content="About Trailhead Coffee Roasters"&gt;</tspan></text>
+<text x="20" y="561" xml:space="preserve" class="a" style="animation-name:k29"><tspan class="t"> &lt;meta property="og:image" content="/og-about.png"&gt;</tspan></text>
+<text x="20" y="580" xml:space="preserve" class="a" style="animation-name:k30"><tspan class="t"> &lt;script type="application/ld+json"&gt;</tspan></text>
+<text x="20" y="599" xml:space="preserve" class="a" style="animation-name:k31"></text>
+<text x="20" y="618" xml:space="preserve" class="a" style="animation-name:k32"><tspan class="amber bold">  NOT FIXED (1 finding(s) in 1 group(s))</tspan></text>
+<text x="20" y="637" xml:space="preserve" class="a" style="animation-name:k33"><tspan class="t">  </tspan><tspan class="blue bold">[1×]</tspan><tspan class="t"> pricing/index.html has no &lt;/head&gt; to insert before</tspan></text>
+<text x="20" y="656" xml:space="preserve" class="a" style="animation-name:k34"><tspan class="t">        </tspan><tspan class="dim">e.g.</tspan><tspan class="dim"> seo.canonical.missing https://trailhead.example/pricing/</tspan></text>
+<text x="20" y="675" xml:space="preserve" class="a" style="animation-name:k35"></text>
+<text x="20" y="694" xml:space="preserve" class="a" style="animation-name:k36"><tspan class="t">  This release writes nothing; --write is not available.</tspan></text>
+</g>
+<g class="a off" style="animation-name:k37">
+<text x="20" y="48" xml:space="preserve" textLength="493.29" lengthAdjust="spacing"><tspan class="green bold">$ </tspan><tspan class="t bold">omnirank apply https://trailhead.example/ --root site --write</tspan></text>
+<g class="a ty" style="animation-name:k38"><rect class="bg" x="35.66" y="34" width="487.46" height="19"/><rect class="cur" x="35.66" y="35" width="7.83" height="16"/></g>
+<text x="20" y="67" xml:space="preserve" class="a" style="animation-name:k39"><tspan class="dim"># capture: ./site is a scratch git copy of scripts/fixtures/demo-site; pages served by an in-process</tspan></text>
+<text x="20" y="86" xml:space="preserve" class="a" style="animation-name:k40"><tspan class="t">  </tspan><tspan class="dim">mock transport (no network); journal id shown as &lt;journal-id&gt;; exit 0</tspan></text>
+<text x="20" y="105" xml:space="preserve" class="a" style="animation-name:k41"><tspan class="t bold">OmniRank 0.5.0 — apply (write)</tspan></text>
+<text x="20" y="124" xml:space="preserve" class="a" style="animation-name:k42"><tspan class="t">  framework: static (confidence high; evidence: index.html)</tspan></text>
+<text x="20" y="143" xml:space="preserve" class="a" style="animation-name:k43"><tspan class="t">  2 file(s) to change · 1 finding(s) skipped</tspan></text>
+<text x="20" y="162" xml:space="preserve" class="a" style="animation-name:k44"></text>
+<text x="20" y="181" xml:space="preserve" class="a" style="animation-name:k45"><tspan class="t bold">--- a/index.html</tspan></text>
+<text x="20" y="200" xml:space="preserve" class="a" style="animation-name:k46"><tspan class="t bold">+++ b/index.html</tspan></text>
+<text x="20" y="219" xml:space="preserve" class="a" style="animation-name:k47"><tspan class="cyan">@@ -8,6 +8,7 @@</tspan></text>
+<text x="20" y="238" xml:space="preserve" class="a" style="animation-name:k48"><tspan class="t"> &lt;script type="application/ld+json"&gt;</tspan></text>
+<text x="20" y="257" xml:space="preserve" class="a" style="animation-name:k49"><tspan class="t"> {"@context": "https://schema.org", "@type": "Organization", "name": "Trailhead Coffee Roasters"}</tspan></text>
+<text x="20" y="276" xml:space="preserve" class="a" style="animation-name:k50"><tspan class="t"> &lt;/script&gt;</tspan></text>
+<text x="20" y="295" xml:space="preserve" class="a" style="animation-name:k51"><tspan class="green">+&lt;link rel="canonical" href="https://trailhead.example/"&gt;</tspan></text>
+<text x="20" y="314" xml:space="preserve" class="a" style="animation-name:k52"><tspan class="t"> &lt;/head&gt;</tspan></text>
+<text x="20" y="333" xml:space="preserve" class="a" style="animation-name:k53"><tspan class="t"> &lt;body&gt;</tspan></text>
+<text x="20" y="352" xml:space="preserve" class="a" style="animation-name:k54"><tspan class="t"> &lt;h1&gt;Trailhead Coffee Roasters&lt;/h1&gt;</tspan></text>
+<text x="20" y="371" xml:space="preserve" class="a" style="animation-name:k55"></text>
+<text x="20" y="390" xml:space="preserve" class="a" style="animation-name:k56"><tspan class="t bold">--- a/about/index.html</tspan></text>
+<text x="20" y="409" xml:space="preserve" class="a" style="animation-name:k57"><tspan class="t bold">+++ b/about/index.html</tspan></text>
+<text x="20" y="428" xml:space="preserve" class="a" style="animation-name:k58"><tspan class="cyan">@@ -4,7 +4,7 @@</tspan></text>
+<text x="20" y="447" xml:space="preserve" class="a" style="animation-name:k59"><tspan class="t"> &lt;meta charset="utf-8"&gt;</tspan></text>
+<text x="20" y="466" xml:space="preserve" class="a" style="animation-name:k60"><tspan class="t"> &lt;title&gt;About Trailhead Coffee Roasters — Our Story&lt;/title&gt;</tspan></text>
+<text x="20" y="485" xml:space="preserve" class="a" style="animation-name:k61"><tspan class="t"> &lt;meta name="description" content="How Trailhead Coffee Roasters grew from a Portland garage into a</tspan></text>
+<text x="20" y="504" xml:space="preserve" class="a" style="animation-name:k62"><tspan class="t">   </tspan><tspan class="t">small nationwide roastery."&gt;</tspan></text>
+<text x="20" y="523" xml:space="preserve" class="a" style="animation-name:k63"><tspan class="red">-&lt;link rel="canonical" href="/about/"&gt;</tspan></text>
+<text x="20" y="542" xml:space="preserve" class="a" style="animation-name:k64"><tspan class="green">+&lt;link rel="canonical" href="https://trailhead.example/about/"&gt;</tspan></text>
+<text x="20" y="561" xml:space="preserve" class="a" style="animation-name:k65"><tspan class="t"> &lt;meta property="og:title" content="About Trailhead Coffee Roasters"&gt;</tspan></text>
+<text x="20" y="580" xml:space="preserve" class="a" style="animation-name:k66"><tspan class="t"> &lt;meta property="og:image" content="/og-about.png"&gt;</tspan></text>
+<text x="20" y="599" xml:space="preserve" class="a" style="animation-name:k67"><tspan class="t"> &lt;script type="application/ld+json"&gt;</tspan></text>
+<text x="20" y="618" xml:space="preserve" class="a" style="animation-name:k68"></text>
+<text x="20" y="637" xml:space="preserve" class="a" style="animation-name:k69"><tspan class="amber bold">  SKIPPED (1 finding(s) in 1 group(s))</tspan></text>
+<text x="20" y="656" xml:space="preserve" class="a" style="animation-name:k70"><tspan class="t">  </tspan><tspan class="blue bold">[1×]</tspan><tspan class="t"> pricing/index.html has no &lt;/head&gt; to insert before</tspan></text>
+<text x="20" y="675" xml:space="preserve" class="a" style="animation-name:k71"><tspan class="t">        </tspan><tspan class="dim">e.g.</tspan><tspan class="dim"> seo.canonical.missing https://trailhead.example/pricing/</tspan></text>
+<text x="20" y="694" xml:space="preserve" class="a" style="animation-name:k72"></text>
+<text x="20" y="713" xml:space="preserve" class="a" style="animation-name:k73"><tspan class="t">  </tspan><tspan class="green">wrote</tspan><tspan class="t"> index.html (seo.canonical.missing)</tspan></text>
+<text x="20" y="732" xml:space="preserve" class="a" style="animation-name:k74"><tspan class="t">  </tspan><tspan class="green">wrote</tspan><tspan class="t"> about/index.html (seo.canonical.relative)</tspan></text>
+<text x="20" y="751" xml:space="preserve" class="a" style="animation-name:k75"><tspan class="t">  added `.omnirank/` to .gitignore</tspan></text>
+<text x="20" y="770" xml:space="preserve" class="a" style="animation-name:k76"><tspan class="t">  </tspan><tspan class="dim">journal:</tspan><tspan class="dim"> site/.omnirank/journal/&lt;journal-id&gt;.json</tspan></text>
+<text x="20" y="789" xml:space="preserve" class="a" style="animation-name:k77"><tspan class="t">  </tspan><tspan class="dim">undo:</tspan><tspan class="dim"> omnirank undo &lt;journal-id&gt; --root site</tspan></text>
+<text x="20" y="808" xml:space="preserve" class="a" style="animation-name:k78"><tspan class="t">  Applied is not verified: rebuild/deploy, then re-run `omnirank sweep` to confirm the rendered page.</tspan></text>
+</g>
+<g class="a" style="animation-name:k79">
+<text x="20" y="48" xml:space="preserve" textLength="266.22" lengthAdjust="spacing"><tspan class="green bold">$ </tspan><tspan class="t bold">omnirank undo --last --root site</tspan></text>
+<g class="a ty" style="animation-name:k80"><rect class="bg" x="35.66" y="34" width="260.39" height="19"/><rect class="cur" x="35.66" y="35" width="7.83" height="16"/></g>
+<text x="20" y="67" xml:space="preserve" class="a" style="animation-name:k81"><tspan class="dim"># capture: ./site is the scratch git copy, right after the apply --write capture; no network; journal id</tspan></text>
+<text x="20" y="86" xml:space="preserve" class="a" style="animation-name:k82"><tspan class="t">  </tspan><tspan class="dim">shown as &lt;journal-id&gt;; exit 0</tspan></text>
+<text x="20" y="105" xml:space="preserve" class="a" style="animation-name:k83"><tspan class="t bold">OmniRank 0.5.0 — undo &lt;journal-id&gt;</tspan></text>
+<text x="20" y="124" xml:space="preserve" class="a" style="animation-name:k84"><tspan class="t">  </tspan><tspan class="green">restored</tspan><tspan class="t"> index.html</tspan></text>
+<text x="20" y="143" xml:space="preserve" class="a" style="animation-name:k85"><tspan class="t">  </tspan><tspan class="green">restored</tspan><tspan class="t"> about/index.html</tspan></text>
+</g>
+</g>
+</svg>
