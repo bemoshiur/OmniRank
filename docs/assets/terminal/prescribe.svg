@@ -21,7 +21,7 @@ font-size:13px;white-space:pre}
 <text class="title" x="427" y="20" text-anchor="middle" style="font-size:12px">omnirank prescribe</text>
 <text x="20" y="48" xml:space="preserve"><tspan class="green bold">$ </tspan><tspan class="t bold">omnirank prescribe https://trailhead.example/ --root scripts/fixtures/demo-site</tspan></text>
 <text x="20" y="67" xml:space="preserve"><tspan class="dim"># capture: scripts/fixtures/demo-site served by an in-process mock transport (no network); exit 1</tspan></text>
-<text x="20" y="86" xml:space="preserve"><tspan class="t bold">OmniRank 0.4.0 — fix preview (writes nothing)</tspan></text>
+<text x="20" y="86" xml:space="preserve"><tspan class="t bold">OmniRank 0.5.0 — fix preview (writes nothing)</tspan></text>
 <text x="20" y="105" xml:space="preserve"><tspan class="t">  framework: static (confidence high; evidence: index.html)</tspan></text>
 <text x="20" y="124" xml:space="preserve"><tspan class="t">  2 diff(s) ready · 1 finding(s) not fixable here</tspan></text>
 <text x="20" y="143" xml:space="preserve"></text>

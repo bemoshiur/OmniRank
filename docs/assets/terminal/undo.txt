@@ -1,0 +1,5 @@
+$ omnirank undo --last --root site
+# capture: ./site is the scratch git copy, right after the apply --write capture; no network; journal id shown as <journal-id>; exit 0
+OmniRank 0.5.0 — undo <journal-id>
+  restored index.html
+  restored about/index.html

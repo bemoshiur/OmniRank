@@ -15,6 +15,11 @@ header-based findings (HSTS, CSP, ...) reflect that and nothing else.
     PYTHONPATH=scripts/py python scripts/capture-terminal.py           # rewrite captures
     PYTHONPATH=scripts/py python scripts/capture-terminal.py --check   # exit 1 if stale
 
+The ``apply`` and ``undo`` captures run against a scratch copy of the demo fixture,
+committed to a throwaway git repository in a temporary directory (``./site``), so the
+committed fixture is never modified. The journal id ``apply --write`` prints is a
+timestamp; it is shown as ``<journal-id>`` so a re-run produces the same text.
+
 The first line of every capture is the command as a user would type it; the second
 line says how the capture was produced. Render them with scripts/render-terminal-svg.py.
 """
@@ -25,7 +30,9 @@ import contextlib
 import io
 import mimetypes
 import os
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -105,6 +112,23 @@ def _run(argv: list[str], transport: httpx.MockTransport | None, cwd: Path) -> t
     return code or 0, out.getvalue()
 
 
+SCRATCH_NOTE = ("./site is a scratch git copy of scripts/fixtures/demo-site; pages served by "
+                "an in-process mock transport (no network)")
+JOURNAL_ID = re.compile(r"\b\d{8}T\d{12}Z\b")
+
+
+def _scratch_site(work: Path) -> None:
+    """Copy the demo fixture to ``work/site`` and commit it to a throwaway git repository,
+    so ``apply --write`` runs under its normal git safety checks (no ``--force``)."""
+    site = work / "site"
+    shutil.copytree(DEMO_SITE, site)
+    env = {**os.environ, "GIT_AUTHOR_NAME": "capture", "GIT_AUTHOR_EMAIL": "capture@example.invalid",
+           "GIT_COMMITTER_NAME": "capture", "GIT_COMMITTER_EMAIL": "capture@example.invalid",
+           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "fixture"]):
+        subprocess.run(["git", *args], cwd=site, env=env, check=True)
+
+
 # name -> (shown command, argv, served site or None, note)
 CAPTURES: list[tuple[str, str, list[str], tuple[Path, str] | None, str]] = [
     ("sweep",
@@ -117,6 +141,22 @@ CAPTURES: list[tuple[str, str, list[str], tuple[Path, str] | None, str]] = [
      ["prescribe", f"{DEMO_BASE}/", "--root", "{root}/scripts/fixtures/demo-site"],
      (DEMO_SITE, DEMO_BASE),
      "scripts/fixtures/demo-site served by an in-process mock transport (no network)"),
+    ("apply",
+     "omnirank apply https://trailhead.example/ --root site",
+     ["apply", f"{DEMO_BASE}/", "--root", "site"],
+     (DEMO_SITE, DEMO_BASE),
+     f"{SCRATCH_NOTE}; dry run"),
+    ("apply-write",
+     "omnirank apply https://trailhead.example/ --root site --write",
+     ["apply", f"{DEMO_BASE}/", "--root", "site", "--write"],
+     (DEMO_SITE, DEMO_BASE),
+     f"{SCRATCH_NOTE}; journal id shown as <journal-id>"),
+    ("undo",
+     "omnirank undo --last --root site",
+     ["undo", "--last", "--root", "site"],
+     None,
+     ("./site is the scratch git copy, right after the apply --write capture; no network; "
+      "journal id shown as <journal-id>")),
     ("aeo",
      "omnirank aeo --file scripts/fixtures/demo-site/about/index.html",
      ["aeo", "--file", "{root}/scripts/fixtures/demo-site/about/index.html"],
@@ -150,11 +190,15 @@ def render_all() -> dict[str, str]:
     results = {}
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
+        _scratch_site(work)
         for name, shown, argv, served, note in CAPTURES:
             argv = [a.replace("{root}", str(ROOT)) for a in argv]
             transport = _mock_transport(*served) if served else None
             code, text = _run(argv, transport, work)
             text = text.replace(str(work / "home"), "~")
+            for prefix in (str(work.resolve()), str(work)):  # longest first
+                text = text.replace(prefix + "/", "")
+            text = JOURNAL_ID.sub("<journal-id>", text)
             text = text.replace(str(ROOT) + "/", "").replace(str(work) + "/", "")
             text = text.replace(str(ROOT), ".").replace(str(work), ".")
             header = f"$ {shown}\n# capture: {note}; exit {code}\n"
