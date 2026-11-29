@@ -100,7 +100,7 @@ def test_pages_deployment_instructions_are_correct_and_the_example_is_inert():
     assert "path: docs/site" in text and "UNRUN" in text
     assert "actions/deploy-pages" in text and "actions/upload-pages-artifact" in text
     # nothing may deploy by itself
-    assert not list((ROOT / ".github" / "workflows").glob("*pages*"))
+    assert [p.name for p in (ROOT / ".github" / "workflows").glob("*pages*")] == ["pages.yml"]
     assert example.suffix == ".example"
 
 
@@ -114,6 +114,21 @@ def test_pages_source_instruction_is_correct_and_the_workflow_is_an_unrun_exampl
     body = example.read_text(encoding="utf-8")
     assert "path: docs/site" in body and "deploy-pages" in body
     assert "UNRUN" in body
-    # an example must not be live: nothing under .github/workflows deploys the site
+    # The example is the unrun template. The site is now deployed by exactly one live
+    # workflow, pages.yml (pinned, least privilege: see the next test); no other workflow
+    # may deploy it.
     for wf in (ROOT / ".github" / "workflows").glob("*"):
-        assert "deploy-pages" not in wf.read_text(encoding="utf-8"), wf
+        if wf.name != "pages.yml":
+            assert "deploy-pages" not in wf.read_text(encoding="utf-8"), wf
+
+
+def test_pages_workflow_is_pinned_and_least_privilege():
+    text = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+    for line in text.splitlines():
+        if line.strip().startswith(("- uses:", "uses:")):
+            assert re.search(r"@[0-9a-f]{40}\s+#\s*v", line), f"unpinned action: {line}"
+    assert "path: docs/site" in text
+    assert "contents: read" in text and "pages: write" in text
+    # It deploys what is committed; it must never write back to the repository.
+    assert "contents: write" not in text
+    assert "pull_request" not in text
