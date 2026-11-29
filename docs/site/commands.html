@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OmniRank command reference</title>
+<meta name="description" content="Every OmniRank command in one table: sweep, prescribe, apply, undo, schema, aeo, pack, connect, doctor, track, geo and mcp, with what each reads and writes.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://bemoshiur.github.io/OmniRank/commands.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OmniRank command reference">
+<meta property="og:description" content="Every OmniRank command in one table: sweep, prescribe, apply, undo, schema, aeo, pack, connect, doctor, track, geo and mcp, with what each reads and writes.">
+<meta property="og:url" content="https://bemoshiur.github.io/OmniRank/commands.html">
+<meta property="og:image" content="https://bemoshiur.github.io/OmniRank/assets/og.png">
+<link rel="stylesheet" href="assets/style.css">
+<!-- omnirank:jsonld:start -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://bemoshiur.github.io/OmniRank/commands.html#techarticle",
+      "headline": "OmniRank command reference",
+      "description": "Every OmniRank command in one table: sweep, prescribe, apply, undo, schema, aeo, pack, connect, doctor, track, geo and mcp, with what each reads and writes.",
+      "image": [
+        "https://bemoshiur.github.io/OmniRank/assets/og.png"
+      ],
+      "inLanguage": "en"
+    }
+  ]
+}
+</script>
+<!-- omnirank:jsonld:end -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+<a class="brand" href="index.html">OmniRank</a>
+<nav aria-label="Site"><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="commands.html" aria-current="page">Commands</a></li>
+<li><a href="seo-for-claude-code.html">SEO for Claude Code</a></li>
+<li><a href="schema-org-generator.html">Schema.org generator</a></li>
+<li><a href="aeo-checklist.html">AEO checklist</a></li>
+<li><a href="evidence-and-limits.html">Evidence and limits</a></li>
+<li><a href="comparison.html">Comparison</a></li>
+<li><a href="cost-comparison.html">Cost comparison</a></li>
+<li><a href="state-of-geo.html">State of GEO</a></li>
+<li><a href="faq.html">FAQ</a></li>
+</ul></nav>
+</header>
+<main id="main">
+<h1>OmniRank command reference</h1>
+<div class="answer-block">OmniRank has twelve commands. Most are read-only: sweep, prescribe, schema, aeo, pack and doctor print results and change nothing. Only apply with the write flag, undo, geo and some connector sends change anything, and those need confirmation or a dry run first. Exit code 2 always means a usage or input error.</div>
+<table>
+<thead><tr><th scope="col">Command</th><th scope="col">What it does</th><th scope="col">Writes</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>sweep</code></th><td>Scores a site across SEO, AEO, GEO, performance and security gates. Supports <code>--fail-on</code>, <code>--sarif</code> and <code>--junit</code>.</td><td>A JSON report under <code>.omnirank/reports/</code></td></tr>
+<tr><th scope="row"><code>prescribe</code></th><td>Shows the unified diffs OmniRank could apply for findings it can locate in your source.</td><td>Nothing</td></tr>
+<tr><th scope="row"><code>apply</code></th><td>Applies the same fixes. Dry run unless <code>--write</code>; journaled.</td><td>Source files, only with <code>--write</code></td></tr>
+<tr><th scope="row"><code>undo</code></th><td>Restores the files an <code>apply --write</code> changed, from its journal.</td><td>Source files</td></tr>
+<tr><th scope="row"><code>schema</code></th><td><code>generate</code>, <code>validate</code> and <code>list</code> for schema.org JSON-LD. Values are emitted only with a recorded source.</td><td>Nothing (prints to stdout)</td></tr>
+<tr><th scope="row"><code>aeo</code></th><td>Checks one page against twelve on-page answer-engine rules and proposes sourced diffs.</td><td>Nothing</td></tr>
+<tr><th scope="row"><code>pack</code></th><td><code>blog</code> and <code>product</code> read-only checks for a blog directory or an AI and software product repository.</td><td>Nothing</td></tr>
+<tr><th scope="row"><code>geo</code></th><td>Generates <code>llms.txt</code>, <code>llms-full.txt</code> and <code>facts.json</code> from a site.</td><td>Those three files</td></tr>
+<tr><th scope="row"><code>connect</code></th><td>Search Console, GA4, Bing Webmaster, IndexNow, Yandex and a Naver checklist. Reads by default; writes are dry runs unless <code>--send</code> and need confirmation.</td><td>Provider-side, only when confirmed</td></tr>
+<tr><th scope="row"><code>doctor</code></th><td>Checks Python, dependencies, configuration and credentials. Never prints a secret.</td><td>Nothing unless <code>--fix-gitignore</code> is confirmed</td></tr>
+<tr><th scope="row"><code>track</code></th><td>Search Console history deltas, and with <code>track ai</code> and your own API keys, samples AI answers for your brand. Prints a cost estimate and asks before spending.</td><td>Local files under <code>.omnirank/</code></td></tr>
+<tr><th scope="row"><code>mcp</code></th><td>A read-only MCP server over stdio with a fixed allow-list of tools.</td><td>Nothing</td></tr>
+</tbody></table>
+<h2>Gate a build</h2>
+<pre><code>omnirank sweep --config omnirank.config.json --fail-on h1 canonical schema</code></pre>
+<p>The repository also contains a composite GitHub Action that runs a sweep and exposes SARIF and JUnit paths. It is not on the GitHub Marketplace, and the SARIF display in the Security tab has not been verified on a real repository.</p>
+<p>Full flag lists live in the <a href="https://github.com/bemoshiur/OmniRank/tree/main/docs">repository docs</a>. Run <code>omnirank &lt;command&gt; --help</code> for the exact flags of your version.</p>
+<h2>Common questions</h2>
+<dl>
+<dt>Which commands can change my files?</dt>
+<dd>Only <code>apply --write</code>, <code>undo</code>, <code>geo</code> and <code>doctor --fix-gitignore</code> after confirmation. <code>apply</code> is a dry run by default and refuses dirty files without <code>--force</code>.</dd>
+<dt>How do I use it in CI?</dt>
+<dd>Run <code>omnirank sweep</code> with <code>--fail-on</code> and optionally <code>--sarif</code> or <code>--junit</code>. A failing named gate exits with code 1.</dd>
+<dt>Where do my credentials go?</dt>
+<dd>Only into environment variables or the provider's own login flow. They are not stored in the configuration file and are masked in output.</dd>
+</dl>
+</main>
+<footer class="site">
+<p>OmniRank is open source: code under the MIT licence, documentation under CC BY 4.0. Source and issues: <a href="https://github.com/bemoshiur/OmniRank">the OmniRank repository on GitHub</a>. This site is static HTML and CSS with no scripts, no trackers and no external assets.</p>
+</footer>
+</body>
+</html>

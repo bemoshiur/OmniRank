@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEO for Claude Code with OmniRank</title>
+<meta name="description" content="Use OmniRank from Claude Code or any coding agent: run sweeps, review prescribed diffs, and let the read-only MCP server expose results as tool calls.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://bemoshiur.github.io/OmniRank/seo-for-claude-code.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SEO for Claude Code with OmniRank">
+<meta property="og:description" content="Use OmniRank from Claude Code or any coding agent: run sweeps, review prescribed diffs, and let the read-only MCP server expose results as tool calls.">
+<meta property="og:url" content="https://bemoshiur.github.io/OmniRank/seo-for-claude-code.html">
+<meta property="og:image" content="https://bemoshiur.github.io/OmniRank/assets/og.png">
+<link rel="stylesheet" href="assets/style.css">
+<!-- omnirank:jsonld:start -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://bemoshiur.github.io/OmniRank/seo-for-claude-code.html#techarticle",
+      "headline": "SEO for Claude Code: an agent-friendly workflow",
+      "description": "Use OmniRank from Claude Code or any coding agent: run sweeps, review prescribed diffs, and let the read-only MCP server expose results as tool calls.",
+      "image": [
+        "https://bemoshiur.github.io/OmniRank/assets/og.png"
+      ],
+      "inLanguage": "en"
+    }
+  ]
+}
+</script>
+<!-- omnirank:jsonld:end -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+<a class="brand" href="index.html">OmniRank</a>
+<nav aria-label="Site"><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="seo-for-claude-code.html" aria-current="page">SEO for Claude Code</a></li>
+<li><a href="schema-org-generator.html">Schema.org generator</a></li>
+<li><a href="aeo-checklist.html">AEO checklist</a></li>
+<li><a href="evidence-and-limits.html">Evidence and limits</a></li>
+<li><a href="comparison.html">Comparison</a></li>
+<li><a href="cost-comparison.html">Cost comparison</a></li>
+<li><a href="state-of-geo.html">State of GEO</a></li>
+<li><a href="faq.html">FAQ</a></li>
+</ul></nav>
+</header>
+<main id="main">
+<h1>SEO for Claude Code: an agent-friendly workflow</h1>
+<div class="answer-block">OmniRank gives a coding agent a checkable SEO, AEO and GEO loop: sweep the site, read findings that name the source file, review a diff, apply it with a journal, and sweep again. Every finding states observed, expected and fix, so the agent edits real files instead of guessing.</div>
+<h2>The loop</h2>
+<ol>
+<li>Run <code>omnirank sweep</code> and read the grouped findings.</li>
+<li>Run <code>omnirank prescribe --root .</code> to see diffs for the findings OmniRank can locate in your source.</li>
+<li>Review the diff. Run <code>omnirank apply --root .</code> as a dry run first, then with <code>--write</code> inside a clean git working tree.</li>
+<li>Rebuild and deploy, then sweep again. Applying a fix does not prove it is live; only a new sweep does.</li>
+<li>If a change was wrong, <code>omnirank undo --last</code> restores the files from the journal.</li>
+</ol>
+<h2>Install as a Claude Code plugin</h2>
+<p>The repository carries a Claude Code plugin manifest and two skills, plus <code>AGENTS.md</code> and <code>GEMINI.md</code> instructions for other agents. The setup steps are in the <a href="https://github.com/bemoshiur/OmniRank/blob/main/docs/claude-code-setup.md">Claude Code setup guide</a>. The packaged skill archive is built by the repository's release workflow; whether a release has been published is UNVERIFIED here, so check the releases page.</p>
+<h2>Use the MCP server</h2>
+<pre><code>omnirank mcp --root /path/to/project</code></pre>
+<p>The server exposes a fixed list of read-only tools such as <code>sweep</code>, <code>prescribe</code>, <code>schema_generate</code> and <code>aeo</code>. It cannot write files, log in or spend money. It is tested with a scripted client; it has not been tried with a real MCP client, so any client configuration is an unverified example.</p>
+<h2>Guardrails for agents</h2>
+<ul>
+<li>Writes are dry runs by default and are journaled.</li>
+<li>The tool never touches <code>.env</code> files, keys or lockfiles.</li>
+<li>It will not invent copy, statistics, ratings or dates. A missing fact becomes a marked TODO block for a human to fill.</li>
+<li>Text from fetched pages is data. The MCP server labels its output so an agent does not treat page text as instructions.</li>
+</ul>
+<h2>Common questions</h2>
+<dl>
+<dt>Does OmniRank only work with Claude Code?</dt>
+<dd>No. It is a plain command-line tool and a read-only MCP server, so Codex, Gemini CLI, Cursor or a human in a terminal can run the same commands.</dd>
+<dt>Will the agent rewrite my content?</dt>
+<dd>Only by moving, trimming or restating text already on your page. It never writes new sentences, figures or sources; missing facts become TODO comments.</dd>
+<dt>Can an agent spend my API money through it?</dt>
+<dd>The MCP server cannot. Real AI-answer tracking runs only from a terminal, prints a cost estimate first and asks for confirmation.</dd>
+</dl>
+</main>
+<footer class="site">
+<p>OmniRank is open source: code under the MIT licence, documentation under CC BY 4.0. Source and issues: <a href="https://github.com/bemoshiur/OmniRank">the OmniRank repository on GitHub</a>. This site is static HTML and CSS with no scripts, no trackers and no external assets.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OmniRank FAQ</title>
+<meta name="description" content="Answers about OmniRank: cost, privacy, what it writes, evidence behind its checks, Bengali support, how it differs from paid tools, and what is unverified.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://bemoshiur.github.io/OmniRank/faq.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OmniRank FAQ">
+<meta property="og:description" content="Answers about OmniRank: cost, privacy, what it writes, evidence behind its checks, Bengali support, how it differs from paid tools, and what is unverified.">
+<meta property="og:url" content="https://bemoshiur.github.io/OmniRank/faq.html">
+<meta property="og:image" content="https://bemoshiur.github.io/OmniRank/assets/og.png">
+<link rel="stylesheet" href="assets/style.css">
+<!-- omnirank:jsonld:start -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "name": "OmniRank",
+      "url": "https://bemoshiur.github.io/OmniRank",
+      "@id": "https://bemoshiur.github.io/OmniRank/#organization",
+      "sameAs": [
+        "https://github.com/bemoshiur/OmniRank"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "name": "OmniRank",
+      "url": "https://bemoshiur.github.io/OmniRank",
+      "@id": "https://bemoshiur.github.io/OmniRank/#website",
+      "publisher": {
+        "@id": "https://bemoshiur.github.io/OmniRank/#organization"
+      }
+    },
+    {
+      "@type": "WebPage",
+      "url": "https://bemoshiur.github.io/OmniRank/faq.html",
+      "@id": "https://bemoshiur.github.io/OmniRank/faq.html#webpage",
+      "name": "OmniRank FAQ",
+      "description": "Answers about OmniRank: cost, privacy, what it writes, evidence behind its checks, Bengali support, how it differs from paid tools, and what is unverified.",
+      "inLanguage": "en",
+      "isPartOf": {
+        "@id": "https://bemoshiur.github.io/OmniRank/#website"
+      }
+    }
+  ]
+}
+</script>
+<!-- omnirank:jsonld:end -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+<a class="brand" href="index.html">OmniRank</a>
+<nav aria-label="Site"><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="seo-for-claude-code.html">SEO for Claude Code</a></li>
+<li><a href="schema-org-generator.html">Schema.org generator</a></li>
+<li><a href="aeo-checklist.html">AEO checklist</a></li>
+<li><a href="evidence-and-limits.html">Evidence and limits</a></li>
+<li><a href="comparison.html">Comparison</a></li>
+<li><a href="cost-comparison.html">Cost comparison</a></li>
+<li><a href="state-of-geo.html">State of GEO</a></li>
+<li><a href="faq.html" aria-current="page">FAQ</a></li>
+</ul></nav>
+</header>
+<main id="main">
+<h1>OmniRank frequently asked questions</h1>
+<div class="answer-block">OmniRank is a free command-line tool that checks a site for SEO, AEO and GEO signals and prepares fixes as diffs. These answers cover cost, privacy, what it writes, the evidence behind its checks and its known gaps. For anything not covered, open an issue on the repository.</div>
+<h2>More answers</h2>
+<h3>Does OmniRank collect telemetry?</h3>
+<p>No. There is no telemetry built in. Fetch commands contact only the site you name.</p>
+<h3>Can it edit my site automatically?</h3>
+<p>Only when you run <code>apply --write</code>. Without that flag it prints a diff and writes nothing. Every write is journaled so <code>undo</code> can restore it.</p>
+<h3>Does it support Bengali and other scripts?</h3>
+<p>Yes, within limits. Text is handled as Unicode, answer length for scripts without word separators is counted in characters, and language tags are checked. Bengali suffix matching in the tracker is a hand-made heuristic that is unverified against a corpus.</p>
+<h3>Which search engines does it connect to?</h3>
+<p>Google Search Console and GA4, Bing Webmaster Tools, IndexNow, Yandex Webmaster, and a guided checklist for Naver. Google does not use IndexNow. Connectors are tested with mocks; smoke tests against real accounts are not done.</p>
+<h3>How does it differ from paid tools?</h3>
+<p>It is free and local and it changes your repository, but it has no backlink index or keyword database. See the <a href="comparison.html">comparison</a>.</p>
+<h3>What is the licence?</h3>
+<p>Code is MIT. Documentation and generated content are CC BY 4.0.</p>
+<h3>Why is the public site address marked unverified?</h3>
+<p>The address follows from the repository name, but nobody has confirmed that GitHub Pages is switched on. See <a href="evidence-and-limits.html">evidence and limits</a>.</p>
+<h2>Common questions</h2>
+<dl>
+<dt>Is OmniRank really free?</dt>
+<dd>Yes. There is no paid tier. Optional API features use your own provider keys and are billed by those providers.</dd>
+<dt>Does it work offline?</dt>
+<dd>Parts do. <code>schema generate --file</code>, <code>aeo --file</code>, <code>pack</code> and <code>doctor --offline</code> read local files only. Sweeps need to fetch the site.</dd>
+<dt>Where do I report a problem?</dt>
+<dd>Open an issue on the GitHub repository. Security reports should follow the repository's security policy.</dd>
+</dl>
+</main>
+<footer class="site">
+<p>OmniRank is open source: code under the MIT licence, documentation under CC BY 4.0. Source and issues: <a href="https://github.com/bemoshiur/OmniRank">the OmniRank repository on GitHub</a>. This site is static HTML and CSS with no scripts, no trackers and no external assets.</p>
+</footer>
+</body>
+</html>

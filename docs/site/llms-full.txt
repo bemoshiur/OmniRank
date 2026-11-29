@@ -1,0 +1,119 @@
+# OmniRank — full corpus
+
+> [experimental] A developer and agent convenience. This file is not a ranking or citation lever; see evidence-and-limits.html.
+
+## OmniRank: open-source SEO, AEO and GEO workbench
+
+URL: https://bemoshiur.github.io/OmniRank/
+
+Open-source CLI that sweeps a site for SEO, AEO and GEO readiness, generates sourced schema.org JSON-LD, previews fixes and gates CI. MIT licensed.
+
+OmniRank is a free, MIT-licensed command-line tool and agent skill that scans a site against SEO, answer-engine and generative-engine checks, generates schema.org JSON-LD only from facts it can source, previews the source-file fixes as diffs, and can fail your CI when readiness regresses. It promises no ranking and no AI citation.
+
+---
+
+## Install OmniRank from git
+
+URL: https://bemoshiur.github.io/OmniRank/install.html
+
+Install the OmniRank CLI from git with pip or uvx, run a first sweep, and check the Python and dependency requirements. It is not on PyPI yet.
+
+OmniRank needs Python 3.11 or newer and installs from git, because it is not published to PyPI, npm or a container registry yet. Create a virtual environment, run one pip command, then sweep any public URL. Nothing is written to your project unless you later pass an explicit write flag.
+
+---
+
+## OmniRank command reference
+
+URL: https://bemoshiur.github.io/OmniRank/commands.html
+
+Every OmniRank command in one table: sweep, prescribe, apply, undo, schema, aeo, pack, connect, doctor, track, geo and mcp, with what each reads and writes.
+
+OmniRank has twelve commands. Most are read-only: sweep, prescribe, schema, aeo, pack and doctor print results and change nothing. Only apply with the write flag, undo, geo and some connector sends change anything, and those need confirmation or a dry run first. Exit code 2 always means a usage or input error.
+
+---
+
+## SEO for Claude Code with OmniRank
+
+URL: https://bemoshiur.github.io/OmniRank/seo-for-claude-code.html
+
+Use OmniRank from Claude Code or any coding agent: run sweeps, review prescribed diffs, and let the read-only MCP server expose results as tool calls.
+
+OmniRank gives a coding agent a checkable SEO, AEO and GEO loop: sweep the site, read findings that name the source file, review a diff, apply it with a journal, and sweep again. Every finding states observed, expected and fix, so the agent edits real files instead of guessing.
+
+---
+
+## Schema.org JSON-LD generator CLI
+
+URL: https://bemoshiur.github.io/OmniRank/schema-org-generator.html
+
+Generate schema.org JSON-LD where every value has a recorded source, validate existing markup, and see eligibility notes. Nothing is invented.
+
+The omnirank schema command generates schema.org JSON-LD from the page, your configuration, markdown frontmatter or a JSON data file you supply. A property is emitted only if its value has a recorded source. Anything missing is listed as a gap instead of being invented. Output goes to stdout and no file is written.
+
+---
+
+## AEO checklist: twelve on-page rules
+
+URL: https://bemoshiur.github.io/OmniRank/aeo-checklist.html
+
+A checklist of twelve on-page answer-engine rules with an evidence tag for each, checked by the omnirank aeo command. No rule promises a citation.
+
+Answer engine optimization starts with a page that states its answer plainly. This checklist has twelve rules, from a forty to sixty word answer under the heading to correct language tags. Each rule carries an evidence tag, and the omnirank aeo command checks them without writing anything or inventing copy.
+
+---
+
+## Evidence and limits of OmniRank scores
+
+URL: https://bemoshiur.github.io/OmniRank/evidence-and-limits.html
+
+What OmniRank claims and does not claim: evidence tags, why llms.txt is not a ranking lever, why there is no single AI score, and what is still unverified.
+
+OmniRank labels every check by how strong its evidence is: standard, guideline, correlational or experimental. It reports separate layer scores, not one blended AI number, and it never promises a rank, traffic or a citation. Several parts of the project are untested against real accounts, and this page lists them.
+
+---
+
+## OmniRank comparison with other SEO and GEO tools
+
+URL: https://bemoshiur.github.io/OmniRank/comparison.html
+
+A sourced, dated comparison of OmniRank with open-source GEO skills and paid SEO suites. Competitor facts are marked not independently verified.
+
+OmniRank is free, local and scriptable: it edits your files as reviewable diffs, connects Search Console and other providers from one command, and fails CI on regression. It does not claim better data than paid suites. It has no backlink index or keyword database. Competitor facts below are dated and not independently verified.
+
+---
+
+## Cost comparison: measured token costs
+
+URL: https://bemoshiur.github.io/OmniRank/cost-comparison.html
+
+A table that will hold the measured API cost of running OmniRank's AI-answer tracker. No runs have been recorded yet, so every figure says not measured yet.
+
+This page will show what it costs to run OmniRank's AI-answer tracker with your own API keys, using token costs recorded from real runs. No runs are published yet, so every figure reads not measured yet. We do not estimate savings or compare against vendor subscriptions without measured numbers.
+
+---
+
+## State of GEO: open benchmark method
+
+URL: https://bemoshiur.github.io/OmniRank/state-of-geo.html
+
+Method for the planned State of GEO benchmark: opt-in sweeps, a stated sampling frame, bias disclosure and a CC BY licence. Dataset not yet collected.
+
+State of GEO is a planned open benchmark of how ready sites are for search and answer engines. The method is written down first: opt-in sweeps, a stated sampling frame, disclosed selection bias and a CC BY licence. The dataset is not yet collected, so this page publishes no figures and makes no claims.
+
+---
+
+## OmniRank FAQ
+
+URL: https://bemoshiur.github.io/OmniRank/faq.html
+
+Answers about OmniRank: cost, privacy, what it writes, evidence behind its checks, Bengali support, how it differs from paid tools, and what is unverified.
+
+OmniRank is a free command-line tool that checks a site for SEO, AEO and GEO signals and prepares fixes as diffs. These answers cover cost, privacy, what it writes, the evidence behind its checks and its known gaps. For anything not covered, open an issue on the repository.
+
+---
+
+## How to cite us
+
+Content is licensed CC-BY-4.0. When quoting, attribute to OmniRank contributors (https://github.com/bemoshiur/OmniRank) and link the source URL.
+When quoting a page, prefer that page's AnswerBlock — it is written to be lifted verbatim.
+
