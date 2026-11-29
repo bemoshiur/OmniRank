@@ -62,6 +62,19 @@ generated from `.agents/skills/`. Do not hand-edit them: edit `AGENTS.md` or
    steps and report on local files; report what `check` says, never tell the user to allow or
    block Naver's crawler.
 
+10. `omnirank track [--since 7d]` reads Search Console (read-only) and prints changes since
+    the previous saved snapshot; report the numbers it prints, and note that Search Console
+    position is an average. `omnirank track ai --prompts FILE --estimate` prints the cost of
+    an AI-answer tracking run and sends nothing; that is the only `track ai` form to run
+    unprompted. A real `track ai` run spends the user's money on their own API keys: run it
+    only when the user asked for that run, show them the estimate first, and pass `--yes`
+    only after they approved that estimate; never raise `--max-cost` or pass
+    `--allow-few-runs` on your own. Never print, ask for or set the `*_API_KEY` values.
+    Report results as "your brand appeared in X of Y runs" per engine. Never say "your
+    ranking is N", never combine engines into one score, and say that the numbers come
+    from sampled model answers (not user-panel data) and vary from run to run.
+    `track ai --report RUN_ID` re-prints a saved run offline.
+
 `audit` and `fix` are deprecated aliases of `sweep` and `prescribe`.
 
 ## Rules

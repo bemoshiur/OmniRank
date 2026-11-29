@@ -148,6 +148,9 @@ Checks, each with a status of `ok`, `present`/`absent`, `not checked` (with the 
   `not checked: no credentials` and makes no request;
 - `OMNIRANK_BING_API_KEY`, `OMNIRANK_INDEXNOW_KEY` and `OMNIRANK_YANDEX_TOKEN`: present or
   absent, never the value (no Yandex call is made; Naver has no credential);
+- `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `PERPLEXITY_API_KEY` (used by
+  `omnirank track ai`, see [../track.md](../track.md)): present or absent, never the value.
+  No call is made, because every call to those APIs costs money;
 - GA4: `not checked` (every GA4 read needs a property ID), or a note when the saved login
   lacks `analytics.readonly`;
 - Bing: with the key and without `--offline`, calls `GetUserSites` (the cheapest read) and

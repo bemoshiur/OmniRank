@@ -18,6 +18,11 @@
   registered key value in any text that still carries it (e.g. a transport error).
 * ``auth_scheme``: the Authorization scheme word (``Bearer`` by default; Yandex Webmaster
   uses ``OAuth``). ``auth_hint`` replaces the Google-specific 401/403 advice.
+* ``header_credential=(name, provider)``: an API key sent in a request HEADER (Anthropic
+  ``x-api-key``, Gemini ``x-goog-api-key``), never in the URL. Needs ``allowed_hosts`` and
+  cannot be combined with a bearer provider or a query credential. ``extra_headers`` adds
+  fixed, non-secret headers (``anthropic-version``); header names and values are validated
+  (no CR/LF, no credential header names).
 * ``raw=True``: a 2xx answer is returned as ``{"httpStatus": code}`` without parsing the
   body (IndexNow answers 200/202 with an empty or non-JSON body). The size cap still applies.
 """
@@ -41,6 +46,10 @@ RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 MAX_TOTAL_SECONDS = 120.0       # wall-clock budget for one request including all retries
 MAX_ERROR_MESSAGE = 300
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9._-]{0,19}\Z", re.ASCII)
+_HEADER_NAME = re.compile(r"[A-Za-z][A-Za-z0-9-]{0,63}", re.ASCII)
+_HEADER_VALUE = re.compile(r"[\x20-\x7e]{0,200}", re.ASCII)
+_RESERVED_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie", "host",
+                               "x-api-key", "x-goog-api-key", "api-key", "content-length"})
 GOOGLE_AUTH_HINT = ("check the credential, its OAuth scopes, that the API is enabled in "
                     "the Google Cloud project, and that this account has access to the "
                     "property (`omnirank doctor`)")
@@ -132,7 +141,25 @@ class ApiClient:
                  timeout: float = 30.0,
                  allowed_hosts: Iterable[str] | None = None,
                  query_credential: tuple[str, Callable[[], str]] | None = None,
-                 auth_scheme: str = "Bearer", auth_hint: str = GOOGLE_AUTH_HINT):
+                 auth_scheme: str = "Bearer", auth_hint: str = GOOGLE_AUTH_HINT,
+                 header_credential: tuple[str, Callable[[], str]] | None = None,
+                 extra_headers: dict[str, str] | None = None):
+        if header_credential is not None:
+            if token_provider is not None or query_credential is not None:
+                raise ValueError("use only one credential transport")
+            if not allowed_hosts:
+                raise ValueError("a header credential needs allowed_hosts")
+            if not (isinstance(header_credential[0], str)
+                    and _HEADER_NAME.fullmatch(header_credential[0])):
+                raise ValueError("invalid credential header name")
+        for hname, hvalue in (extra_headers or {}).items():
+            if not (isinstance(hname, str) and _HEADER_NAME.fullmatch(hname)
+                    and isinstance(hvalue, str) and _HEADER_VALUE.fullmatch(hvalue)):
+                raise ValueError("invalid extra header")
+            if hname.lower() in _RESERVED_HEADERS:
+                raise ValueError(f"{hname} cannot be an extra header")
+        self._header_credential = header_credential
+        self._extra_headers = dict(extra_headers or {})
         if not _SCHEME.match(auth_scheme):
             raise ValueError("auth_scheme must be a plain token such as Bearer or OAuth")
         self._scheme, self._auth_hint = auth_scheme, auth_hint
@@ -190,8 +217,11 @@ class ApiClient:
         last = "no attempt made"
         status: int | None = None
         for attempt in range(retries + 1):
-            headers = {"Accept": "application/json"}
+            headers = {"Accept": "application/json", **self._extra_headers}
             send_params = params
+            if auth and self._header_credential is not None:
+                hname, provider = self._header_credential
+                headers[hname] = provider()
             if auth and self._token is not None:
                 headers["Authorization"] = f"{self._scheme} {self._token()}"
             if auth and self._query_credential is not None:

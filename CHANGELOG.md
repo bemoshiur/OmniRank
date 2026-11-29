@@ -239,6 +239,46 @@ All notable changes to this project are documented here. The format follows
 - `OMNIRANK_AS_OF=YYYY-MM-DD` pins the date used by the date-dependent checks (`aeo` stale
   content, `pack blog` future dates). It is a testing aid for reproducible runs; a malformed
   value exits 2 instead of falling back to the system clock.
+- `omnirank track [--since 7d] [--site PROPERTY] [--end DATE] [--top N] [--json]`: a
+  read-only Search Console pull (property totals, top 1,000 queries and pages by clicks)
+  stored as a schema-versioned snapshot in `.omnirank/history/` (atomic write; symlinked or
+  outside-root folders refused). Deltas are computed only from stored numbers ("clicks +12
+  vs previous run", impressions, CTR in percentage points, average position, top movers,
+  new/dropped keys). The first run says there is no previous snapshot. Deterministic with
+  `OMNIRANK_AS_OF`. See [docs/track.md](docs/track.md).
+- `omnirank track ai --prompts FILE [--runs N] [--engines LIST] [--estimate]
+  [--max-cost USD] [--yes] [--resume RUN_ID] [--report RUN_ID]`: BYOK AI-answer tracking
+  for Gemini, Claude (Anthropic), OpenAI and Perplexity, with keys from
+  `GEMINI_API_KEY`/`ANTHROPIC_API_KEY`/`OPENAI_API_KEY`/`PERPLEXITY_API_KEY` only. The Gemini
+  and Anthropic keys go in request headers, never in a URL.
+  - The prompt set is strict JSON: branded, category, comparison, how-to and local prompts;
+    ids checked with `fullmatch`; size caps.
+  - At least 5 runs per prompt per engine, unless `--allow-few-runs` (which prints a
+    warning).
+  - The report is per engine and never blended: "your brand appeared in X of Y runs";
+    citation rate only where the API returns citations (otherwise n/a); order of first
+    mention among tracked names; a lexicon sentiment label marked [heuristic]; competitor
+    co-mentions; run-to-run variance; cross-engine Jaccard source overlap reported
+    separately. It states that this is not user-panel data and that answers vary from run
+    to run.
+  - Brand matching ignores case, counts whole words only and handles Bengali (vowel signs
+    continue a word).
+  - Spending: a cost estimate from a dated pricing table (marked "verify before relying";
+    Perplexity prices UNVERIFIED; overridable in `track.pricing`) is always printed first.
+    A real run needs `y/N` or `--yes`, and is refused on a non-terminal stdin and when the
+    estimate is above `--max-cost` (default $1.00). The approval is logged before the
+    first call. The batch stops before a call would pass the ceiling, using the API's
+    reported usage. Generation calls are never retried. The first 401/403 stops the
+    batch.
+  - Results and redacted raw responses are saved per call in `.omnirank/ai-runs/` and can
+    be resumed.
+  - Nothing has been run against real provider accounts.
+- `omnirank doctor` reports whether the four `track ai` API keys are set (presence only, no
+  call, never the value).
+- Config: a new `track` section (`brandAliases`, `brandDomains`, `models`, `pricing`).
+- `ApiClient` can send a credential in a named request header (`header_credential`) with
+  fixed `extra_headers`; header names and values are validated, and the option requires a
+  host allow-list.
 
 ### Changed
 

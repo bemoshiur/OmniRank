@@ -26,6 +26,7 @@ Where a claim could not be verified, it was left out rather than guessed; see
 | [connect/indexnow.md](connect/indexnow.md) | `omnirank connect indexnow`: key, key file, changed-URL submission from git (Google does not use IndexNow) |
 | [connect/yandex.md](connect/yandex.md) | `omnirank connect yandex`: OAuth token handling, hosts, summary, sitemaps, verification helper (never claims success), gated writes |
 | [connect/naver.md](connect/naver.md) | `omnirank connect naver`: guided checklist and offline readiness report (no Naver API is used) |
+| [track.md](track.md) | `omnirank track` (Search Console snapshots and deltas) and `omnirank track ai` (BYOK AI-answer tracking: cost estimate first, y/N, spending ceiling, per-engine numbers, never blended) |
 | [aeo-onpage.md](aeo-onpage.md) | `omnirank aeo`: the 12 on-page answer-engine rules, sourced diff proposals, the no-invented-copy rule, TODO blocks, limits |
 | [geo-artifacts-guide.md](geo-artifacts-guide.md) | Generating `llms.txt` / `llms-full.txt` / `facts.json`, the OpenNext/CloudFront 403 trap, verifying production |
 | [ci-integration.md](ci-integration.md) | GitHub Actions, GitLab CI, and shell examples; choosing `--fail-on` gates without gating on inert or warning-only ones |

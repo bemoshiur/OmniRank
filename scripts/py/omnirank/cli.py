@@ -592,6 +592,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
     from .connect.runner import add_parsers as add_connect_parsers
     add_connect_parsers(sub)
+    from .track.runner import add_parsers as add_track_parsers
+    add_track_parsers(sub)
     return parser
 
 
@@ -629,6 +631,11 @@ def main(argv: list[str] | None = None) -> int:
         from .connect.runner import run_doctor
 
         return run_doctor(args)
+
+    if args.command == "track":
+        from .track.runner import run_track
+
+        return run_track(args)
 
     if args.command == "pack":
         from .packs.runner import run_blog_pack, run_product_pack
