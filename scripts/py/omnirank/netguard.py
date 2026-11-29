@@ -403,9 +403,15 @@ def _content_encoding(response: httpx.Response) -> str:
 
 
 def _bodiless(request: httpx.Request, response: httpx.Response) -> bool:
-    return (request.method == "HEAD" or response.status_code in (204, 304)
-            or 100 <= response.status_code < 200
-            or response.headers.get("content-length", "").strip() == "0")
+    # Only responses that CANNOT carry a body. `Content-Length: 0` is not proof: with a
+    # `Transfer-Encoding` header (or a repeated Content-Length) the body is framed another
+    # way, so it only counts when it is the sole framing header.
+    if request.method == "HEAD" or response.status_code in (204, 304) \
+            or 100 <= response.status_code < 200:
+        return True
+    lengths = response.headers.get_list("content-length")
+    return (len(lengths) == 1 and lengths[0].strip() == "0"
+            and "transfer-encoding" not in response.headers)
 
 
 class GuardedTransport(httpx.BaseTransport):

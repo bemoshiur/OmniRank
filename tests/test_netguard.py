@@ -310,3 +310,36 @@ def test_per_request_deadline_cuts_a_drip():
         with pytest.raises(httpx.ReadError, match="deadline"):
             c.get("https://example.com/")
     assert time.monotonic() - started < 2
+
+
+# --- scan finding: Content-Length: 0 is not proof that there is no body ----------------------
+
+def _fake_response(status=200, headers=None):
+    return httpx.Response(status, headers=headers or {}, request=httpx.Request("GET", "https://a.example/"))
+
+
+def test_content_length_zero_alone_is_bodiless():
+    from omnirank import netguard
+    assert netguard._bodiless(httpx.Request("GET", "https://a.example/"),
+                              _fake_response(headers={"Content-Length": "0"}))
+
+
+def test_content_length_zero_with_transfer_encoding_is_not_bodiless():
+    from omnirank import netguard
+    resp = _fake_response(headers={"Content-Length": "0", "Transfer-Encoding": "chunked"})
+    assert not netguard._bodiless(httpx.Request("GET", "https://a.example/"), resp)
+
+
+def test_repeated_content_length_headers_are_not_bodiless():
+    from omnirank import netguard
+    resp = httpx.Response(200, headers=[("Content-Length", "0"), ("Content-Length", "5")],
+                          request=httpx.Request("GET", "https://a.example/"))
+    assert not netguard._bodiless(httpx.Request("GET", "https://a.example/"), resp)
+
+
+def test_head_204_304_and_1xx_stay_bodiless():
+    from omnirank import netguard
+    for status in (204, 304, 101):
+        assert netguard._bodiless(httpx.Request("GET", "https://a.example/"),
+                                  _fake_response(status))
+    assert netguard._bodiless(httpx.Request("HEAD", "https://a.example/"), _fake_response())
