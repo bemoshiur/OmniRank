@@ -41,8 +41,18 @@ def run_serve(args: argparse.Namespace) -> int:
               file=sys.stderr)
         return 2
     host, port = httpd.server_address[:2]
-    print(f"omnirank scanner: listening on http://{host}:{port}/ (local service; NOT "
-          "DEPLOYED anywhere). Ctrl-C stops it.", file=sys.stderr)
+    if _is_loopback(args.host):
+        print(f"omnirank scanner: listening on http://{host}:{port}/ (local service on "
+              "loopback). Ctrl-C stops it.", file=sys.stderr)
+    else:
+        print("*" * 78 + "\n"
+              f"WARNING: omnirank scanner is listening on {host}:{port}, a NON-LOOPBACK "
+              "address.\nAnyone who can reach it can make this machine fetch public web "
+              "sites. Run it only\nbehind a buffering reverse proxy you control (it "
+              "handles slow clients, TLS and\nreal client IPs); the built-in limits are "
+              "per process. See docs/scanner.md.\n" + "*" * 78, file=sys.stderr)
+        print(f"omnirank scanner: listening on http://{host}:{port}/ (PUBLIC bind). "
+              "Ctrl-C stops it.", file=sys.stderr)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

@@ -19,7 +19,16 @@
   compressed bodies are decoded alongside the download in bounded steps and cut at the
   limit (decompression bombs), and any other `Content-Encoding` is refused. This also
   applies to `omnirank mcp` (behaviour otherwise unchanged; its messages and
-  `--allow-private-network` hint are kept).
+  `--allow-private-network` hint are kept). Bodiless responses (HEAD, 1xx, 204, 304,
+  `Content-Length: 0`) are not refused for their `Content-Encoding` header.
+- URL validation re-checks the host for an IP literal AFTER IDNA normalisation
+  (`http://８.８.８.８/`, `http://127。0。0。1/` are IP literals and are policed as such);
+  applies to `omnirank mcp` too.
+- Scanner hardening (review): IDN sites are scanned (punycode host comparison); a 10 s
+  total deadline for the whole request head plus a 4-connections-per-client cap in the
+  stdlib server (slow-loris); rate-limit and connection keys aggregate IPv6 to /64; every
+  request's timeouts are capped by the scan's remaining budget (worst case ~75 s + DNS);
+  `serve --public` prints a loud warning.
 
 ## (b) README / ROADMAP / AGENTS.md / docs index text
 
