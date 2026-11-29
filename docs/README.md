@@ -39,6 +39,7 @@ Where a claim could not be verified, it was left out rather than guessed; see
 | [cms/wordpress.md](cms/wordpress.md) | `omnirank cms wordpress`: read, plan, confirmed apply and undo through the WordPress REST API (mock-tested; staging check NOT RUN) |
 | [mcp.md](mcp.md) | `omnirank mcp`: read-only MCP server over stdio (allow-listed tools, path confinement, SSRF rules, protocol notes, unverified client snippets) |
 | [scanner.md](scanner.md) | `omnirank scanner`: public read-only web scanner service and README badge (safety model, API, budgets, rate limits; NOT DEPLOYED) |
+| [crawl.md](crawl.md) | `omnirank crawl`: polite site crawler (robots.txt, rate limit, budgets, SSRF guard), redirect chains, broken links, orphans, duplicates, hreflang, link graph, custom extraction, JSON/CSV/SARIF; `--render` NOT RUN against a real browser |
 | [aeo-onpage.md](aeo-onpage.md) | `omnirank aeo`: the 12 on-page answer-engine rules, sourced diff proposals, the no-invented-copy rule, TODO blocks, limits |
 | [crawler-policy.md](crawler-policy.md) | AI-crawler policy in `sweep`: dated taxonomy, per-category robots.txt state, `crawlerPolicy`, `--crawler-snippet` |
 | [geo-artifacts-guide.md](geo-artifacts-guide.md) | Generating `llms.txt` [experimental] (not a ranking or citation lever) / `llms-full.txt` / `facts.json`, the OpenNext/CloudFront 403 trap, verifying production |

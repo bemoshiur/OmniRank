@@ -550,6 +550,36 @@ All notable changes to this project are documented here. The format follows
   `brief`, `track discover`, `cms`, `monitor`, `portfolio`, `scanner`, `connect ga4
   ai-referrals` and `crawl` are not exposed (reasons in `docs/mcp.md`). Still not tried with
   a real MCP client.
+- `omnirank crawl <url>`: a polite site crawler. It obeys robots.txt for the `OmniRank`
+  user-agent, identifies itself, rate-limits (`--delay`, a larger `Crawl-delay` wins up to
+  30 s), caps concurrency (`--concurrency`, at most 8), stays on the start host and keeps to
+  URL / depth / byte / time budgets (`--max`, `--depth`, `--max-page-bytes`,
+  `--max-total-bytes`, `--max-seconds`). Every request, every redirect hop and every robots.txt
+  hop goes through the same SSRF egress policy as `omnirank mcp` (public addresses only unless
+  `--allow-private-network`). It records redirect chains and loops hop by hop, status codes,
+  canonical, meta robots / X-Robots-Tag, title / h1 / description, hreflang, word count, links
+  with anchor text and rel, and images without alt or dimensions. Site analysis: internal link
+  graph (in/out degree, depth), orphan pages, sitemap-vs-crawl diff, broken links, exact and
+  near-duplicate content (Jaccard >= 0.90 on 5-word shingles), duplicate titles and
+  descriptions, canonical and hreflang checks (validity, reciprocity, self-reference) and a
+  soft-404 heuristic tagged `[experimental]`. `--check-external` also requests linked external
+  URLs (robots.txt obeyed, `--external-per-host` per host, 200 in total). Custom extraction
+  with `--extract name=css:|xpath:|regex:` runs in a killable worker with a per-page time
+  budget (`--extract-budget`). Exports JSON, CSV (formula-injection safe) and SARIF
+  (`--format`), written only inside the current directory (`--out`, default
+  `.omnirank/crawl`). Responses are requested uncompressed and any gzip/deflate body is decoded
+  incrementally under the page cap (stacked or unknown encodings are refused). Optional
+  `--render --render-trusted-site` uses Playwright only if it is already installed (not a
+  dependency); every browser sub-request is answered through the crawl's own guarded fetch.
+  `--render` was NOT RUN against a real Playwright/Chromium (a fake browser is used in tests),
+  and whether Chromium's own speculative connections are fully contained is UNVERIFIED. No
+  crawl of a real public site was run. Not exposed over MCP. See
+  [docs/crawl.md](docs/crawl.md).
+- Crawl review fixes (before release): the flag `--regex-budget` is renamed `--extract-budget`
+  (it now covers CSS and XPath too; never released, so no alias), and crawl robots.txt
+  matching follows RFC 9309 (longest match, Allow wins ties, `*` and `$`, redirects followed
+  up to 5 hops) on every Python version; the earlier "conservative" fallback for Python
+  3.11-3.13 is gone.
 
 ### Changed
 
