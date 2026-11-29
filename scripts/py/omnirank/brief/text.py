@@ -49,6 +49,7 @@ class Doc:
     subheadings: list[str] = field(default_factory=list)
     word_count: int = 0
     truncated: bool = False
+    title: str = ""
 
 
 def clean(text: str) -> str:
@@ -63,7 +64,13 @@ def _token_char(ch: str) -> bool:
     return ch in _JOINERS or unicodedata.category(ch)[0] in "LNM"
 
 
-def tokens(text: str) -> list[str]:
+def tokens(text: str, *, keep_joiners: bool = False) -> list[str]:
+    """Counting tokens. ZWJ/ZWNJ are dropped from the counting form (so Bengali spellings
+    with and without a joiner count as one word) and kept with ``keep_joiners=True`` for
+    display."""
+    if not keep_joiners:
+        return [t for t in (tok.replace("\u200c", "").replace("\u200d", "")
+                            for tok in tokens(text, keep_joiners=True)) if t]
     out: list[str] = []
     cur: list[str] = []
     for ch in _nfc_fold(text):
@@ -89,20 +96,34 @@ def is_content(token: str) -> bool:
     return len(token) >= 2 and token not in STOPWORDS and not _numeric(token)
 
 
-def term_counts(segments: Iterable[str]) -> Counter:
+def term_counts(segments: Iterable[str], display: dict[str, str] | None = None) -> Counter:
+    """Counts keyed by the counting form; ``display`` (if given) receives the first
+    spelling seen for each key (joiners kept)."""
     counts: Counter = Counter()
     for seg in segments:
-        toks = tokens(seg)
+        shown = [t for t in tokens(seg, keep_joiners=True)
+                 if t.replace("\u200c", "").replace("\u200d", "")]
+        toks = [t.replace("\u200c", "").replace("\u200d", "") for t in shown]
         ok = [is_content(t) for t in toks]
-        for i, tok in enumerate(toks):
+        for i in range(len(toks)):
             if not ok[i]:
                 continue
-            counts[tok] += 1
+            spans = [1]
             if i + 1 < len(toks) and ok[i + 1]:
-                counts[f"{tok} {toks[i + 1]}"] += 1
+                spans.append(2)
             if i + 2 < len(toks) and ok[i + 2]:
-                counts[f"{tok} {toks[i + 1]} {toks[i + 2]}"] += 1
+                spans.append(3)
+            for n in spans:
+                key = " ".join(toks[i:i + n])
+                counts[key] += 1
+                if display is not None and key not in display:
+                    display[key] = " ".join(shown[i:i + n])
     return counts
+
+
+def sequence(text: str) -> str:
+    """The whole-text token sequence used to recognise competitor text."""
+    return " ".join(tokens(text))
 
 
 def is_question(text: str) -> bool:
@@ -134,6 +155,8 @@ def parse_html(html: str) -> Doc:
         html = html[:MAX_HTML_CHARS]
         doc.truncated = True
     soup = BeautifulSoup(html, "html.parser")
+    if soup.title is not None:
+        doc.title = clean(soup.title.get_text(" "))[:MAX_SEGMENT_CHARS]
     for tag in soup.find_all(_DROP):
         tag.decompose()
     doc.subheadings = [h for h in (clean(t.get_text(" "))[:MAX_SEGMENT_CHARS]

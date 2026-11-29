@@ -55,6 +55,8 @@ def format_estimate(est: dict) -> str:
         lines.append(f"  {est['credits']} credit(s) for this query (more than 10 results "
                      "is said to cost 2 credits).")
     lines.append(f"  Price source: {est['source']}; checked {est['checked_on']}.")
+    if est["provider"] == "serper":
+        lines.append(f"  Endpoint: {C.SERPER_AUTH_NOTE}.")
     lines.append("  Fetching the result pages afterwards is free (plain HTTP GETs, robots.txt "
                  "respected). Check current prices on the provider's own page.")
     return "\n".join(lines)

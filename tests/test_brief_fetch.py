@@ -1,6 +1,11 @@
 """omnirank.brief.fetchpages: competitor pages through the SSRF-safe fetch layer (the MCP
 server's EgressPolicy + GuardedTransport), robots.txt, redirects re-validated, byte/time caps.
 respx answers at the httpcore level, so the real GuardedTransport URL check runs."""
+import gzip
+import tracemalloc
+import zlib
+from pathlib import Path
+
 import httpx
 import pytest
 import respx
@@ -132,3 +137,101 @@ def test_identifies_itself():
         f.get_page("https://ok.example/a")
         f.close()
     assert route.calls.last.request.headers["User-Agent"].startswith("OmniRank/")
+
+
+# --- review fixes: compressed bodies, decoded-byte cap, adapter, hints -------------------------
+
+
+
+def mock_inner(f, handler):
+    """Answer below the GuardedTransport (its URL check and byte budget still run)."""
+    f._client._transport._inner = httpx.MockTransport(handler)
+
+
+def robots_404(handler):
+    def wrapped(req):
+        if req.url.path == "/robots.txt":
+            return httpx.Response(404)
+        return handler(req)
+    return wrapped
+
+
+def test_asks_for_an_uncompressed_body():
+    seen = []
+
+    def h(req):
+        seen.append(req.headers.get("Accept-Encoding"))
+        return html("<p>x</p>")
+    f = F.PageFetcher(resolver=resolver)
+    mock_inner(f, robots_404(h))
+    assert f.get_page("https://ok.example/a").ok
+    f.close()
+    assert seen == ["identity"]
+
+
+BOMB = gzip.compress(b"<p>" + b"a " * 25_000_000 + b"</p>", 9)
+
+
+@pytest.mark.parametrize("encoding,body", [
+    ("gzip", BOMB), ("deflate", zlib.compress(b"a " * 25_000_000, 9)),
+    ("br", b"\x1b\xff\xff\xff" * 100), ("x-gzip", BOMB), ("gzip, identity", BOMB)])
+def test_compressed_responses_are_refused_without_decoding(encoding, body):
+    def h(req):
+        # an iterator, so the mock itself does not pre-read (and pre-decode) the body:
+        # httpx.Response(content=bytes) calls read() at construction
+        return httpx.Response(200, headers={"Content-Type": "text/html",
+                                            "Content-Encoding": encoding},
+                              content=iter([body]))
+    f = F.PageFetcher(resolver=resolver, max_bytes=200_000)
+    mock_inner(f, robots_404(h))
+    tracemalloc.start()
+    got = f.get_page("https://bomb.example/")
+    _cur, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    f.close()
+    assert not got.ok and "encoding" in got.reason and got.html == ""
+    assert peak < 5_000_000
+
+
+def test_identity_encoding_is_fine():
+    def h(req):
+        return httpx.Response(200, headers={"Content-Type": "text/html",
+                                            "Content-Encoding": "identity"},
+                              content=b"<p>plain</p>")
+    f = F.PageFetcher(resolver=resolver)
+    mock_inner(f, robots_404(h))
+    assert f.get_page("https://ok.example/").ok
+    f.close()
+
+
+def test_decoded_byte_cap_stops_reading_early():
+    pulled = []
+
+    def body():
+        for _ in range(1000):
+            pulled.append(1)
+            yield b"a" * 10_000
+
+    def h(req):
+        return httpx.Response(200, headers={"Content-Type": "text/html"}, content=body())
+    f = F.PageFetcher(resolver=resolver, max_bytes=50_000)
+    mock_inner(f, robots_404(h))
+    got = f.get_page("https://big.example/")
+    f.close()
+    assert not got.ok and "larger than 50000" in got.reason
+    assert len(pulled) < 20
+
+
+def test_blocked_reason_has_no_mcp_only_hint(fetcher):
+    f, _rx = fetcher
+    got = f.get_page("https://evil.example/")
+    assert got.reason.startswith("blocked") and "allow-private-network" not in got.reason
+
+
+def test_mcp_server_coupling_lives_in_one_adapter():
+    src = Path(F.__file__).read_text()
+    assert "mcp_server" not in src
+    egress = Path(F.__file__).with_name("egress.py").read_text()
+    assert "from ..mcp_server import" in egress
+    others = [p for p in Path(F.__file__).parent.glob("*.py") if p.name != "egress.py"]
+    assert not [p.name for p in others if "mcp_server" in p.read_text()]

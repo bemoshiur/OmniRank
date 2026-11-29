@@ -142,3 +142,24 @@ def test_split_dataforseo_credentials():
     for bad in ("nocolon", ":pw", "login:"):
         with pytest.raises(serp.SerpError):
             serp.split_credentials(bad)
+
+
+def test_serper_response_without_search_parameters_uses_the_query():
+    s = serp.parse_serper({"organic": [{"link": "https://a.example/"}]}, fallback_query="q1")
+    assert s.query == "q1" and len(s.results) == 1
+
+
+@pytest.mark.parametrize("url", ["https://a.example/\u202egnp.exe", "https://a.example/\u200bx",
+                                 "https://a.example/\u2066x"])
+def test_format_and_bidi_characters_in_urls_are_refused(url):
+    assert serp._url_ok(url) is None
+
+
+@respx.mock
+def test_request_functions_return_the_raw_payload_before_parsing():
+    respx.post("https://google.serper.dev/search").mock(
+        return_value=httpx.Response(200, json={"organic": "not a list"}))
+    raw = serp.request_serper("q", key=SERPER_KEY, num=10)
+    assert raw == {"organic": "not a list"}
+    with pytest.raises(serp.SerpError):
+        serp.parse_serper(raw, fallback_query="q")

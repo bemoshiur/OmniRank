@@ -7,15 +7,17 @@
   analysed), subtopics from competitor headings, People-Also-Ask questions, a word-count band,
   internal-link targets from your sitemap, and an optional score of your own page (term
   coverage, missing terms, length position). All scores are heuristics labelled
-  `[experimental]`; competitor text is counted, never copied (tested).
+  `[experimental]`; competitor text is counted, never copied: a term or subtopic equal to a
+  whole competitor sentence, heading or title (2+ tokens) is dropped (tested).
 - SERP data from an offline `--serp-file` (Serper, DataForSEO or OmniRank JSON) or your own
   Serper.dev / DataForSEO key: cost estimate first, `[y/N]` (refused on a non-terminal
   without `--yes`), `--max-cost` ceiling, decision logged before the call, one call, no
   retries, key only in a header. DataForSEO needs `--price-per-query` (its Live price was not
   readable); Serper's price and header are marked UNVERIFIED.
 - Result pages are fetched through the `omnirank mcp` egress guard (public addresses only,
-  connect-time check, redirects re-checked), obey robots.txt for `OmniRank`, and have size and
-  time caps.
+  connect-time check, redirects re-checked), obey robots.txt for `OmniRank`, ask for
+  uncompressed bodies and refuse compressed ones without decoding them (no compression bombs),
+  and stop reading past 2 MB.
 
 ## (b) README / ROADMAP / AGENTS.md text
 
@@ -44,10 +46,11 @@ ranking factors."
   parser registration, and a `brief` dispatch branch calling
   `omnirank.brief.runner.run_brief`.
 - New package `scripts/py/omnirank/brief/` (`constants`, `text`, `serp`, `cost`,
-  `fetchpages`, `analyze`, `render`, `runner`). It imports `EgressPolicy`,
-  `GuardedTransport`, `PolicyError` from `omnirank.mcp_server` unchanged; the controller may
-  later move them into a shared `netguard` module (the scanner task plans one) with a
-  one-line import change in `brief/fetchpages.py`.
+  `fetchpages`, `analyze`, `render`, `runner`, `egress`). `brief/egress.py` is the ONLY
+  module that imports from `omnirank.mcp_server` (`EgressPolicy`, `GuardedTransport`,
+  `PolicyError`, `_strip_controls`; unchanged). Moving to a shared `netguard` module is a
+  one-line import change there (a test enforces that no other brief module imports
+  `mcp_server`).
 - MCP: not added to the allow-list. A candidate read-only tool would be `brief` with
   `--serp-file` only (no paid provider, no `--out`); controller decision.
 - Tests: `tests/test_brief_{text,serp,fetch,analyze,cli}.py`, fixtures in

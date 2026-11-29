@@ -8,6 +8,10 @@ Definitions (also in docs/brief.md):
   median number of uses per analysed page (pages without the term count as 0).
 * length band: word counts of the analysed pages; quartiles by
   ``statistics.quantiles(method="inclusive")``; one page gives a single value.
+* never-copied rule: the whole token sequence of every competitor sentence/segment, h2/h3
+  heading and page <title> (case-folded, punctuation removed) is competitor text. A term or
+  subtopic whose full token sequence equals one of them (2+ tokens) is dropped, however
+  short; n-grams that are only PART of a longer competitor segment remain (statistics).
 * subtopic: the content words of an h2/h3 heading, de-duplicated and sorted, shared by the
   same threshold of pages. Headings themselves are not reproduced.
 * internal-link target: a URL from the owner's sitemap whose path contains the query's
@@ -29,7 +33,7 @@ from .. import __version__, clock
 from ..packs import xmlsafe
 from . import constants as C
 from .serp import SerpData, _url_ok
-from .text import Doc, is_content, is_question, term_counts, tokens
+from .text import Doc, is_content, is_question, sequence, term_counts, tokens
 
 
 class BriefError(Exception):
@@ -50,17 +54,30 @@ def _shared(df: int, n: int) -> bool:
     return df >= C.MIN_PAGES and df * 2 >= n
 
 
-def recommended_terms(pages: list[Page]) -> list[dict]:
+def competitor_sequences(pages: list[Page]) -> set[str]:
+    """Whole competitor texts (2+ tokens) that may never appear as a term or subtopic."""
+    seqs: set[str] = set()
+    for p in pages:
+        for text in (*p.doc.segments, *p.doc.subheadings, p.doc.title):
+            seq = sequence(text or "")
+            if " " in seq:
+                seqs.add(seq)
+    return seqs
+
+
+def recommended_terms(pages: list[Page], forbidden: set[str] | None = None) -> list[dict]:
     n = len(pages)
-    per_page = [term_counts(p.doc.segments) for p in pages]
+    forbidden = forbidden if forbidden is not None else competitor_sequences(pages)
+    display: dict[str, str] = {}
+    per_page = [term_counts(p.doc.segments, display) for p in pages]
     df: Counter = Counter()
     total: Counter = Counter()
     for counts in per_page:
         df.update(counts.keys())
         total.update(counts)
-    chosen = sorted((t for t in df if _shared(df[t], n)),
+    chosen = sorted((t for t in df if _shared(df[t], n) and t not in forbidden),
                     key=lambda t: (-df[t], -total[t], t))[:C.MAX_TERMS]
-    return [{"term": t, "pages": df[t], "total": total[t],
+    return [{"term": display.get(t, t), "key": t, "pages": df[t], "total": total[t],
              "median": _num(statistics.median(c.get(t, 0) for c in per_page))}
             for t in chosen]
 
@@ -81,12 +98,14 @@ def _heading_key(text: str) -> str:
     return " ".join(sorted({t for t in tokens(text) if is_content(t)}))
 
 
-def subtopics(pages: list[Page]) -> list[dict]:
+def subtopics(pages: list[Page], forbidden: set[str] | None = None) -> list[dict]:
     n = len(pages)
+    forbidden = forbidden if forbidden is not None else competitor_sequences(pages)
     df: Counter = Counter()
     for p in pages:
         df.update({k for k in map(_heading_key, p.doc.subheadings) if k})
-    chosen = sorted((k for k in df if _shared(df[k], n)), key=lambda k: (-df[k], k))
+    chosen = sorted((k for k in df if _shared(df[k], n) and k not in forbidden),
+                    key=lambda k: (-df[k], k))
     return [{"topic": k, "pages": df[k]} for k in chosen[:C.MAX_SUBTOPICS]]
 
 
@@ -116,7 +135,7 @@ def _same_url(a: str, b: str) -> bool:
 def link_targets(query: str, terms: list[dict], sitemap_urls: list[str],
                  owner_url: str | None) -> list[dict]:
     wanted = {t for t in tokens(query) if is_content(t)}
-    wanted |= {t["term"] for t in terms if " " not in t["term"]}
+    wanted |= {t["key"] for t in terms if " " not in t["key"]}
     found = []
     for url in sitemap_urls:
         if owner_url and _same_url(url, owner_url):
@@ -132,7 +151,7 @@ def link_targets(query: str, terms: list[dict], sitemap_urls: list[str],
 def owner_report(owner: Doc, terms: list[dict], band: dict | None) -> dict:
     counts = term_counts(owner.segments)
     for t in terms:
-        t["your_count"] = counts.get(t["term"], 0)
+        t["your_count"] = counts.get(t["key"], 0)
     present = sum(1 for t in terms if t["your_count"] > 0)
     if band is None:
         where = "unknown"
@@ -153,7 +172,8 @@ def owner_report(owner: Doc, terms: list[dict], band: dict | None) -> dict:
 def build_brief(serp: SerpData, pages: list[Page], *, owner: Doc | None = None,
                 owner_url: str | None = None, sitemap_urls: list[str] | None = None,
                 skipped: list[dict] | None = None) -> dict:
-    terms = recommended_terms(pages)
+    forbidden = competitor_sequences(pages)
+    terms = recommended_terms(pages, forbidden)
     band = length_band(pages)
     brief = {
         "schema": "omnirank.brief", "version": 1, "generator": f"OmniRank {__version__}",
@@ -164,7 +184,7 @@ def build_brief(serp: SerpData, pages: list[Page], *, owner: Doc | None = None,
         "pages": [{"url": p.url, "word_count": p.doc.word_count, "truncated": p.doc.truncated}
                   for p in pages],
         "skipped": list(skipped or []),
-        "terms": terms, "length": band, "subtopics": subtopics(pages),
+        "terms": terms, "length": band, "subtopics": subtopics(pages, forbidden),
         "question_headings_on_competitor_pages": sum(
             1 for p in pages for h in p.doc.subheadings if is_question(h)),
         "questions": list(serp.questions),

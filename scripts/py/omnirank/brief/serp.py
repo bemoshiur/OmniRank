@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import json
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -62,7 +63,10 @@ class SerpData:
 def _url_ok(value: object) -> str | None:
     if not isinstance(value, str) or not 1 <= len(value) <= MAX_URL_CHARS:
         return None
-    if any(ord(c) <= 0x20 or 0x7F <= ord(c) <= 0x9F for c in value):
+    # No controls, spaces, bidi/format characters (U+200B-F, U+202A-E, U+2066-9, U+061C,
+    # U+FEFF ...); ZWJ/ZWNJ are allowed in words, never in URLs.
+    if any(ord(c) <= 0x20 or unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp", "Zs")
+           for c in value):
         return None
     try:
         parts = urlsplit(value)
@@ -113,11 +117,15 @@ def _list(value: object, what: str) -> list:
     return value
 
 
-def parse_serper(obj: dict) -> SerpData:
+def parse_serper(obj: dict, fallback_query: str | None = None) -> SerpData:
+    if not isinstance(obj, dict):
+        raise SerpError("the Serper response must be a JSON object")
     organic = _list(obj.get("organic"), "organic")
     paa = _list(obj.get("peopleAlsoAsk"), "peopleAlsoAsk")
     params = obj.get("searchParameters")
     query = params.get("q") if isinstance(params, dict) else None
+    if not (isinstance(query, str) and query.strip()) and fallback_query is not None:
+        query = fallback_query
     return _build(query, "serper",
                   [o.get("link") for o in organic if isinstance(o, dict)],
                   [p.get("question") for p in paa if isinstance(p, dict)])
@@ -139,7 +147,12 @@ def _dfs_result(obj: dict) -> dict:
     return results[0]
 
 
-def parse_dataforseo(obj: dict) -> SerpData:
+def parse_dataforseo(obj: dict, fallback_query: str | None = None) -> SerpData:
+    if not isinstance(obj, dict):
+        raise SerpError("the DataForSEO response must be a JSON object")
+    status = obj.get("status_code")
+    if status is not None and status != C.DATAFORSEO_OK:
+        raise SerpError(f"DataForSEO status {str(status)[:20]}")
     result = _dfs_result(obj)
     items = _list(result.get("items"), "items")
     urls, questions = [], []
@@ -152,7 +165,10 @@ def parse_dataforseo(obj: dict) -> SerpData:
             for el in _list(item.get("items"), "people_also_ask.items"):
                 if isinstance(el, dict):
                     questions.append(el.get("title"))
-    return _build(result.get("keyword"), "dataforseo", urls, questions)
+    keyword = result.get("keyword")
+    if not (isinstance(keyword, str) and keyword.strip()) and fallback_query is not None:
+        keyword = fallback_query
+    return _build(keyword, "dataforseo", urls, questions)
 
 
 def parse_generic(obj: dict) -> SerpData:
@@ -208,16 +224,21 @@ def serper_client(key: str, *, http=None) -> ApiClient:
                      auth_hint="check the Serper API key")
 
 
-def fetch_serper(query: str, *, key: str, num: int, gl: str | None = None,
-                 hl: str | None = None, http=None) -> SerpData:
+def request_serper(query: str, *, key: str, num: int, gl: str | None = None,
+                   hl: str | None = None, http=None) -> dict:
+    """The paid call; returns the raw response so it can be saved BEFORE parsing."""
     body: dict = {"q": query, "num": num}
     if gl:
         body["gl"] = gl
     if hl:
         body["hl"] = hl
-    raw = serper_client(key, http=http).request("POST", C.SERPER_URL, json_body=body)
-    data = parse_serper(raw)
-    data.query = data.query or query
+    return serper_client(key, http=http).request("POST", C.SERPER_URL, json_body=body)
+
+
+def fetch_serper(query: str, *, key: str, num: int, gl: str | None = None,
+                 hl: str | None = None, http=None) -> SerpData:
+    raw = request_serper(query, key=key, num=num, gl=gl, hl=hl, http=http)
+    data = parse_serper(raw, fallback_query=query)
     data.raw = raw
     return data
 
@@ -232,16 +253,22 @@ def dataforseo_client(login: str, password: str, *, http=None) -> ApiClient:
                      auth_hint="check the DataForSEO API login and password")
 
 
+def request_dataforseo(query: str, *, login: str, password: str, depth: int,
+                       location_code: int = C.DATAFORSEO_DEFAULT_LOCATION,
+                       language_code: str = "en", http=None) -> dict:
+    """The paid call; returns the raw response so it can be saved BEFORE parsing."""
+    body = [{"keyword": query, "location_code": location_code,
+             "language_code": language_code, "depth": depth}]
+    return dataforseo_client(login, password, http=http).request("POST", C.DATAFORSEO_URL,
+                                                                 json_body=body)
+
+
 def fetch_dataforseo(query: str, *, login: str, password: str, depth: int,
                      location_code: int = C.DATAFORSEO_DEFAULT_LOCATION,
                      language_code: str = "en", http=None) -> SerpData:
-    body = [{"keyword": query, "location_code": location_code,
-             "language_code": language_code, "depth": depth}]
-    raw = dataforseo_client(login, password, http=http).request("POST", C.DATAFORSEO_URL,
-                                                                json_body=body)
-    status = raw.get("status_code")
-    if status is not None and status != C.DATAFORSEO_OK:
-        raise SerpError(f"DataForSEO status {status}")
-    data = parse_dataforseo(raw)
+    raw = request_dataforseo(query, login=login, password=password, depth=depth,
+                             location_code=location_code, language_code=language_code,
+                             http=http)
+    data = parse_dataforseo(raw, fallback_query=query)
     data.raw = raw
     return data
