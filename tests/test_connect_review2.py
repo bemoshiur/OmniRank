@@ -112,7 +112,9 @@ def test_git_call_is_hardened():
 def test_hostile_documents_finish_quickly(html):
     started = time.monotonic()
     ga4.analyze_tags(html)
-    assert time.monotonic() - started < 2.0
+    # Linear work takes about a second here and 2-3 s on a loaded shared CI runner; a
+    # quadratic regression on these inputs takes minutes, so 10 s still catches it.
+    assert time.monotonic() - started < 10.0
 
 
 def test_too_many_calls_are_reported_as_a_truncated_scan():
