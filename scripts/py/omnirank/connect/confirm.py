@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -32,6 +33,23 @@ LOG_NAME = "connect-log.jsonl"
 
 EXIT_OK, EXIT_DECLINED, EXIT_REFUSED = 0, 1, 2
 EXIT_SENT_UNLOGGED = 1             # the write happened; only the log line is missing
+
+# Never echoed raw to a terminal or written raw to the log: C0/C1 controls, the Arabic letter
+# mark, LRM/RLM, the bidi embeddings/overrides/isolates and the BOM. ZWJ/ZWNJ (U+200C/D) are
+# NOT included: Bengali and other scripts need them.
+UNSAFE_TEXT = re.compile("[\\x00-\\x1f\\x7f-\\x9f\\u061c\\u200e\\u200f\\u202a-\\u202e"
+                         "\\u2066-\\u2069\\ufeff]")
+
+
+def strip_unsafe(text: str) -> str:
+    """Display text (summary, URL): every unsafe character becomes '?'."""
+    return UNSAFE_TEXT.sub("?", text)
+
+
+def escape_unsafe_json(text: str) -> str:
+    """JSON text: every unsafe character becomes its \\uXXXX escape, so the text still
+    parses to exactly the same value but nothing invisible reaches a terminal or a log."""
+    return UNSAFE_TEXT.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
 
 
 class ConfirmError(Exception):
@@ -62,9 +80,9 @@ class WriteAction:
         return shown
 
     def render(self) -> str:
-        lines = [redact(line) for line in ("About to send this WRITE request:",
-                                           f"  {self.summary}",
-                                           f"  {self.method} {self.url}")]
+        lines = [strip_unsafe(redact(line)) for line in ("About to send this WRITE request:",
+                                                         f"  {self.summary}",
+                                                         f"  {self.method} {self.url}")]
         if self.body is None:
             lines.append("  (no request body)")
         else:
@@ -75,9 +93,10 @@ class WriteAction:
                         for n in self.public if n in shown and shown[n] == self.body.get(n)
                         and isinstance(shown[n], str)}
             lines.append("  body:")
-            for line in json.dumps(shown, indent=2, ensure_ascii=False).splitlines():
+            for line in json.dumps(shown, indent=2, ensure_ascii=False).split("\n"):
                 core = line.strip().rstrip(",")
-                lines.append("    " + (line if core in keep else redact(line)))
+                lines.append("    " + escape_unsafe_json(line if core in keep
+                                                           else redact(line)))
             masked = _masked_count(self.body, shown)
             if masked:
                 lines.append(f"  note: {masked} value(s) are masked in this display because "
@@ -134,7 +153,7 @@ class ActionLog:
         path = d / LOG_NAME
         if path.is_symlink():
             raise ConfirmError(f"{path} is a symlink; refusing to write the action log through it")
-        line = json.dumps(redact_obj(entry), ensure_ascii=False, sort_keys=True) + "\n"
+        line = json.dumps(redact_obj(entry), ensure_ascii=False, sort_keys=True)
         flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
         try:
             fd = os.open(path, flags, 0o600)
@@ -142,7 +161,7 @@ class ActionLog:
             raise ConfirmError(f"cannot write the action log {path}: "
                                f"{exc.strerror or exc}") from None
         try:
-            os.write(fd, redact(line).encode("utf-8"))
+            os.write(fd, (escape_unsafe_json(redact(line)) + "\n").encode("utf-8"))
         finally:
             os.close(fd)
 

@@ -9,12 +9,18 @@
   edited plan cannot name any other meta key or field. The request body is built here and
   only ever contains ``meta`` or ``aioseo_meta_data`` with that single key: never post content,
   title, status, author, password, dates, users or settings; no publish/unpublish/delete.
-* Precondition: right before each write the item is re-read (``context=edit``); the key must
-  still be exposed for REST writes and the current value's SHA-256 must equal the plan's.
-  WordPress has no conditional update (no If-Match), so a change between that read and the
-  write cannot be excluded; the window is one request.
-* No retries on POST. After each write the item is read back: a 2xx that did not change the
-  value (core silently ignores unregistered meta) is reported as "not applied".
+* Precondition: the item is re-read (``context=edit``) inside the confirmed send step, AFTER
+  the y/N answer and immediately before the POST (and once earlier, so a dry run shows it).
+  The key must still be exposed for REST writes and the current value's SHA-256 must equal the
+  plan's. WordPress has no conditional update (no If-Match), so an edit made between that
+  GET and the POST -- one request apart -- cannot be detected.
+* No retries on POST. Before the POST the change is journaled ``unknown``; afterwards the item
+  is ALWAYS read back and the read-back decides: the written value -> ``applied``; the old
+  value -> ``not-applied`` (core silently ignores unregistered meta; a 5xx may not have
+  committed); anything else -> ``modified-unexpected`` with the actual value recorded (a
+  plugin sanitised it). If the read-back itself fails the change stays ``unknown``.
+  ``applied``, ``unknown`` and ``modified-unexpected`` are all undoable after checking the
+  live value.
 * Journal: ``.omnirank/journal/cms-wordpress/<id>.json`` (a sub-directory, so ``omnirank
   undo`` for file edits never reads it) records before/after values, written before the first
   request and updated after each one. ``undo`` restores the before-values only when every
@@ -30,10 +36,17 @@ from pathlib import Path
 from typing import TextIO
 
 from ..apply import journal as jmod
-from ..connect.confirm import ActionLog, ConfirmError, WriteAction, confirm_and_run
+from ..connect.confirm import (
+    UNSAFE_TEXT,
+    ActionLog,
+    ConfirmError,
+    WriteAction,
+    confirm_and_run,
+)
 from ..connect.secrets import redact
 from .wordpress import (
     FIELDS,
+    MAX_VALUE_CHARS,
     PLUGINS,
     POST_TYPES,
     STAGING_NOTE,
@@ -41,6 +54,7 @@ from .wordpress import (
     WpError,
     _is_id,
     current_value,
+    link_on_site,
     parse_site,
     safe,
     value_hash,
@@ -52,7 +66,8 @@ JOURNAL_SUB = "cms-wordpress"
 JOURNAL_KIND = "omnirank-cms-wordpress-journal"
 JOURNAL_VERSION = 1
 DEFAULT_MAX = 50
-UNDOABLE = ("applied", "unknown")
+UNDOABLE = ("applied", "unknown", "modified-unexpected")
+MAX_LINK = 2048
 _SHA = frozenset("0123456789abcdef")
 
 
@@ -85,10 +100,15 @@ def _validate_change(c: object, plugin_name: str, site) -> dict:
         raise WpError(f"plan change {ptype}/{pid} {field}: beforeSha256 does not match its "
                       "before value")
     link = c.get("link")
+    if not (isinstance(link, str) and len(link) <= MAX_LINK and not UNSAFE_TEXT.search(link)
+            and link_on_site(site, link)):
+        raise WpError(f"plan change {ptype}/{pid}: its link is not an https URL on "
+                      f"{site.host} (no user info, control or bidi characters, at most "
+                      f"{MAX_LINK} characters); refusing the plan")
     return {"type": ptype, "id": pid, "field": field, "transport": plugin.transport,
             "key": plugin.keys[field], "before": c["before"], "beforeSha256": sha,
             "after": c["after"], "source": str(c.get("source", ""))[:200],
-            "link": link if isinstance(link, str) else ""}
+            "link": link}
 
 
 def validate_plan(plan: object, site) -> tuple[str, list[dict]]:
@@ -171,6 +191,15 @@ def _print(stream: TextIO, text: str) -> None:
     print(text, file=stream)
 
 
+def _show(value: object) -> str:
+    return safe(json.dumps(value, ensure_ascii=False))
+
+
+def _read_back(client: WpClient, plugin, c: dict) -> str | None:
+    """The live value of the change's field; None when it cannot be read as a string."""
+    return current_value(client.get_item(c["type"], c["id"]), plugin, c["field"])
+
+
 def apply_plan(client: WpClient, plan: dict, *, root: str | Path, send: bool, yes: bool,
                out: TextIO | None = None, err: TextIO | None = None,
                stdin: TextIO | None = None, isatty: Callable[[], bool] | None = None,
@@ -191,6 +220,7 @@ def apply_plan(client: WpClient, plan: dict, *, root: str | Path, send: bool, ye
         return 2
     plugin = PLUGINS[plugin_name]
     _print(out, STAGING_NOTE)
+    _print(out, f"{plugin.label} key names: {plugin.verification['write']}")
     log = ActionLog(root)
     record = None
     jpath: Path | None = None
@@ -204,52 +234,84 @@ def apply_plan(client: WpClient, plan: dict, *, root: str | Path, send: bool, ye
         for i, change in enumerate(changes):
             entry = record["changes"][i] if record else None
 
-            def mark(status: str, entry=entry) -> None:
+            def mark(status: str, entry=entry, **extra) -> None:
                 if entry is not None:
-                    entry["status"] = status
+                    entry.update(status=status, **extra)
                     jmod.save(jpath, record)
 
-            live = client.get_item(change["type"], change["id"])
             label = f"{change['type']}/{change['id']} {change['field']}"
-            if change["field"] not in writable(live, plugin):
-                mark("refused")
-                _print(err, f"omnirank: {label}: {change['key']} is not writable via REST on "
-                            "this site any more; skipped")
-                worst = max(worst, 1)
-                continue
-            now = current_value(live, plugin, change["field"])
-            if now is None or value_hash(now) != change["beforeSha256"]:
-                mark("refused")
-                _print(err, f"omnirank: {label}: the value changed since the plan was made "
-                            "(someone edited it); refusing to overwrite. Re-run `plan`.")
+
+            def precondition(change=change, label=label, mark=mark) -> None:
+                live = client.get_item(change["type"], change["id"])
+                if change["field"] not in writable(live, plugin):
+                    mark("refused")
+                    raise WpError(f"{label}: {change['key']} is not writable via REST on this "
+                                  "site any more; not sent")
+                now = current_value(live, plugin, change["field"])
+                if now is None or value_hash(now) != change["beforeSha256"]:
+                    mark("refused")
+                    raise WpError(f"{label}: the value changed since the plan was made "
+                                  "(someone edited it); refusing to overwrite. Re-run `plan`.")
+
+            try:
+                precondition()
+            except WpError as exc:
+                _print(err, f"omnirank: {exc}")
                 worst = max(worst, 1)
                 continue
             body = body_for(change, change["after"])
             action = WriteAction(
                 connector="wordpress", action="seo-field.update", method="POST",
                 url=client.item_url(change["type"], change["id"]),
-                summary=(f"Set the {plugin.label} {change['field']} of {change['type']}/"
-                         f"{change['id']} ({change['link']})"), body=body)
+                summary=safe(f"Set the {plugin.label} {change['field']} of {change['type']}/"
+                             f"{change['id']} ({change['link']})"), body=body)
             for line in format_change(change):
                 _print(out, line)
 
-            def execute(change=change, mark=mark) -> dict:
-                mark("sending")
+            def execute(change=change, mark=mark, precondition=precondition,
+                        label=label) -> dict:
+                precondition()                    # again: after the y/N, right before the POST
+                mark("unknown")                   # from here on the site may have changed
+                failure: WpError | None = None
                 try:
                     client.update(change["type"], change["id"],
                                   body_for(change, change["after"]))
                 except WpError as exc:
-                    mark("unknown" if exc.status is None else "failed")
-                    raise
-                after = client.get_item(change["type"], change["id"])
-                if current_value(after, plugin, change["field"]) != change["after"]:
+                    failure = exc
+                try:
+                    actual = _read_back(client, plugin, change)
+                except WpError as exc:
+                    first = (f"the write failed ({failure})" if failure
+                             else "the write was answered 2xx")
+                    raise WpError(f"{label}: {first}, and reading the value back failed "
+                                  f"({exc}). The journal marks it UNKNOWN; `undo` checks the "
+                                  "live value before restoring anything.") from None
+                if actual == change["after"]:
+                    mark("applied")
+                    if failure is not None:
+                        _print(err, f"omnirank: {label}: the server answered with an error "
+                                    f"({failure}), but the read-back shows the value WAS "
+                                    "written (verified).")
+                    return {"verified": True, "item": f"{change['type']}/{change['id']}",
+                            "field": change["field"]}
+                if actual == change["before"]:
                     mark("not-applied")
+                    if failure is not None:
+                        raise failure
                     raise WpError("WordPress answered 2xx but the value did not change (the "
                                   "site may ignore this key for REST writes); nothing to undo "
                                   "for this change")
-                mark("applied")
-                return {"verified": True, "item": f"{change['type']}/{change['id']}",
-                        "field": change["field"]}
+                if actual is None:
+                    raise WpError(f"{label}: the read-back value is not a readable string; "
+                                  "the journal marks it UNKNOWN")
+                mark("modified-unexpected", actual=actual)
+                _print(err, f"omnirank: WARNING {label}: the stored value differs from what "
+                            f"was sent (the site or a plugin changed it).\n  sent:   "
+                            f"{_show(change['after'])}\n  stored: {_show(actual)}\n  The "
+                            "journal records the stored value; `undo` can restore the "
+                            "original.")
+                return {"verified": False, "item": f"{change['type']}/{change['id']}",
+                        "field": change["field"], "stored": actual}
 
             code = confirm_and_run(action, send=send, yes=yes, log=log, execute=execute,
                                    out=out, err=err, stdin=stdin, isatty=isatty)
@@ -294,6 +356,17 @@ def _latest_undoable(root: Path) -> str | None:
     return None
 
 
+def _expected(entry: dict, c: dict) -> str:
+    """The value OmniRank's write left on the site, as journaled."""
+    if entry.get("status") != "modified-unexpected":
+        return c["after"]
+    actual = entry.get("actual")
+    if not isinstance(actual, str) or len(actual) > MAX_VALUE_CHARS:
+        raise WpError(f"journal entry {c['type']}/{c['id']} {c['field']} has no usable "
+                      "recorded value; refusing")
+    return actual
+
+
 def undo(client: WpClient, *, root: str | Path, journal_id: str | None, last: bool,
          send: bool, yes: bool, out: TextIO | None = None, err: TextIO | None = None,
          stdin: TextIO | None = None, isatty: Callable[[], bool] | None = None) -> int:
@@ -324,14 +397,15 @@ def undo(client: WpClient, *, root: str | Path, journal_id: str | None, last: bo
         entries = [e for e in data["changes"] if isinstance(e, dict)
                    and e.get("status") in UNDOABLE]
         checked = [(e, _validate_change(e, plugin_name, site)) for e in entries]
-        todo, conflicts = [], []
-        for entry, c in reversed(checked):
+        checked = [(e, c, _expected(e, c)) for e, c in checked]
+        todo, closed, conflicts = [], [], []
+        for entry, c, expected in reversed(checked):
             live = client.get_item(c["type"], c["id"])
             now = current_value(live, plugin, c["field"])
-            if now == c["after"] and c["field"] in writable(live, plugin):
-                todo.append((entry, c))
+            if now == expected and c["field"] in writable(live, plugin):
+                todo.append((entry, c, expected))
             elif now == c["before"]:
-                continue                       # never applied, or already restored
+                closed.append(entry)            # never applied, or already restored
             else:
                 conflicts.append(f"{c['type']}/{c['id']} {c['field']}")
         if conflicts:
@@ -346,21 +420,43 @@ def undo(client: WpClient, *, root: str | Path, journal_id: str | None, last: bo
     log = ActionLog(root)
     worst = 0
     try:
-        for entry, c in todo:
+        if send:
+            for entry in closed:
+                entry["status"] = "undone"
+            if closed:
+                jmod.save(jpath, data)
+        for entry, c, expected in todo:
+            label = f"{c['type']}/{c['id']} {c['field']}"
             action = WriteAction(
                 connector="wordpress", action="seo-field.restore", method="POST",
                 url=client.item_url(c["type"], c["id"]),
-                summary=(f"Restore the {plugin.label} {c['field']} of {c['type']}/{c['id']} "
-                         f"(undo journal {journal_id})"), body=body_for(c, c["before"]))
-            _print(out, f"  {c['type']}/{c['id']} {c['field']}")
-            _print(out, f"    - {safe(json.dumps(c['after'], ensure_ascii=False))}")
-            _print(out, f"    + {safe(json.dumps(c['before'], ensure_ascii=False))}")
+                summary=safe(f"Restore the {plugin.label} {c['field']} of {c['type']}/"
+                             f"{c['id']} (undo journal {journal_id})"),
+                body=body_for(c, c["before"]))
+            _print(out, f"  {label}")
+            _print(out, f"    - {_show(expected)}")
+            _print(out, f"    + {_show(c['before'])}")
 
-            def execute(entry=entry, c=c) -> dict:
-                client.update(c["type"], c["id"], body_for(c, c["before"]))
-                back = client.get_item(c["type"], c["id"])
-                if current_value(back, plugin, c["field"]) != c["before"]:
-                    raise WpError("WordPress answered 2xx but the value was not restored")
+            def execute(entry=entry, c=c, expected=expected, label=label) -> dict:
+                live = client.get_item(c["type"], c["id"])    # after the y/N, before the POST
+                if current_value(live, plugin, c["field"]) != expected:
+                    raise WpError(f"{label}: the value changed since the undo was checked; "
+                                  "refusing to overwrite it. Nothing was restored.")
+                failure: WpError | None = None
+                try:
+                    client.update(c["type"], c["id"], body_for(c, c["before"]))
+                except WpError as exc:
+                    failure = exc
+                try:
+                    back = _read_back(client, plugin, c)
+                except WpError as exc:
+                    raise WpError(f"{label}: could not read the value back ({exc}); the "
+                                  "journal still lists it, run undo again to verify") from None
+                if back != c["before"]:
+                    if failure is not None:
+                        raise failure
+                    raise WpError(f"{label}: WordPress answered 2xx but the value was not "
+                                  "restored")
                 entry["status"] = "undone"
                 jmod.save(jpath, data)
                 return {"restored": f"{c['type']}/{c['id']}", "field": c["field"]}

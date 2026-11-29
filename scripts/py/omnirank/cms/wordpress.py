@@ -28,6 +28,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from ..connect.confirm import UNSAFE_TEXT
 from ..connect.http import ApiClient, ApiError, _Resp
 from ..connect.secrets import env_secret, redact, register_secret
 
@@ -59,8 +60,9 @@ _HOST = re.compile(r"(?=.{1,253}\Z)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
                    r"(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*", re.ASCII)
 _PATH = re.compile(r"(?:/[A-Za-z0-9._~-]{1,200}){0,10}", re.ASCII)
 _BAD_URL_CHARS = re.compile(r"[\x00-\x20\x7f]")
-# C0/C1 controls and bidi overrides/isolates: never echoed to a terminal.
-_UNSAFE_TEXT = re.compile("[\\x00-\\x1f\\x7f-\\x9f\\u202a-\\u202e\\u2066-\\u2069]")
+# C0/C1 controls, LRM/RLM/ALM, bidi overrides/isolates and the BOM (shared with connect):
+# never echoed to a terminal. ZWJ/ZWNJ are kept: Bengali needs them.
+_UNSAFE_TEXT = UNSAFE_TEXT
 
 
 class WpError(Exception):
@@ -351,7 +353,8 @@ NAMESPACE_EVIDENCE = ("UNVERIFIED: plugin detection by REST namespace (yoast/v1,
 
 REGISTER_HINT = ("register it on the site with register_post_meta('<post type>', '<key>', "
                  "['show_in_rest' => true, 'single' => true, 'type' => 'string', "
-                 "'auth_callback' => fn() => current_user_can('edit_posts')]) -- see "
+                 "'auth_callback' => fn($allowed, $key, $post_id) => "
+                 "current_user_can('edit_post', $post_id)]) -- see "
                  "docs/cms/wordpress.md; OmniRank does not guess")
 
 

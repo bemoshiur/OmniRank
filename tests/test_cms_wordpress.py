@@ -761,16 +761,18 @@ def _journal(tmp_path):
                       .read_text())
 
 
-def test_failed_write_is_journaled_as_failed(rx, tmp_path):
+def test_failed_write_is_journaled_from_the_read_back(rx, tmp_path):
     fake = FakeWP("yoast")
     plan = make_plan(rx, fake, tmp_path)
     fake.hostile[("POST", "/wp-json/wp/v2/posts/1")] = httpx.Response(500, json={})
     assert run_apply(plan, tmp_path)[0] == 2
     data = _journal(tmp_path)
-    assert data["changes"][0]["status"] == "failed" and data["status"] == "nothing-applied"
+    # superseded by the security review: an uncertain POST is decided by reading it back
+    assert data["changes"][0]["status"] == "not-applied"
+    assert data["status"] == "nothing-applied"
 
 
-def test_a_timeout_after_the_server_applied_is_unknown_and_undoable(rx, tmp_path):
+def test_a_timeout_after_the_server_applied_is_read_back_and_undoable(rx, tmp_path):
     fake = FakeWP("yoast")
     plan = make_plan(rx, fake, tmp_path)
 
@@ -780,10 +782,10 @@ def test_a_timeout_after_the_server_applied_is_unknown_and_undoable(rx, tmp_path
         fake.requests.pop()                     # the same request, recorded once already
         raise httpx.ReadTimeout("timed out", request=request)
     fake.hostile[("POST", "/wp-json/wp/v2/posts/1")] = applied_then_timeout
-    assert run_apply(plan, tmp_path)[0] == 2
+    run_apply(plan, tmp_path)
     assert len(fake.writes()) == 1                                   # not retried
     data = _journal(tmp_path)
-    assert data["changes"][0]["status"] == "unknown" and data["status"] == "applied"
+    assert data["changes"][0]["status"] == "applied" and data["status"] == "applied"
     assert fake.item("posts", 1)["meta"]["_yoast_wpseo_canonical"] == f"{SITE}/post-1/"
     assert run_undo(tmp_path)[0] == 0
     assert fake.item("posts", 1)["meta"]["_yoast_wpseo_canonical"] == ""

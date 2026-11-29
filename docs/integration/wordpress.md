@@ -15,6 +15,19 @@
   detection are UNVERIFIED; the real staging-site check is NOT RUN (see
   `docs/cms/wordpress.md`).
 
+- **Security** Write confirmations and the `connect` action log never show C0/C1 control
+  characters, LRM/RLM/ALM, bidi overrides/isolates or the BOM raw. They appear as `?` in
+  summaries and URLs, and as `\uXXXX` escapes in JSON bodies and log lines. This applies to
+  all connectors. ZWJ and ZWNJ are kept.
+- **Fixed** `omnirank cms wordpress` (security review):
+  - The journal now reflects what happened on the site. A change is `unknown` until it is
+    read back; then it becomes `applied`, `not-applied` or `modified-unexpected` (with the
+    stored value recorded). All three non-final states can be undone after checking the live
+    value.
+  - The precondition is checked again after confirmation, immediately before each POST, in
+    both apply and undo.
+  - Plan links are validated.
+
 ## (b) README / ROADMAP / AGENTS.md text
 
 README, in the command list:
@@ -41,5 +54,6 @@ AGENTS.md, in the safety rules:
 - New modules: `omnirank/cms/__init__.py`, `cms/wordpress.py` (site, credentials, client,
   plugins, read), `cms/wordpress_plan.py`, `cms/wordpress_apply.py` (apply, journal, undo),
   `cms/runner.py` (argparse and handlers).
-- MCP: none of the commands are added to the MCP allow-list. `read` is read-only and could be
+- MCP: none of the commands are added to the MCP allow-list. `--site` accepts IP literals and
+  any host name, so an SSRF/network guard is REQUIRED before any MCP exposure. `read` is read-only and could be
   added by the controller, but it needs credentials from the environment.
