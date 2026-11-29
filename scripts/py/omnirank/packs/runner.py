@@ -11,6 +11,7 @@ import sys
 
 from ..schema.core import dump_jsonld
 from .model import PackError, has_findings
+from .textsafe import clean
 
 
 def _err(message: str) -> None:
@@ -140,4 +141,137 @@ def run_product_pack(args) -> int:
                 rep.llms_preview]
     out += [f"  note: {n}" for n in rep.notes]
     print("\n".join(out))
+    return 1 if has_findings(rep.findings) else 0
+
+
+# --- backlink import, entity footprint and local SEO packs (slice 5, "local") ---------------------
+
+
+def add_local_parsers(sub, pack_sub) -> None:
+    """Register ``backlinks import`` (top level) and ``pack entity`` / ``pack local``."""
+    bl = sub.add_parser(
+        "backlinks", help="Summarise a link export you already have (GSC, Bing, Ahrefs "
+                          "Webmaster Tools, CSV). No link index, no network, writes nothing.")
+    bl_sub = bl.add_subparsers(dest="backlinks_command", required=True)
+    imp = bl_sub.add_parser("import", help="Import and summarise a link export file")
+    imp.add_argument("file", help="CSV export (UTF-8 or UTF-16; comma, semicolon or tab)")
+    imp.add_argument("--format", default="auto",
+                     choices=["auto", "gsc", "bing", "ahrefs-wmt", "csv"],
+                     help="Input format (default: detect from the header)")
+    imp.add_argument("--brand", metavar="TEXT",
+                     help="Brand word for anchor classification (default: derived from the "
+                          "most-linked target domain)")
+    imp.add_argument("--top", type=int, default=20, help="Rows per table (default 20)")
+    imp.add_argument("--json", action="store_true", help="Emit the summary as JSON")
+    imp.add_argument("--anchors-csv", action="store_true",
+                     help="Print only the anchor table as CSV (formula-injection safe)")
+    ent = pack_sub.add_parser(
+        "entity", help="Entity-footprint checklist: sameAs coverage, name/description "
+                       "consistency, manual presence steps, outreach starting list")
+    ent.add_argument("--root", default=".", help="Site/project directory (default: .)")
+    ent.add_argument("--backlinks", metavar="FILE",
+                     help="A link export; adds an outreach starting list grouped by TLD")
+    ent.add_argument("--backlinks-format", default="auto",
+                     choices=["auto", "gsc", "bing", "ahrefs-wmt", "csv"])
+    ent.add_argument("--outreach-csv", action="store_true",
+                     help="Print only the outreach starting list as CSV (needs --backlinks)")
+    ent.add_argument("--json", action="store_true", help="Emit the report as JSON")
+    loc = pack_sub.add_parser(
+        "local", help="Local SEO: NAP consistency, LocalBusiness markup from real NAP data, "
+                      "hours, review-markup safety, manual Google Business Profile checklist")
+    loc.add_argument("--root", default=".", help="Site/project directory (default: .)")
+    loc.add_argument("--json", action="store_true", help="Emit the report as JSON")
+
+
+def _bl_text(s: dict, path: str) -> str:
+    out = [f"omnirank backlinks import: {path}",
+           (f"  format {s['format']}; {s['links']} link(s) from {s['rows']} row(s); "
+            "no own link index, nothing fetched, nothing written")]
+    if s["referringDomains"]:
+        rd = s["referringDomains"]
+        out.append(f"  referring domains: {rd['count']}")
+        for d in rd["top"]:
+            pages = f", {d['pages']} page(s)" if d["pages"] else ""
+            out.append(f"    {clean(d['domain'])}  {d['links']} link(s){pages}")
+    if s["topLinkedPages"]:
+        out.append("  top linked pages:")
+        out += [f"    {clean(p['page'])}  {p['links']}" for p in s["topLinkedPages"]]
+    if s["anchors"]:
+        a = s["anchors"]
+        out.append(f"  anchor text ({a['total']} link(s); classes are [experimental] "
+                   "heuristics):")
+        out.append("    " + ", ".join(f"{k} {v}" for k, v in a["classes"].items()))
+        for x in a["top"]:
+            label = x["anchor"] or "(empty)"
+            out.append(f"    {clean(label)}  {x['links']} ({x['share']:.0%}, {x['class']})")
+    if s["rel"]:
+        r = s["rel"]
+        out.append(f"  link attributes: nofollow {r['nofollow']}, ugc {r['ugc']}, sponsored "
+                   f"{r['sponsored']}, none of these {r['followed']}, unreadable {r['unknown']}")
+    if s["riskyAnchors"]:
+        out.append("  anchors to look at ([experimental] heuristic; not a verdict, no action "
+                   "implied):")
+        for r in s["riskyAnchors"]:
+            out.append(f"    {clean(r['anchor'])}  {r['links']} link(s): {r['reason']} "
+                       f"{r['evidence']}")
+    out += [f"  note: {n}" for n in s["notes"]]
+    out.append("  note: BYOK Ahrefs/Semrush API import is not built; export a CSV from the "
+               "tool instead.")
+    return "\n".join(out)
+
+
+def run_backlinks(args) -> int:
+    from . import backlinks as bl
+
+    try:
+        res = bl.import_links(args.file, args.format)
+        s = bl.summarise(res, top=max(1, args.top), brand=args.brand)
+    except PackError as exc:
+        _err(str(exc))
+        return 2
+    s.pop("_allDomains", None)
+    if args.anchors_csv:
+        print(bl.anchors_csv(s), end="")
+        return 0
+    if args.json:
+        print(json.dumps(s, indent=2, ensure_ascii=False))
+    else:
+        print(_bl_text(s, clean(args.file)))
+    return 0
+
+
+def run_entity_pack(args) -> int:
+    from .entity import run_entity
+
+    try:
+        rep = run_entity(args.root, backlinks=args.backlinks,
+                         backlinks_format=args.backlinks_format)
+    except PackError as exc:
+        _err(str(exc))
+        return 2
+    if args.outreach_csv:
+        if not args.backlinks:
+            _err("--outreach-csv needs --backlinks FILE")
+            return 2
+        print(rep.outreach_csv(), end="")
+        return 0
+    if args.json:
+        print(json.dumps(rep.to_dict(), indent=2, ensure_ascii=False))
+        return 1 if has_findings(rep.findings) else 0
+    print(rep.to_text())
+    return 1 if has_findings(rep.findings) else 0
+
+
+def run_local_pack(args) -> int:
+    from .local import run_local
+
+    try:
+        rep = run_local(args.root)
+    except PackError as exc:
+        _err(str(exc))
+        return 2
+    if args.json:
+        print(json.dumps(rep.to_dict(), indent=2, ensure_ascii=False))
+        return 1 if has_findings(rep.findings) else 0
+    print(rep.to_text())
     return 1 if has_findings(rep.findings) else 0

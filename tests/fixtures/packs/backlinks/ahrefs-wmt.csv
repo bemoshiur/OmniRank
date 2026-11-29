@@ -1,0 +1,11 @@
+﻿Referring page URL,Target URL,Anchor,Nofollow,UGC,Sponsored,Domain rating,First seen
+https://blog.alpha.com/post-1,https://example.org/,Example Org,false,false,false,41,2026-01-02
+https://blog.alpha.com/post-2,https://example.org/,example.org,false,false,false,41,2026-01-03
+https://www.beta.co.uk/links,https://example.org/pricing,cheap casino bonus,false,false,false,30,2026-02-01
+https://www.beta.co.uk/links,https://example.org/pricing,cheap casino bonus,false,false,false,30,2026-02-01
+https://gamma.edu/resources,https://example.org/guide,click here,true,false,false,70,2026-02-05
+https://delta.org/x,https://example.org/,Example Org,false,false,false,55,2026-03-01
+https://delta.org/y,https://example.org/guide,best guide,false,true,false,55,2026-03-02
+http://WWW.Alpha.com/about,https://example.org/,,false,false,false,41,2026-03-03
+https://epsilon.com.bd/a,https://example.org/guide,https://example.org/guide,false,false,false,12,2026-03-04
+https://broken.example/short
