@@ -108,13 +108,19 @@ def test_changelog_documents_v0_4_0():
     assert "## [0.4.0]" in (ROOT / "CHANGELOG.md").read_text()
 
 
+def test_changelog_documents_v0_5_0():
+    body = (ROOT / "CHANGELOG.md").read_text()
+    assert "## [0.5.0] - " in body
+    assert body.index("## [Unreleased]") < body.index("## [0.5.0]")
+
+
 def test_every_version_declaration_agrees():
     import json
     import re
 
     init = (ROOT / "scripts" / "py" / "omnirank" / "__init__.py").read_text()
     version = re.search(r'__version__ = "([^"]+)"', init).group(1)
-    assert version == "0.4.0"
+    assert version == "0.5.0"
 
     pyproject = (ROOT / "scripts" / "py" / "pyproject.toml").read_text()
     assert f'version = "{version}"' in pyproject

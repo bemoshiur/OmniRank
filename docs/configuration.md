@@ -1,6 +1,6 @@
 # Configuration reference
 
-> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new in v0.5.0; `audit` and `fix` were the only names up to v0.4.0. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
 
 `omnirank.config.json` is optional — `omnirank sweep <url>` and `omnirank geo <url>` both
 work with zero configuration. Since the in-memory config a bare URL builds has no `geo`
@@ -215,7 +215,7 @@ the CJK band sets `byScript.cjk` explicitly (step 1), which always wins.
 
 **Status: mostly schema-only.** This section belongs to the `indexing` skill on the
 roadmap (target v0.3, per the README). It is validated but not read by anything shipped
-in v0.2.0. Since then (unreleased), `omnirank track` reads `gscProperty` as its default
+in v0.2.0. Since v0.5.0, `omnirank track` reads `gscProperty` as its default
 Search Console property; the other fields are still not read.
 
 ## `track`

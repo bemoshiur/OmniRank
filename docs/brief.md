@@ -1,6 +1,6 @@
 # Content briefs (`omnirank brief`)
 
-Unreleased. `omnirank brief` builds a content brief for a keyword from SERP data and the
+New in v0.5.0. `omnirank brief` builds a content brief for a keyword from SERP data and the
 pages that rank for it, and can score one of your own pages against it. Everything it
 computes is a **heuristic `[experimental]`**: word statistics from the pages analysed, not a
 ranking factor and not a prediction of where any page will appear. The output says so.

@@ -1,11 +1,11 @@
 # OmniRank
 
-> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new in v0.5.0; `audit` and `fix` were the only names up to v0.4.0. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
 
 OmniRank audits a website's SEO, AEO, GEO, performance and security signals against its
 real HTML, generates `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt` and `facts.json` for citation, and
 locates the exact source file behind each finding. Version 0.4.0 ships two Claude Code
-skills, `audit` and `geo-artifacts`, plus the `omnirank fix` diff preview (renamed `prescribe` on the unreleased branch), which
+skills, `audit` and `geo-artifacts`, plus the `omnirank fix` diff preview (renamed `prescribe` in v0.5.0), which
 writes nothing.
 
 Three audiences — search crawlers, answer engines, and generative AI systems — parse the
@@ -23,7 +23,7 @@ and Google rich-result validation. See [[Contradictions]] and [[Security-Layer]]
 |---|---|---|
 | `audit` | **Shipped** | Scores SEO, AEO, GEO, performance and security gates against a site's real HTML, including a site-level cross-URL pass and an indexability-contradictions pass, and reports `observed` / `expected` / `fix` for every gap. See [[Audit-Skill]]. |
 | `geo-artifacts` | **Shipped** | Generates `llms.txt` [experimental] (not a ranking or citation lever), `llms-full.txt` and `facts.json`, each with an explicit reuse-licence statement. See [[GEO-Artifacts-Skill]]. |
-| `omnirank fix` *(CLI preview; now `prescribe`, unreleased)* | **Shipped** | Resolves a finding's URL to its source file and prints the diff it would apply for the four `mechanical` findings. **Writes nothing** — there is no `--write` flag. See [[Fix-Preview]]. |
+| `omnirank fix` *(CLI preview; now `prescribe` in v0.5.0)* | **Shipped** | Resolves a finding's URL to its source file and prints the diff it would apply for the four `mechanical` findings. **Writes nothing** — there is no `--write` flag. See [[Fix-Preview]]. |
 
 That is the entire shipped surface of v0.4.0. `fix` is a CLI subcommand of the `audit`
 skill's package, not a third registered Claude Code skill — `.claude-plugin/plugin.json`

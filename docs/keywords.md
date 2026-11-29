@@ -1,6 +1,6 @@
 # Keywords (`omnirank keywords`)
 
-Unreleased (newer than v0.4.0). A first-party keyword engine: it works only on **your own**
+New in v0.5.0. A first-party keyword engine: it works only on **your own**
 Search Console data. It never fetches a SERP, never calls a paid keyword index and never
 invents a number.
 

@@ -1,6 +1,6 @@
 # Fix preview (`omnirank prescribe`)
 
-> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than release 0.4.0); `audit` and `fix` are the only names in the 0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr. Recorded terminal output below was captured under the old names (`audit`/`fix`).
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new in 0.5.0; `audit` and `fix` were the only names up to 0.4.0. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr. Recorded terminal output below was captured under the old names (`audit`/`fix`).
 
 `omnirank prescribe` answers the question every other SEO tool cannot: **which file is
 wrong?** It runs an audit, resolves each finding's URL to a source file, and prints
@@ -12,8 +12,8 @@ with an explanation rather than silently doing nothing.
 To write these fixes, use [`omnirank apply`](apply.md): it runs the same fix plan, is a
 dry run by default, and writes only behind `--write`, with the write guarantees from
 `docs/research/2026-08-04-automation-architecture.md` §2.5 (hash-checked patches, atomic
-all-or-nothing writes, a journal and `omnirank undo`). `apply` is unreleased (newer than
-0.4.0). `prescribe` stays preview-only; `omnirank fix` remains its deprecated alias.
+all-or-nothing writes, a journal and `omnirank undo`). `apply` is new in
+0.5.0. `prescribe` stays preview-only; `omnirank fix` remains its deprecated alias.
 
 ```bash
 omnirank prescribe https://example.com --root .
@@ -91,7 +91,7 @@ Detection reads files on disk and reports what decided it:
 
 Recognised: `next-app-router`, `next-pages-router`, `astro`, `nuxt`, `sveltekit`,
 `hugo`, `jekyll`, `eleventy`, `wordpress`, `static`, and `unknown`. Locators exist for
-`next-app-router`, `static`, `jekyll`, `hugo` and (unreleased) `astro` static routes under
+`next-app-router`, `static`, `jekyll`, `hugo` and (v0.5.0) `astro` static routes under
 `src/pages/`; every other framework reports
 locator confidence `none`, which demotes its findings to `display-only`. That is
 honest rather than helpful, and it is deliberate: a bespoke project is the common

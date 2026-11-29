@@ -1,6 +1,6 @@
 # Google Search Console connector (`omnirank connect gsc`)
 
-Unreleased. Read [README.md](README.md) first for the safety rules (dry-run writes, `y/N`,
+New in v0.5.0. Read [README.md](README.md) first for the safety rules (dry-run writes, `y/N`,
 non-interactive refusal, the action log, redaction, where credentials may live) and
 [google-cloud.md](google-cloud.md) for setting up credentials.
 

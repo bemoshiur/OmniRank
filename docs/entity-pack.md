@@ -5,7 +5,7 @@ omnirank pack entity --root ./site
 omnirank pack entity --root ./site --backlinks links.csv --outreach-csv   # CSV only
 ```
 
-Unreleased. Reads HTML/markdown pages and `omnirank.config.json` under `--root`. Offline,
+New in v0.5.0. Reads HTML/markdown pages and `omnirank.config.json` under `--root`. Offline,
 read-only, **no live lookups**. Everything is `[correlational]`; nothing promises rankings or
 AI citations.
 

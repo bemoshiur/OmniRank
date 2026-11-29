@@ -10,7 +10,7 @@ omnirank mcp --root . --allow-private-network   # local development only: allow 
 omnirank mcp --root . --timeout 60              # per-call limit in seconds (default 120)
 ```
 
-Unreleased. Implemented with the Python standard library (no `mcp` package). Tested with a
+New in v0.5.0. Implemented with the Python standard library (no `mcp` package). Tested with a
 scripted client over subprocess pipes and in-process; **it has not been tried with a real
 MCP client** (Claude Code, Codex or Gemini CLI). The client snippets at the end are
 unverified examples.
