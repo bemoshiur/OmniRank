@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>State of GEO: open benchmark method</title>
+<meta name="description" content="Method for the planned State of GEO benchmark: opt-in sweeps, a stated sampling frame, bias disclosure and a CC BY licence. Dataset not yet collected.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://bemoshiur.github.io/OmniRank/state-of-geo.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="State of GEO: open benchmark method">
+<meta property="og:description" content="Method for the planned State of GEO benchmark: opt-in sweeps, a stated sampling frame, bias disclosure and a CC BY licence. Dataset not yet collected.">
+<meta property="og:url" content="https://bemoshiur.github.io/OmniRank/state-of-geo.html">
+<meta property="og:image" content="https://bemoshiur.github.io/OmniRank/assets/og.png">
+<link rel="stylesheet" href="assets/style.css">
+<!-- omnirank:jsonld:start -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "name": "OmniRank",
+      "url": "https://bemoshiur.github.io/OmniRank",
+      "@id": "https://bemoshiur.github.io/OmniRank/#organization",
+      "sameAs": [
+        "https://github.com/bemoshiur/OmniRank"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "name": "OmniRank",
+      "url": "https://bemoshiur.github.io/OmniRank",
+      "@id": "https://bemoshiur.github.io/OmniRank/#website",
+      "publisher": {
+        "@id": "https://bemoshiur.github.io/OmniRank/#organization"
+      }
+    },
+    {
+      "@type": "WebPage",
+      "url": "https://bemoshiur.github.io/OmniRank/state-of-geo.html",
+      "@id": "https://bemoshiur.github.io/OmniRank/state-of-geo.html#webpage",
+      "name": "State of GEO: open benchmark method",
+      "description": "Method for the planned State of GEO benchmark: opt-in sweeps, a stated sampling frame, bias disclosure and a CC BY licence. Dataset not yet collected.",
+      "inLanguage": "en",
+      "isPartOf": {
+        "@id": "https://bemoshiur.github.io/OmniRank/#website"
+      }
+    }
+  ]
+}
+</script>
+<!-- omnirank:jsonld:end -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+<a class="brand" href="index.html">OmniRank</a>
+<nav aria-label="Site"><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="seo-for-claude-code.html">SEO for Claude Code</a></li>
+<li><a href="schema-org-generator.html">Schema.org generator</a></li>
+<li><a href="aeo-checklist.html">AEO checklist</a></li>
+<li><a href="evidence-and-limits.html">Evidence and limits</a></li>
+<li><a href="comparison.html">Comparison</a></li>
+<li><a href="cost-comparison.html">Cost comparison</a></li>
+<li><a href="state-of-geo.html" aria-current="page">State of GEO</a></li>
+<li><a href="faq.html">FAQ</a></li>
+</ul></nav>
+</header>
+<main id="main">
+<h1>State of GEO: method for an open benchmark</h1>
+<div class="answer-block">State of GEO is a planned open benchmark of how ready sites are for search and answer engines. The method is written down first: opt-in sweeps, a stated sampling frame, disclosed selection bias and a CC BY licence. The dataset is not yet collected, so this page publishes no figures and makes no claims.</div>
+<h2>Status</h2>
+<p><strong>Dataset not yet collected.</strong> There are no results, no medians and no rankings of sites on this page. The aggregation script and its tests exist; the data does not.</p>
+<h2>Method in brief</h2>
+<ul>
+<li><strong>Opt-in only.</strong> A site enters the dataset only if its owner agrees. A sweep result without a recorded opt-in is excluded and counted.</li>
+<li><strong>Sampling frame.</strong> Sites that volunteer. It is not a random sample of the web.</li>
+<li><strong>Selection bias.</strong> Owners who opt in are likely to care about readiness, so scores will probably run higher than for the web at large. Results describe participants, not the web.</li>
+<li><strong>Same tool, same version.</strong> Every site is swept with one recorded OmniRank version, and scores from different versions are never mixed.</li>
+<li><strong>Privacy.</strong> A hostname is published only with explicit permission; otherwise rows carry a sequential identifier.</li>
+<li><strong>Licence.</strong> The dataset and summary tables are released under CC BY 4.0.</li>
+<li><strong>Sample size.</strong> The target is 500 or more sites. Below that, the output is labelled a pilot.</li>
+</ul>
+<h2>Dataset format</h2>
+<p>One CSV and one JSON file with one row per site: identifier, optional host, category, overall and per-layer scores, error, warning and info counts, and one column per finding id. A summary table lists the share of sites with each finding. The full methodology and column list are in the repository under <code>docs/state-of-geo/</code>.</p>
+<p>The aggregation script is <code>scripts/state-of-geo/aggregate.py</code>. It is deterministic and has a hand-computed test fixture.</p>
+<h2>Common questions</h2>
+<dl>
+<dt>Where is the data?</dt>
+<dd>It does not exist yet. No sites have been collected, and nothing on this page should be read as a finding.</dd>
+<dt>Can I submit my site?</dt>
+<dd>Not yet. A submission process will be documented in the repository when collection opens.</dd>
+<dt>Will it rank sites?</dt>
+<dd>No. It publishes aggregate prevalence of findings, not a league table, and no site is named without permission.</dd>
+</dl>
+</main>
+<footer class="site">
+<p>OmniRank is open source: code under the MIT licence, documentation under CC BY 4.0. Source and issues: <a href="https://github.com/bemoshiur/OmniRank">the OmniRank repository on GitHub</a>. This site is static HTML and CSS with no scripts, no trackers and no external assets.</p>
+</footer>
+</body>
+</html>

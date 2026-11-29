@@ -1,0 +1,81 @@
+"""Docs that ship with the Pages task: the launch checklist, the State-of-GEO method and the
+integration notes. They must stay honest: nothing is pre-checked, no data is claimed."""
+from __future__ import annotations
+
+import re
+
+from tests._site_support import ROOT, load_script
+
+DOCS = ROOT / "docs"
+agg = load_script("scripts/state-of-geo/aggregate.py", "geo_aggregate_for_docs")
+
+
+def _lines(path):
+    return path.read_text(encoding="utf-8").splitlines()
+
+
+def test_launch_checklist_has_every_item_unchecked_and_not_done():
+    lines = _lines(DOCS / "launch-checklist.md")
+    items = [ln for ln in lines if re.match(r"\s*- \[[ xX]\]", ln)]
+    assert len(items) >= 25
+    for ln in items:
+        assert re.match(r"\s*- \[ \]", ln), f"pre-checked item: {ln}"
+        assert "NOT DONE" in ln, f"item without NOT DONE: {ln}"
+
+
+def test_launch_checklist_covers_the_spec_section_14_off_repo_items():
+    text = (DOCS / "launch-checklist.md").read_text(encoding="utf-8")
+    for needle in ("PyPI", "GitHub Marketplace", "MCP", "awesome", "Show HN", "Reddit",
+                   "Product Hunt", "dev.to", "Hashnode", "Medium", "LinkedIn", "Bengali",
+                   "YouTube", "Bangladesh", "48-hour", "48 h", "sameAs", "Discussions",
+                   "State of GEO"):
+        assert needle in text, needle
+
+
+def test_launch_checklist_forbids_fake_engagement_and_prewritten_copy():
+    text = (DOCS / "launch-checklist.md").read_text(encoding="utf-8").lower()
+    for needle in ("no fake stars", "purchased engagement", "sock-puppet", "no spam"):
+        assert needle in text, needle
+    assert "no pre-written post copy" in text
+
+
+def test_launch_checklist_links_only_verified_rule_pages():
+    text = (DOCS / "launch-checklist.md").read_text(encoding="utf-8")
+    urls = set(re.findall(r"https?://[^\s)>\]`]+", text))
+    allowed = {
+        "https://news.ycombinator.com/showhn.html",
+        ("https://docs.github.com/en/actions/sharing-automations/creating-actions/"
+         "publishing-actions-in-github-marketplace"),
+        "https://packaging.python.org/en/latest/tutorials/packaging-projects/",
+        "https://help.producthunt.com/en/collections/19793093-launch-guide",
+        "https://github.com/bemoshiur/OmniRank",
+        "https://bemoshiur.github.io/OmniRank/",
+    }
+    assert urls <= allowed, urls - allowed
+
+
+def test_state_of_geo_docs_state_the_method_and_that_no_data_exists():
+    base = DOCS / "state-of-geo"
+    text = "\n".join(p.read_text(encoding="utf-8") for p in sorted(base.glob("*.md")))
+    low = text.lower()
+    for needle in ("sampling frame", "opt-in", "selection bias", "cc by 4.0",
+                   "dataset not yet collected", "dataset schema", "500", "manifest.json",
+                   "aggregate.py", "cost_comparison.py", "not measured yet"):
+        assert needle in low, needle
+    assert not re.search(r"\b\d+(\.\d+)?\s?% of (sites|websites)", low)
+
+
+def test_state_of_geo_schema_doc_lists_every_dataset_column():
+    text = (DOCS / "state-of-geo" / "dataset-schema.md").read_text(encoding="utf-8")
+    cols, _ = agg.dataset_rows([])
+    for col in cols:
+        if not col.startswith("f."):
+            assert f"`{col}`" in text, col
+    assert "`f.<finding id>`" in text
+
+
+def test_integration_notes_have_the_three_sections():
+    text = (DOCS / "integration" / "pages.md").read_text(encoding="utf-8")
+    for needle in ("CHANGELOG", "README", "ROADMAP", "AGENTS.md", "CLI registration"):
+        assert needle in text, needle
+    assert "UNVERIFIED" in text

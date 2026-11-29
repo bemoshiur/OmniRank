@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OmniRank: open-source SEO, AEO and GEO workbench</title>
+<meta name="description" content="Open-source CLI that sweeps a site for SEO, AEO and GEO readiness, generates sourced schema.org JSON-LD, previews fixes and gates CI. MIT licensed.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://bemoshiur.github.io/OmniRank/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OmniRank: open-source SEO, AEO and GEO workbench">
+<meta property="og:description" content="Open-source CLI that sweeps a site for SEO, AEO and GEO readiness, generates sourced schema.org JSON-LD, previews fixes and gates CI. MIT licensed.">
+<meta property="og:url" content="https://bemoshiur.github.io/OmniRank/">
+<meta property="og:image" content="https://bemoshiur.github.io/OmniRank/assets/og.png">
+<link rel="stylesheet" href="assets/style.css">
+<!-- omnirank:jsonld:start -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "name": "OmniRank",
+      "url": "https://bemoshiur.github.io/OmniRank",
+      "@id": "https://bemoshiur.github.io/OmniRank/#organization",
+      "sameAs": [
+        "https://github.com/bemoshiur/OmniRank"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "name": "OmniRank",
+      "url": "https://bemoshiur.github.io/OmniRank",
+      "@id": "https://bemoshiur.github.io/OmniRank/#website",
+      "publisher": {
+        "@id": "https://bemoshiur.github.io/OmniRank/#organization"
+      }
+    }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://bemoshiur.github.io/OmniRank/#softwareapplication",
+      "name": "OmniRank: open-source SEO, AEO and GEO workbench for your repo",
+      "description": "Open-source CLI that sweeps a site for SEO, AEO and GEO readiness, generates sourced schema.org JSON-LD, previews fixes and gates CI. MIT licensed.",
+      "image": [
+        "https://bemoshiur.github.io/OmniRank/assets/og.png"
+      ],
+      "url": "https://bemoshiur.github.io/OmniRank/",
+      "applicationCategory": "DeveloperApplication",
+      "softwareVersion": "0.4.0",
+      "downloadUrl": "https://github.com/bemoshiur/OmniRank",
+      "license": "https://opensource.org/licenses/MIT"
+    }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareSourceCode",
+      "@id": "https://bemoshiur.github.io/OmniRank/#softwaresourcecode",
+      "name": "OmniRank: open-source SEO, AEO and GEO workbench for your repo",
+      "description": "Open-source CLI that sweeps a site for SEO, AEO and GEO readiness, generates sourced schema.org JSON-LD, previews fixes and gates CI. MIT licensed.",
+      "codeRepository": "https://github.com/bemoshiur/OmniRank",
+      "programmingLanguage": "Python",
+      "license": "https://opensource.org/licenses/MIT",
+      "version": "0.4.0"
+    }
+  ]
+}
+</script>
+<!-- omnirank:jsonld:end -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+<a class="brand" href="index.html">OmniRank</a>
+<nav aria-label="Site"><ul>
+<li><a href="index.html" aria-current="page">Home</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="seo-for-claude-code.html">SEO for Claude Code</a></li>
+<li><a href="schema-org-generator.html">Schema.org generator</a></li>
+<li><a href="aeo-checklist.html">AEO checklist</a></li>
+<li><a href="evidence-and-limits.html">Evidence and limits</a></li>
+<li><a href="comparison.html">Comparison</a></li>
+<li><a href="cost-comparison.html">Cost comparison</a></li>
+<li><a href="state-of-geo.html">State of GEO</a></li>
+<li><a href="faq.html">FAQ</a></li>
+</ul></nav>
+</header>
+<main id="main">
+<h1>OmniRank: open-source SEO, AEO and GEO workbench for your repo</h1>
+<div class="answer-block">OmniRank is a free, MIT-licensed command-line tool and agent skill that scans a site against SEO, answer-engine and generative-engine checks, generates schema.org JSON-LD only from facts it can source, previews the source-file fixes as diffs, and can fail your CI when readiness regresses. It promises no ranking and no AI citation.</div>
+<h2>What it does</h2>
+<p>OmniRank reads the HTML your site really serves and reports what is wrong, where, and how to fix it. Each finding carries an observed value, an expected value and a fix, so a person or an agent can act on it without guessing.</p>
+<ul>
+<li><strong>Sweep.</strong> <code>omnirank sweep</code> scores SEO, AEO, GEO, performance and security gates and can exit non-zero to gate a build. See the <a href="commands.html">command reference</a>.</li>
+<li><strong>Prescribe and apply.</strong> <code>prescribe</code> shows the diffs it could make; <code>apply</code> is a dry run unless you pass <code>--write</code>, journals every change, and <code>undo</code> restores it.</li>
+<li><strong>Schema.org.</strong> <code>omnirank schema generate</code> builds JSON-LD where every value has a recorded source. Missing facts become reported gaps, never invented values. See the <a href="schema-org-generator.html">generator page</a>.</li>
+<li><strong>AEO.</strong> <code>omnirank aeo</code> checks a page against twelve on-page rules. See the <a href="aeo-checklist.html">AEO checklist</a>.</li>
+<li><strong>Connect and track.</strong> Read-only connectors for Search Console, GA4, Bing Webmaster and IndexNow, plus bring-your-own-key sampling of AI answers.</li>
+</ul>
+<h2>What it does not do</h2>
+<p>It does not sell data, and it has no backlink index or keyword database. It makes no promise of rank, traffic or AI citation. Read <a href="evidence-and-limits.html">evidence and limits</a> before you rely on any score.</p>
+<h2>Get started</h2>
+<p>OmniRank is not published to PyPI yet, so install it from git. The <a href="install.html">install page</a> has the steps and the first command to run.</p>
+<pre><code>pip install &quot;git+https://github.com/bemoshiur/OmniRank.git#subdirectory=scripts/py&quot;</code></pre>
+<div class="note"><p><strong>Status of this site.</strong> These pages are written to be published at <code>https://bemoshiur.github.io/OmniRank/</code>. Whether GitHub Pages is enabled for the repository is UNVERIFIED: this site was built and scored locally, not observed live.</p></div>
+<h2>Common questions</h2>
+<dl>
+<dt>Is OmniRank free?</dt>
+<dd>Yes. The code is MIT licensed and the documentation is CC BY 4.0. There is no paid tier. Some optional features call third-party APIs with your own keys, and those providers bill you directly.</dd>
+<dt>Does it guarantee rankings or AI citations?</dt>
+<dd>No. Nothing here promises a rank, traffic or that an AI engine will cite you. Each check is tagged with how strong its evidence is.</dd>
+<dt>Which AI agents does it work with?</dt>
+<dd>It is a command-line tool, so any agent that can run shell commands can use it. The repository also ships a Claude Code plugin manifest, <code>AGENTS.md</code> and <code>GEMINI.md</code> files, and a read-only MCP server. The MCP server has not been tried with a real MCP client yet.</dd>
+</dl>
+</main>
+<footer class="site">
+<p>OmniRank is open source: code under the MIT licence, documentation under CC BY 4.0. Source and issues: <a href="https://github.com/bemoshiur/OmniRank">the OmniRank repository on GitHub</a>. This site is static HTML and CSS with no scripts, no trackers and no external assets.</p>
+</footer>
+</body>
+</html>
