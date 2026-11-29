@@ -77,7 +77,7 @@ def test_regex_timeouts_are_reported_per_page():
     pages = {"/robots.txt": (200, {}, "User-agent: *\nAllow: /\n"),
              "/": (200, HTML, "<p>" + "a" * 40 + "!</p>")}
     ex = [parse_extractor("bad=regex:(a+)+$")]
-    report = build_report(_run(SiteTransport(pages), extractors=ex, regex_budget=0.5))
+    report = build_report(_run(SiteTransport(pages), extractors=ex, extract_budget=0.5))
     assert report["pages"][0]["extract"]["bad"] is None
     assert report["pages"][0]["extract_errors"] == {"bad": "timeout"}
 
@@ -125,7 +125,7 @@ def test_playwright_missing_gives_install_guidance(monkeypatch):
     import importlib.util
     monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
     with pytest.raises(RenderUnavailable, match="pip install playwright"):
-        playwright_renderer(EgressPolicy(resolver=public_resolver))
+        playwright_renderer()
 
 
 # --- exports ------------------------------------------------------------------------------
