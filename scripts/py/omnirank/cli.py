@@ -594,6 +594,8 @@ def _build_parser() -> argparse.ArgumentParser:
     add_connect_parsers(sub)
     from .track.runner import add_parsers as add_track_parsers
     add_track_parsers(sub)
+    from .mcp_server import add_parser as add_mcp_parser
+    add_mcp_parser(sub)
     return parser
 
 
@@ -636,6 +638,11 @@ def main(argv: list[str] | None = None) -> int:
         from .track.runner import run_track
 
         return run_track(args)
+
+    if args.command == "mcp":
+        from .mcp_server import run_cli
+
+        return run_cli(args)
 
     if args.command == "pack":
         from .packs.runner import run_blog_pack, run_product_pack

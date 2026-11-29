@@ -297,9 +297,36 @@ All notable changes to this project are documented here. The format follows
 - `ApiClient` can send a credential in a named request header (`header_credential`) with
   fixed `extra_headers`; header names and values are validated, and the option requires a
   host allow-list.
+- `omnirank mcp [--root DIR] [--allow-private-network] [--timeout SECONDS]`: a read-only
+  MCP server over stdio, written with the standard library (no `mcp` package). See
+  [docs/mcp.md](docs/mcp.md).
+  - Tools (a fixed allow-list): `sweep`, `prescribe`, `apply_preview` (always a dry run; no
+    write parameter exists), `schema_generate`, `schema_validate`, `schema_list`, `aeo`,
+    `pack_blog`, `pack_product`, `doctor` (offline, presence-only: never reads a credential
+    file, the token cache or the keychain), `track_estimate` (never sends, needs no key) and
+    `naver_check` (confinement always on). `apply --write`, `undo`, `geo`, every `connect`
+    command and real `track` runs are not exposed; an unknown tool name is an error and is
+    never run.
+  - Protocol checked on 2026-11-29 against the `2026-07-28` specification and the
+    `2025-11-25` lifecycle: legacy `initialize` handshake (version negotiation) and modern
+    per-request `_meta` (`server/discover`, `resultType`, `-32022` for an unknown version);
+    `ping`, `tools/list`, `tools/call`; batches refused; notifications never answered.
+  - Arguments are validated by the server against each tool's JSON Schema (unknown keys,
+    strict types, size caps). Paths are confined to `--root` (no absolute, `..`, backslash,
+    drive, NUL, symlink or credential-file paths). URLs must be http(s) without userinfo, and
+    private, loopback, link-local (incl. 169.254.169.254), CGNAT, ULA and `localhost`/
+    `*.internal` targets and non-canonical numeric hosts are refused unless
+    `--allow-private-network`; the same check guards every request a tool makes and runs
+    again at connect time on the dialled address.
+  - Stdout carries protocol messages only (fd 1 is pointed at stderr while serving; tool
+    output is captured); logs go to stderr. 1 MiB message cap with resync, per-call timeout,
+    output truncation with a marker, control characters stripped and `redact()` applied to
+    all output. Tested with a scripted client over pipes; not tried with a real MCP client.
+- `python -m omnirank` runs the CLI.
 
 ### Changed
 
+- The blog pack's read-only git calls set `core.fsmonitor=false` (as `apply` already did).
 - `schema generate --page` and `schema validate <url>` now exit 2, not 1, when the page cannot
   be fetched (1 stays "required gaps remain" / "invalid"), matching `aeo`. `aeo` now names the
   fetch error instead of printing "status 0".

@@ -466,6 +466,21 @@ user-panel data. A real run always prints a cost estimate from a dated pricing t
 Tested against mocked responses only; no real-account run yet. See
 [docs/track.md](docs/track.md).
 
+## Let an AI agent call OmniRank (MCP)
+
+```bash
+omnirank mcp --root /path/to/project    # read-only MCP server over stdio
+```
+
+Unreleased. A stdlib-only MCP server exposing read-only tools: `sweep`, `prescribe`,
+`apply_preview` (always a dry run), `schema_generate`, `schema_validate`, `schema_list`,
+`aeo`, `pack_blog`, `pack_product`, an offline presence-only `doctor`, `track_estimate`
+(never spends) and `naver_check`. It cannot write files, undo, log in, call the connectors
+or run paid tracking. Paths are confined to `--root`; URLs to private, loopback and metadata
+addresses are refused (`--allow-private-network` for local development). Tested with a
+scripted client only, not with a real MCP client; the client setup snippets in
+[docs/mcp.md](docs/mcp.md) are unverified examples.
+
 ## Use OmniRank as a CI gate
 
 `omnirank sweep --fail-on <gates>` exits `1` when a named gate has an error-severity
@@ -675,6 +690,7 @@ applicable, and every command shown was actually run (recorded terminal output w
 | [connect/bing.md](docs/connect/bing.md) | `omnirank connect bing`: Bing Webmaster stats and quota-aware submission |
 | [connect/indexnow.md](docs/connect/indexnow.md) | `omnirank connect indexnow`: key file and changed-URL submission |
 | [track.md](docs/track.md) | `omnirank track` and `track ai`: Search Console deltas; BYOK AI-answer tracking with a cost estimate and a spending ceiling |
+| [mcp.md](docs/mcp.md) | `omnirank mcp`: the read-only MCP server, its allow-listed tools, path and URL rules, protocol notes, unverified client snippets |
 | [geo-artifacts-guide.md](docs/geo-artifacts-guide.md) | Generating the three GEO artifacts and the OpenNext/CloudFront 403 trap |
 | [ci-integration.md](docs/ci-integration.md) | GitHub Actions, GitLab CI, shell examples, and choosing `--fail-on` gates |
 | [claude-code-setup.md](docs/claude-code-setup.md) | Installing as a Claude Code plugin and the real trigger phrases per skill |
