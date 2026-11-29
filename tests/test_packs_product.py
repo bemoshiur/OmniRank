@@ -413,22 +413,22 @@ def test_comparison_page_without_tradeoffs_gets_advice(report, tmp_path):
 # --- crawler policy ----------------------------------------------------------------------------------------
 
 
-def test_crawler_table_is_small_labelled_and_marks_everything_unverified():
-    assert 8 <= len(CRAWLERS) <= 14                          # minimal on purpose
-    assert TABLE_CHECKED_ON is None                          # built offline: never claimed as checked
+def test_crawler_table_is_dated_and_each_entry_states_whether_it_was_verified():
+    assert TABLE_CHECKED_ON == "2026-11-29"                  # the dated taxonomy (data/ai_crawlers.json)
     seen = set()
     for c in CRAWLERS:
         assert c.source.startswith("https://")
         assert c.category in CATEGORIES
-        assert c.verified is False and c.checked_on is None
+        assert (c.checked_on is not None) is c.verified      # verified <=> dated
         assert c.token not in seen
         seen.add(c.token)
     assert {c.category for c in CRAWLERS} == {"training", "search", "user"}
+    assert any(not c.verified for c in CRAWLERS)             # at least one entry is still unverified
 
 
 def test_report_shows_the_tradeoff_for_every_category_and_recommends_nothing(report):
     cr = report.crawlers
-    assert cr["table_verified"] is False and cr["table_checked_on"] is None
+    assert cr["table_verified"] is False and cr["table_checked_on"] == "2026-11-29"
     assert {c["id"] for c in cr["categories"]} == {"training", "search", "user"}
     for c in cr["categories"]:
         assert c["if_allowed"] and c["if_blocked"] and c["caveats"]
@@ -443,7 +443,7 @@ def test_report_shows_the_tradeoff_for_every_category_and_recommends_nothing(rep
 def test_robots_state_is_reported_per_token(report):
     states = {t["token"]: t["state"] for c in report.crawlers["categories"] for t in c["tokens"]}
     assert states["GPTBot"] == "explicit group; site root blocked"
-    assert states["ClaudeBot"] == "explicit group; site root allowed"
+    assert states["ClaudeBot"] == "explicit group; site root allowed (some paths disallowed)"
     assert states["ChatGPT-User"] == "no explicit group (follows *); site root allowed"
     assert report.crawlers["robots_file"] == "robots.txt"
 

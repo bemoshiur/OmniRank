@@ -75,7 +75,7 @@ unaffected by either flag: it always holds every finding individually.
 |---|---|---|
 | SEO | Googlebot, Bingbot | Crawlable, canonical, correctly sized metadata, valid structured data, and no self-contradictions between what the site submits and what it forbids |
 | AEO | AI Overviews, Copilot, voice assistants | A short, liftable, factual answer near the top of the page, sized for the page's script |
-| GEO | ChatGPT, Claude, Perplexity, Gemini | Machine-ingestible ground truth (`llms.txt`, `facts.json`) plus explicit permission to cite |
+| GEO | ChatGPT, Claude, Perplexity, Gemini | Machine-ingestible ground truth (`llms.txt` [experimental], `facts.json`) plus explicit permission to cite |
 | perf | Every crawler and user agent | Fast full response time, reasonable HTML weight, compression, and no excess render-blocking `<head>` scripts — derived from one HTTP response, no browser involved |
 | security | Browsers rendering the page | No mixed content and an http→https redirect (the two that break crawling/rendering); response headers reported as inventory, never graded — **new in v0.4.0**, see [[Security-Layer]] |
 
@@ -140,18 +140,19 @@ silently** — see `lang` under [On-page gates](#on-page-gates-new-in-v040) belo
 
 | Gate | Rule | Severity |
 |---|---|---|
-| `llms-txt` | `/llms.txt` returns HTTP 200 | error |
-| `llms-full` | `/llms-full.txt` returns HTTP 200 | error |
+| `llms-txt` | `/llms.txt` returns HTTP 200 — [experimental], informational: never costs score or fails a build | info |
+| `llms-full` | `/llms-full.txt` returns HTTP 200 — [experimental], informational: never costs score or fails a build | info |
 | `facts-json` | `/facts.json` returns HTTP 200 **and** parses as JSON | error |
-| `ai-allowlist` | `/robots.txt` does not `Disallow: /` any of the AI crawler user-agents OmniRank checks | error |
-| `citation-licence` | `/llms.txt` contains a licence or attribution statement | warning |
+| `ai-allowlist` | `/robots.txt` does not `Disallow: /` any of the AI crawler user-agents OmniRank checks — informational: a deliberate block is a legitimate choice; see `crawler-policy` | info |
+| `citation-licence` | `/llms.txt` contains a licence or attribution statement — [experimental], informational: never costs score or fails a build | info |
+| `crawler-policy` | Informational: what `robots.txt` does per AI-crawler category (training / search / user-triggered fetch). Only if `crawlerPolicy` is set in config: whether it matches your stated choice (a mismatch is a warning). Never recommends allowing or blocking; see [crawler-policy.md](../crawler-policy.md) | info (warning only for a configured mismatch) |
 
 **Finding ids are derived from the artifact's filename with its extension stripped, not
 from the gate name.** Match on `id`, not `gate`, when you need a specific check:
 
 | Path | Gate | Missing-artifact id | Distinguishable 403 id |
 |---|---|---|---|
-| `llms.txt` | `llms-txt` | `geo.llms.missing` | *(none — a 403 here also reports as `geo.llms.missing`)* |
+| `llms.txt` [experimental] | `llms-txt` | `geo.llms.missing` | *(none — a 403 here also reports as `geo.llms.missing`)* |
 | `llms-full.txt` | `llms-full` | `geo.llms-full.missing` | `geo.llms-full.forbidden` |
 | `facts.json` | `facts-json` | `geo.facts.missing` | `geo.facts.forbidden` |
 
@@ -425,7 +426,7 @@ layer never ran.
 ```
 $ python3 -m omnirank.cli audit https://example.com/nope-xyz
 OmniRank 0.4.0 — https://example.com/nope-xyz
-  overall 70/100  geo 47  security 67  seo 96
+  overall 76/100  geo 67  security 67  seo 96
   1 URLs checked · 7 findings in 7 groups
 
   NOT EVALUATED (7 gate(s) across 2 target(s) — see the JSON report for the reason enum)
@@ -448,7 +449,7 @@ v0.4.0:
 
 ```
 OmniRank 0.4.0 — https://example.com
-  overall 74/100  aeo 71  geo 47  perf 100  security 67  seo 88
+  overall 78/100  aeo 71  geo 67  perf 100  security 67  seo 88
   1 URLs checked · 17 findings in 17 groups
 ```
 
@@ -459,16 +460,17 @@ OmniRank 0.4.0 — https://example.com
 - `aeo 71`: missing answer block (error) and fewer than 3 FAQ pairs (warning) — two
   distinct gates, `13` cost, over `aeo`'s 3-gate surface (denominator `45`):
   `(100*13 + 22) // 45 = 29`, `100 - 29 = 71`.
-- `geo 47`: `llms.txt`, `llms-full.txt`, `facts.json`, and `robots.txt` all 404 — four
-  distinct gates, `40` cost, over `geo`'s 5-gate surface (denominator `75`):
-  `(100*40 + 37) // 75 = 53`, `100 - 53 = 47`.
+- `geo 67`: `facts.json` 404s — one error, cost `10`, over `geo`'s 2-gate scoring surface
+  (`facts-json`, `crawler-policy`; denominator `30`): `(100*10 + 15) // 30 = 33`,
+  `100 - 33 = 67`. A missing `llms.txt` / `llms-full.txt` ([experimental]) or `robots.txt`
+  is `info` and costs nothing.
 - `perf 100`: a small response with no render-blocking scripts and a fast full-response
   time — zero findings, `100 - 0 = 100`.
 - `security 67`: one error, `security.https-redirect.missing` — `min(GATE_CAP, 10) = 10`
   cost, over `security`'s 2-gate surface (denominator `30`): `(100*10 + 15) // 30 = 33`,
   `100 - 33 = 67`. The four header-missing findings are all `info` and change nothing.
-- `overall 74`: the average is over **five** layers, not four —
-  `(88 + 71 + 47 + 100 + 67) // 5 = 373 // 5 = 74`.
+- `overall 78`: the average is over **five** layers, not four —
+  `(88 + 71 + 67 + 100 + 67) // 5 = 393 // 5 = 78`.
 
 Work the list by fixing every `[FAIL]` (error) before any `[WARN]` (warning) — errors
 carry roughly 3x the score weight of warnings per gate, and reference `id`, not just

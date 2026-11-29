@@ -28,7 +28,7 @@ though nothing computes from them — but do not expect it to *change behaviour*
 
 | Field | Type | Required | Default | Status | Description |
 |---|---|---|---|---|---|
-| `name` | string (min length 1) | yes | — | Consumed | Site/brand display name. Used as the `llms.txt` / `llms-full.txt` header and `facts.json`'s `name`. |
+| `name` | string (min length 1) | yes | — | Consumed | Site/brand display name. Used as the `llms.txt` [experimental] / `llms-full.txt` header and `facts.json`'s `name`. |
 | `legalName` | string | no | — | Consumed | Registered legal entity name. Adds a "Published by ..." line to `llms.txt`, and is the fallback `attribution` in the citation licence when `geo.attribution` is unset. |
 | `url` | string (`uri`, must match `^https?://`) | yes | — | Consumed | Site root. A trailing slash is stripped automatically. |
 | `entityType` | enum: `Organization`, `LocalBusiness`, `ProfessionalService`, `NewsMediaOrganization`, `SoftwareApplication`, `EducationalOrganization`, `MedicalOrganization` | yes | — | Consumed (partial) | Passed through into `facts.json`'s `entityType` field. **It does not yet drive JSON-LD emission** — schema.org markup generation by entity type is the job of the unshipped `aeo-onpage` skill (roadmap, not in v0.2.0). |
@@ -235,7 +235,7 @@ Type: object, free-form string map. **Status: Schema-only** — validated, not r
 
 `failOn`'s allowed values (the full 28-name gate enum): `h1`, `canonical`,
 `title-length`, `description-length`, `hreflang`, `og`, `image-dims`, `answer-block`,
-`faq`, `speakable`, `llms-txt`, `llms-full`, `facts-json`, `ai-allowlist`,
+`faq`, `speakable`, `llms-txt` [experimental], `llms-full`, `facts-json`, `ai-allowlist`,
 `citation-licence`, `sitemap-health`, `lastmod-inflation`, `schema`,
 `schema-fabrication`, `duplicate-title`, `duplicate-description`, `noindex-in-sitemap`,
 `canonical-cluster`, `hreflang-reciprocity`, `response-time`, `page-weight`,
@@ -430,4 +430,4 @@ clean result here means the CLI will accept the file.
 - [Getting started](getting-started.md) — install and run your first audit
 - [audit-guide.md](audit-guide.md) — every gate `audit.failOn` can reference
 - [geo-artifacts-guide.md](geo-artifacts-guide.md) — how `geo`, `nap`, `identifiers`,
-  `sameAs`, and `statistics` become `llms.txt` / `llms-full.txt` / `facts.json`
+  `sameAs`, and `statistics` become `llms.txt` [experimental] / `llms-full.txt` / `facts.json`

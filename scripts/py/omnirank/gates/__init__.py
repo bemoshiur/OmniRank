@@ -10,7 +10,8 @@ with defaults, so every pre-existing single-page call site keeps working unchang
 `bands.resolve_band` for how one is picked per page.
 
 `geo` instead exposes `run(client: httpx.Client, site_url: str) -> list[Finding]` —
-it fetches llms.txt, llms-full.txt, facts.json and robots.txt itself rather than
+it fetches llms.txt and llms-full.txt (both [experimental], info-only), facts.json and
+robots.txt itself rather than
 scoring HTML the caller already has.
 
 `site` exposes `run(pages: list[PageData], sitemap_urls: list[str] | None = None) ->

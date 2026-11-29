@@ -124,6 +124,16 @@
         "priorityUrls": { "type": "string" }
       }
     },
+    "crawlerPolicy": {
+      "type": "object",
+      "description": "Your own per-category choice for AI crawlers. OmniRank never picks one for you: when set, `omnirank sweep` reports whether robots.txt matches it (a mismatch is a warning-level finding only for a category you set). `omnirank sweep --crawler-snippet` prints a robots.txt snippet for these choices to stdout; nothing is written. robots.txt is advisory.",
+      "additionalProperties": false,
+      "properties": {
+        "training": { "enum": ["allow", "block"] },
+        "search": { "enum": ["allow", "block"] },
+        "userFetch": { "enum": ["allow", "block"] }
+      }
+    },
     "tracking": { "type": "object", "additionalProperties": { "type": "string" } },
     "audit": {
       "type": "object",
@@ -136,7 +146,7 @@
             "enum": ["h1", "canonical", "title-length", "description-length", "hreflang",
                      "og", "image-dims", "answer-block", "faq", "speakable",
                      "llms-txt", "llms-full", "facts-json", "ai-allowlist",
-                     "citation-licence", "sitemap-health",
+                     "citation-licence", "crawler-policy", "sitemap-health",
                      "lastmod-inflation", "schema", "schema-fabrication",
                      "duplicate-title", "duplicate-description", "noindex-in-sitemap",
                      "canonical-cluster", "hreflang-reciprocity",

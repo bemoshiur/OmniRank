@@ -23,7 +23,7 @@ competitors, or engine-specific ranking factors that change without notice.
 
 No. OmniRank runs entirely on your machine (or your CI runner) and only makes outbound
 HTTP requests to the site URL you point it at — fetching pages, `sitemap.xml`,
-`robots.txt`, `llms.txt`, `llms-full.txt`, and `facts.json` from that one site. There is
+`robots.txt`, `llms.txt` [experimental], `llms-full.txt`, and `facts.json` from that one site. There is
 no telemetry, no phone-home, and no third-party API call in the `audit`, `geo-artifacts`,
 or `fix` code paths.
 
@@ -39,14 +39,14 @@ instead. See [[Fix-Preview]] for the full behaviour and a worked example of its 
 
 ### Is `llms.txt` a real, established standard?
 
-No, not in the sense of an RFC or a W3C recommendation — it is a community proposal, put
+[experimental] No, not in the sense of an RFC or a W3C recommendation — it is a community proposal, put
 forward at [llmstxt.org](https://llmstxt.org/), describing a convention for a
 Markdown-formatted, AI-readable site index. Adoption by any specific generative engine's
 retrieval pipeline is unproven and outside what OmniRank or this documentation can verify.
 
 ### Will using OmniRank guarantee ChatGPT or Perplexity cites my site?
 
-No. Publishing `llms.txt`, `llms-full.txt`, and `facts.json` follows the community
+No. Publishing `llms.txt` [experimental], `llms-full.txt`, and `facts.json` follows the community
 llms.txt convention and gives an explicit citation licence, which removes a real barrier
 — but no engine's retrieval or citation behavior is under OmniRank's control.
 
@@ -154,7 +154,7 @@ in the message, rather than returning an empty string or skipping silently.
 
 ### Does OmniRank guarantee that ChatGPT, Perplexity, Claude, or Gemini will cite my site once `llms.txt` exists?
 
-No — publishing the GEO artifacts removes a real barrier but no engine's retrieval or
+[experimental] No — publishing the GEO artifacts removes a real barrier but no engine's retrieval or
 citation behaviour is under OmniRank's control.
 
 ### What Python and Node versions does OmniRank require?
@@ -187,7 +187,7 @@ validated against `schemas/report.schema.json`. Full shape, including `fixTier` 
 
 ### Is the code and the documentation under the same licence?
 
-No. Code is MIT (`LICENSE`). Documentation and the content corpus exposed via `llms.txt`
+No. Code is MIT (`LICENSE`). Documentation and the content corpus exposed via `llms.txt` [experimental]
 and `llms-full.txt` are CC BY 4.0 (`LICENSE-CONTENT`).
 
 ### Does OmniRank send outreach emails or publish to social media for me?

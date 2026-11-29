@@ -39,6 +39,11 @@ class Config:
     def fail_on(self) -> list[str]:
         return self.raw.get("audit", {}).get("failOn", [])
 
+    @property
+    def crawler_policy(self) -> dict:
+        """Raw ``crawlerPolicy`` ({training, search, userFetch}: allow|block); {} if unset."""
+        return self.raw.get("crawlerPolicy", {})
+
     def secret(self, name: str) -> str:
         ref = self.raw.get("secrets", {}).get(name)
         if not ref:

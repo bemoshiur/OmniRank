@@ -131,12 +131,12 @@ def run_product_pack(args) -> int:
         out.append(f"      If blocked: {c['if_blocked']}")
         out.append(f"      Caveats: {c['caveats']}")
         for t in c["tokens"]:
-            out.append(f"      - {t['token']} ({t['vendor']}, unverified): {t['state']}")
+            out.append(f"      - {t['token']} ({t['vendor']}; {t['marker']}): {t['state']}")
     if rep.snippet:
         out += ["", "robots.txt snippet from your choices (stdout only; nothing was written):",
                 rep.snippet]
     if rep.llms_preview:
-        out += ["", "llms.txt preview (stdout only):", rep.llms_preview_notice, "",
+        out += ["", "llms.txt preview ([experimental]; stdout only):", rep.llms_preview_notice, "",
                 rep.llms_preview]
     out += [f"  note: {n}" for n in rep.notes]
     print("\n".join(out))

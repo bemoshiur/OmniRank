@@ -134,6 +134,10 @@ class Report:
     findings: list[Finding] = field(default_factory=list)
     layers_run: set[str] = field(default_factory=set)
     not_evaluated: list[NotEvaluated] = field(default_factory=list)
+    # Structured crawler-policy block (informational; see omnirank.crawlers). Additive in
+    # the JSON report as `crawlerPolicy`, absent when the gate did not run.
+    crawler_policy: dict | None = None
+    robots_text: str | None = None      # in-memory only (snippet generation); never serialised
 
     def add(self, finding: Finding) -> None:
         self.findings.append(finding)
@@ -221,7 +225,7 @@ class Report:
         failed = sum(1 for f in self.findings if f.severity == "error")
         warned = sum(1 for f in self.findings if f.severity == "warning")
         flagged_urls = {f.url for f in self.findings if f.severity in ("error", "warning")}
-        return {
+        d = {
             "generatedAt": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             "tool": {"name": "omnirank", "version": __version__},
             "site": self.site,
@@ -236,6 +240,9 @@ class Report:
             "findings": [f.to_dict() for f in self.findings],
             "notEvaluated": [e.to_dict() for e in self.not_evaluated],
         }
+        if self.crawler_policy is not None:
+            d["crawlerPolicy"] = self.crawler_policy
+        return d
 
     def write(self, path: str | Path) -> Path:
         out = Path(path)

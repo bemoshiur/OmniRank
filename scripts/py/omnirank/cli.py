@@ -149,6 +149,25 @@ def _summarise(report: Report, fail_on: list[str], *,
 
     lines.extend(_format_not_evaluated(report))
 
+    if report.crawler_policy is not None:
+        from . import crawlers
+
+        analysis = {"robots_present": report.crawler_policy["robotsTxtPresent"],
+                    "truncated": report.crawler_policy["truncated"],
+                    "categories": [], "reference": []}
+        for c in report.crawler_policy["categories"]:
+            toks = [{"token": t["token"], "marker": (f"verified {t['checkedOn']}"
+                                                     if t["verified"] else "UNVERIFIED")}
+                    for t in c["tokens"]]
+            analysis["categories"].append({"id": c["id"], "state": c["state"], "tokens": toks})
+        analysis["reference"] = [
+            {"token": t["token"], "marker": (f"verified {t['checkedOn']}" if t["verified"]
+                                             else "UNVERIFIED")}
+            for t in report.crawler_policy["reference"]]
+        lines.append("")
+        lines.extend("  " + ln if i else ln for i, ln in enumerate(
+            crawlers.format_text(analysis, report.crawler_policy["configured"])))
+
     if fail_on:
         lines.append(f"  failOn gates: {', '.join(fail_on)}")
     return "\n".join(lines)
@@ -458,6 +477,10 @@ def _add_sweep_args(audit: argparse.ArgumentParser) -> None:
                        help="Also write the report as SARIF 2.1.0 to PATH.")
     audit.add_argument("--junit", metavar="PATH", default=None,
                        help="Also write the report as JUnit XML to PATH.")
+    audit.add_argument("--crawler-snippet", action="store_true",
+                       help="Print a robots.txt snippet for the `crawlerPolicy` choices in "
+                            "your config to stdout. Never writes a file; robots.txt is "
+                            "advisory.")
 
 
 def _add_prescribe_args(fix: argparse.ArgumentParser) -> None:
@@ -486,7 +509,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "sweep", help="Score a site across SEO/AEO/GEO gates"))
     _add_sweep_args(sub.add_parser("audit", help='Deprecated alias of "sweep"'))
 
-    geo = sub.add_parser("geo", help="Generate llms.txt, llms-full.txt and facts.json")
+    geo = sub.add_parser("geo", help="Generate [experimental] llms.txt / llms-full.txt and facts.json")
     geo.add_argument("url", nargs="?", help="Site root. Omit when using --config.")
     geo.add_argument("--config", help="Path to omnirank.config.json")
     geo.add_argument("--out", default="public", help="Output directory (default: public)")
@@ -698,6 +721,8 @@ def main(argv: list[str] | None = None) -> int:
         for path in written:
             print(f"  wrote {path}")
         print("  These must be physical files. Never serve them from a dynamic route.")
+        print("  llms.txt and llms-full.txt are [experimental] agent/developer-convenience "
+              "files, not a ranking or citation lever.")
         return 0
 
     if args.command == "apply":
@@ -733,6 +758,18 @@ def main(argv: list[str] | None = None) -> int:
             _write_text(args.sarif, json.dumps(to_sarif(data), indent=2) + "\n")
         if args.junit:
             _write_text(args.junit, to_junit(data) + "\n")
+
+    if args.crawler_snippet:
+        from . import crawlers
+
+        choices = crawlers.policy_from_config(config.crawler_policy)
+        if not choices:
+            print("omnirank: --crawler-snippet needs a `crawlerPolicy` in your config "
+                  "(training/search/userFetch: allow|block); OmniRank will not pick one for "
+                  "you, so nothing was generated.", file=sys.stderr)
+        else:
+            print()
+            print(crawlers.render_snippet(choices, report.robots_text))
 
     return 1 if report.has_failures(fail_on) else 0
 

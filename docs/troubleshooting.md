@@ -116,12 +116,12 @@ Exit code `2`. Neither a positional URL nor `--config` was given. Supply one:
 
 ## 403 on `llms-full.txt` or `facts.json` in production (but not locally)
 
-```
+[experimental] ```
 $ curl -sI https://your-site.example/llms-full.txt | head -1
 HTTP/1.1 403 Forbidden
 ```
 
-If this only happens in production, and `llms.txt` returns 200 while `llms-full.txt`
+If this only happens in production, and `llms.txt` [experimental] returns 200 while `llms-full.txt`
 and/or `facts.json` return 403, you are almost certainly looking at the OpenNext /
 CloudFront routing trap: `.txt`/`.json` paths are routed to the S3 origin by the CDN, so a
 *dynamic* route at that path is never reached and S3 answers 403 for a key it does not
@@ -150,15 +150,17 @@ Exit code `1`. Read the finding lines above `failOn gates:` — every `[FAIL]` l
 Apply the `fix` text for the flagged gate(s) and re-run.
 
 If a gate you listed in `--fail-on` never seems to go red no matter what you do, check
-whether it is one of the 21 (of 42 total) gates that can never produce an
-error-severity finding: 16
+whether it is one of the 25 (of 43 total; the other 18 can fail a build) gates that can
+never produce an error-severity finding: 16
 that only ever produce warning findings (`og`, `hreflang`, `image-dims`,
-`citation-licence`, `lastmod-inflation`, `faq` (downgraded from error in v0.2.1),
+`crawler-policy` (its only warning is a configured-intent mismatch), `lastmod-inflation`, `faq` (downgraded from error in v0.2.1),
 `duplicate-title`, `duplicate-description`, `canonical-cluster`, `hreflang-reciprocity`,
 `page-weight`, `compression`, `render-blocking`, and — new in v0.4.0 — `heading-order`,
-`image-alt`, `schema-required`); 4 that only ever produce info findings (`hsts`,
-`nosniff`, `csp`, `referrer-policy`, all new in v0.4.0 — OmniRank reports these as
-inventory facts about your security headers and never grades them); and `link-text`
+`image-alt`, `schema-required`); 8 that only ever produce info findings (`hsts`,
+`nosniff`, `csp`, `referrer-policy`, all new in v0.4.0 — inventory facts about your
+security headers, never graded — plus `llms-txt`, `llms-full`, `ai-allowlist` and
+`citation-licence`, informational since the crawler-policy release; llms.txt is
+[experimental]); and `link-text`
 (`.empty` is warning, `.generic` is info, neither is ever error). `crawl-hygiene` no
 longer exists as a `--fail-on` gate name at all as of v0.2.1 — it was removed from the
 schema because its dedicated check needs a removed-URL list no config field supplies, so
@@ -227,7 +229,7 @@ OmniRank 0.2.1 — https://this-domain-does-not-exist.invalid
   [1×] seo.sitemap.missing — expected: a sitemap.xml enumerating the site's URLs
         ...
   [1×] geo.llms.missing  ...
-  [1×] geo.llms-full.missing  ...
+  [1×] geo.llms-full.missing  ...   (info: llms-full.txt is [experimental])
   [1×] geo.facts.missing  ...
   [1×] geo.ai-allowlist.missing  ...
 

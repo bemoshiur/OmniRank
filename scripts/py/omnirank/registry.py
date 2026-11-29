@@ -97,19 +97,31 @@ _ENTRIES: tuple[RegisteredFinding, ...] = (
     _r("aeo.faq.too-few", "drafted", "warning", "aeo", "faq"),
     _r("aeo.speakable.unresolved", "templated", "error", "aeo", "speakable"),
     # --- gates/geo.py -----------------------------------------------------
+    # Slice 4: every llms.txt / llms-full.txt id, and the robots.txt "allowlist" and licence
+    # ids, are `info`. llms.txt is an [experimental] developer convenience, not a ranking or
+    # citation lever, so its absence must never cost a score; a deliberate AI-crawler block
+    # is a legitimate owner choice (see crawler-policy). Scores can shift: CHANGELOG.
     # The ids here are built by f-string from the artifact filename while the
     # gate is a separate argument, so id and gate deliberately diverge:
     # `geo.facts.missing` carries gate `facts-json`.
-    _r("geo.llms.missing", "templated", "error", "geo", "llms-txt"),
-    _r("geo.llms-full.missing", "templated", "error", "geo", "llms-full"),
-    _r("geo.llms-full.forbidden", "infrastructure", "error", "geo", "llms-full"),
+    _r("geo.llms.missing", "templated", "info", "geo", "llms-txt"),
+    _r("geo.llms-full.missing", "templated", "info", "geo", "llms-full"),
+    _r("geo.llms-full.forbidden", "infrastructure", "info", "geo", "llms-full"),
     _r("geo.facts.missing", "templated", "error", "geo", "facts-json"),
     _r("geo.facts.forbidden", "infrastructure", "error", "geo", "facts-json"),
     _r("geo.facts-json.invalid", "templated", "error", "geo", "facts-json"),
-    _r("geo.ai-allowlist.missing", "templated", "error", "geo", "ai-allowlist"),
-    _r("geo.ai-allowlist.blocked", "advisory", "error", "geo", "ai-allowlist"),
-    _r("geo.citation-licence.missing", "templated", "warning", "geo",
+    _r("geo.ai-allowlist.missing", "templated", "info", "geo", "ai-allowlist"),
+    _r("geo.ai-allowlist.blocked", "advisory", "info", "geo", "ai-allowlist"),
+    _r("geo.citation-licence.missing", "templated", "info", "geo",
        "citation-licence"),
+    # --- gates/crawler_policy.py (slice 4) ---------------------------------
+    # Informational. The three per-category ids are `info` (no score, never fails a build);
+    # the mismatch is a `warning` that only exists when the owner stated a choice in config.
+    # `advisory`: two opposite correct answers exist and only the owner can choose.
+    _r("geo.crawler-policy.training", "advisory", "info", "geo", "crawler-policy"),
+    _r("geo.crawler-policy.search", "advisory", "info", "geo", "crawler-policy"),
+    _r("geo.crawler-policy.user-fetch", "advisory", "info", "geo", "crawler-policy"),
+    _r("geo.crawler-policy.mismatch", "advisory", "warning", "geo", "crawler-policy"),
     # --- gates/site.py ----------------------------------------------------
     _r("seo.duplicate-title.shared", "advisory", "warning", "seo", "duplicate-title"),
     _r("seo.duplicate-description.shared", "drafted", "warning", "seo",
@@ -251,6 +263,10 @@ PROTECTED_SURFACES: frozenset[str] = frozenset({
     "seo.hreflang.no-x-default",
     "seo.hreflang.not-reciprocal",
     "geo.citation-licence.missing",
+    "geo.crawler-policy.training",
+    "geo.crawler-policy.search",
+    "geo.crawler-policy.user-fetch",
+    "geo.crawler-policy.mismatch",
     "seo.robots-sitemap.disallowed",
     "seo.hreflang-noindex.alternate",
 })

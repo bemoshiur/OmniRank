@@ -253,7 +253,8 @@ def test_clean_site_console_has_no_group_sections(tmp_path, capsys):
     text = capsys.readouterr().out
     assert "ERRORS" not in text
     assert "WARNINGS" not in text
-    assert "0 findings" in text
+    assert "0 findings" not in text          # 3 informational crawler-policy findings
+    assert "3 findings" in text and "geo.crawler-policy" in text
 
 
 @respx.mock

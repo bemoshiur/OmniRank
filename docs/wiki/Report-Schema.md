@@ -95,7 +95,7 @@ A finding's `id` is three dot-separated, lowercase, hyphen-safe segments:
 Full example: `seo.h1.missing`. Two documented exceptions to the "gate mirrors the middle
 segment" pattern:
 
-- **GEO artifact ids are derived from the filename, not the gate name.** The `llms-full`
+- **GEO artifact ids are derived from the filename, not the gate name.** The `llms-full` [experimental]
   gate produces `geo.llms-full.missing` and `geo.llms-full.forbidden` — but the
   `llms-txt` gate produces `geo.llms.missing` (extension stripped from `llms.txt`).
 - **`facts.json` that fetches but fails to parse** is written as `geo.facts-json.invalid`

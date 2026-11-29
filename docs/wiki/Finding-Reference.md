@@ -72,19 +72,23 @@ Two coverage tests (`tests/test_registry.py`) assert the registry and the emitti
 | `aeo.faq.too-few` | `faq` | warning | `drafted` |  |
 | `aeo.speakable.unresolved` | `speakable` | error | `templated` |  |
 
-### GEO (9)
+### GEO (13)
 
 | id | gate | severity | fixTier | notes |
 |---|---|---|---|---|
-| `geo.ai-allowlist.blocked` | `ai-allowlist` | error | `advisory` | capped at display-only permanently |
-| `geo.ai-allowlist.missing` | `ai-allowlist` | error | `templated` | protected surface (capped at unsafe) |
-| `geo.citation-licence.missing` | `citation-licence` | warning | `templated` | protected surface (capped at unsafe) |
+| `geo.ai-allowlist.blocked` | `ai-allowlist` | info | `advisory` | capped at display-only permanently |
+| `geo.ai-allowlist.missing` | `ai-allowlist` | info | `templated` | protected surface (capped at unsafe) |
+| `geo.citation-licence.missing` | `citation-licence` | info | `templated` | protected surface (capped at unsafe) |
+| `geo.crawler-policy.mismatch` | `crawler-policy` | warning | `advisory` | only when `crawlerPolicy` is set and robots.txt contradicts it; never fails a build |
+| `geo.crawler-policy.search` | `crawler-policy` | info | `advisory` | informational, never recommends allow or block |
+| `geo.crawler-policy.training` | `crawler-policy` | info | `advisory` | informational, never recommends allow or block |
+| `geo.crawler-policy.user-fetch` | `crawler-policy` | info | `advisory` | informational, never recommends allow or block |
 | `geo.facts-json.invalid` | `facts-json` | error | `templated` |  |
 | `geo.facts.forbidden` | `facts-json` | error | `infrastructure` |  |
 | `geo.facts.missing` | `facts-json` | error | `templated` |  |
-| `geo.llms-full.forbidden` | `llms-full` | error | `infrastructure` |  |
-| `geo.llms-full.missing` | `llms-full` | error | `templated` |  |
-| `geo.llms.missing` | `llms-txt` | error | `templated` |  |
+| `geo.llms-full.forbidden` | `llms-full` | info | `infrastructure` |  |
+| `geo.llms-full.missing` | `llms-full` | info | `templated` | [experimental] |
+| `geo.llms.missing` | `llms-txt` | info | `templated` | [experimental] llms.txt: never a ranking or citation lever |
 
 ### perf (5)
 
