@@ -88,8 +88,9 @@ and you must remove it before adding the snippet. The header lists each token's 
 ## Limits
 
 robots.txt is advisory: well-behaved crawlers honour it, some user-triggered fetchers say they
-may not, and it is not access control. What crawlers actually do needs server logs; the log
-analyzer (roadmap item 20) is not built.
+may not, and it is not access control. What crawlers actually do needs server logs:
+`omnirank logs` ([logs.md](logs.md)) counts requests by claimed user-agent, verified only
+against IP ranges the operator publishes if you supply them.
 
 ## llms.txt
 
