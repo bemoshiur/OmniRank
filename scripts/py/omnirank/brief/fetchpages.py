@@ -116,7 +116,7 @@ class PageFetcher:
         self._client = httpx.Client(transport=GuardedTransport(self.policy),
                                     follow_redirects=False, timeout=request_deadline_s,
                                     headers={"User-Agent": USER_AGENT,
-                                             "Accept-Encoding": "identity"})
+                                             "Accept-Encoding": "gzip, deflate"})
         self._monotonic = monotonic
         self._deadline = monotonic() + deadline_s
         self._budget = deadline_s
@@ -150,10 +150,10 @@ class PageFetcher:
             with self._client.stream("GET", url) as resp:
                 status, headers = resp.status_code, resp.headers
                 coding = headers.get("Content-Encoding", "").strip().lower()
-                if coding not in ("", "identity"):
+                if coding not in ("", "identity", "gzip", "x-gzip", "deflate"):
                     raise _Skip(f"skipped: response encoding {policy_message(coding)[:40]!r} "
-                                "refused (compressed bodies are never decoded; OmniRank asks "
-                                "for an uncompressed body so the size cap holds)")
+                                "refused (the shared egress layer only decodes gzip/deflate, "
+                                "and counts DECODED bytes against the size cap)")
                 if 300 <= status < 400:
                     return _Resp(status, headers, b"", None)
                 length = headers.get("Content-Length", "")
@@ -171,6 +171,9 @@ class PageFetcher:
                 raise _Skip(f"blocked: {policy_message(text)}") from None
             if "larger than" in text:
                 raise self._too_big() from None
+            if "Content-Encoding" in text:
+                raise _Skip("skipped: response encoding refused (not offered, and its "
+                            "decoded size cannot be bounded)") from None
             raise _Skip(f"fetch failed: {type(exc).__name__}") from None
 
     def _follow(self, url: str, *, robots: bool) -> tuple[str, _Resp]:
