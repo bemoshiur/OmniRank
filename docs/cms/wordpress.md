@@ -1,0 +1,174 @@
+# WordPress connector (`omnirank cms wordpress`)
+
+OmniRank can read the SEO fields of a WordPress site over the REST API, plan changes from
+`omnirank sweep` findings (or from values a human writes), apply them after confirmation,
+and undo them. It writes to a live site, so every step is built to refuse rather than guess.
+
+> **Use a staging copy first.** Run `plan` and `apply` against a staging copy of the site,
+> and make a backup (from your host or a backup plugin) before you write to production.
+
+## What it can and cannot change
+
+| | |
+|---|---|
+| Reads | posts and pages (published), each one's SEO title, meta description, canonical, robots and schema (as the SEO plugin reports them), and the detected SEO plugin |
+| Writes | only the detected SEO plugin's **title**, **meta description** and **canonical** for one post or page, and only when the site exposes that field for REST writes |
+| Never | post content, the post title, status (no publish/unpublish), deletion, slugs, authors, dates, users, roles, settings, robots/noindex, schema |
+
+A `sweep` finding becomes a planned change only when it is a `mechanical` fix that the
+`apply` applicability gate rates `safe` for an exact one-page match. At present that means
+`seo.canonical.missing` (an empty canonical field becomes the page's own permalink) and
+`seo.canonical.relative` (a relative self-reference becomes absolute). Titles and
+descriptions are `drafted` findings: OmniRank never invents them. A person can write them in
+an edits file (see below).
+
+## Credentials
+
+Use a WordPress **Application Password** (WordPress 5.6 and later; Users → Profile →
+Application Passwords). WordPress accepts these only over HTTPS. Use a separate user with the
+Editor role, not an administrator.
+
+```sh
+export OMNIRANK_WP_USER='seo-bot'
+export OMNIRANK_WP_APP_PASSWORD='abcd efgh ijkl mnop qrst uvwx'
+```
+
+OmniRank reads the credentials only from these environment variables. It sends them only in the
+`Authorization: Basic` header, only to the host given with `--site`, and only over HTTPS on
+port 443. It never follows redirects. The password and the encoded header value are redacted
+from every message, log and file. Revoke the Application Password in WordPress when you no
+longer need it.
+
+## SEO plugins and REST writes
+
+WordPress core writes a post meta key through the REST API only when the key is registered
+with `show_in_rest`. Keys starting with `_` are "protected" and need an `auth_callback`. A
+key that is not registered is **silently ignored**: the request returns 2xx and nothing
+changes. OmniRank therefore writes a key only when the site shows it in the item's REST
+`meta` object (read with `context=edit`). After every write it reads the value back.
+
+| Plugin | Read | Write (field → key) | Status |
+|---|---|---|---|
+| Yoast SEO | `yoast_head_json` (title, description, canonical, robots, schema) | `meta`: `_yoast_wpseo_title`, `_yoast_wpseo_metadesc`, `_yoast_wpseo_canonical` | Read fields verified ([Yoast REST API docs](https://developer.yoast.com/customization/apis/rest-api/), checked 2026-11-29: "The Yoast REST API is currently read-only"). Key names **UNVERIFIED** (third-party sources). Protected meta, not REST-writable unless registered. |
+| Rank Math | REST `meta`, only if registered | `meta`: `rank_math_title`, `rank_math_description`, `rank_math_canonical_url` | **UNVERIFIED.** Rank Math support staff name the first two keys and say there is no REST route to update them; the canonical key comes from third-party sources. Not REST-writable unless registered. |
+| All in One SEO | `aioseo_head_json` (key names **UNVERIFIED**) | `aioseo_meta_data`: `title`, `description` | Write verified ([AIOSEO docs](https://aioseo.com/docs/fetching-updating-aioseo-data-via-the-wordpress-rest-api/), checked 2026-11-29). AIOSEO does not document a canonical key, so OmniRank never writes the canonical for AIOSEO. |
+
+Detection by REST namespace (`yoast/v1`, `rankmath/v1`, `aioseo/v1`) and by the head fields
+is also **UNVERIFIED**. If no plugin or more than one plugin is detected, nothing is
+written.
+
+To let OmniRank write a Yoast or Rank Math field, register it on the site yourself, for
+example in a small must-use plugin. Review this with whoever maintains the site:
+
+```php
+<?php
+// wp-content/mu-plugins/omnirank-seo-rest.php
+add_action('init', function () {
+    foreach (['post', 'page'] as $type) {
+        foreach (['_yoast_wpseo_title', '_yoast_wpseo_metadesc', '_yoast_wpseo_canonical'] as $key) {
+            register_post_meta($type, $key, [
+                'show_in_rest'  => true,
+                'single'        => true,
+                'type'          => 'string',
+                'auth_callback' => function ($allowed, $meta_key, $post_id) {
+                    return current_user_can('edit_post', $post_id);
+                },
+            ]);
+        }
+    }
+});
+```
+
+This snippet has not been tested on a real site (**NOT RUN**). `omnirank cms wordpress read`
+shows `writable via REST:` for each item, so you can check the result.
+
+## Commands
+
+```sh
+# 1. Read (no writes)
+omnirank cms wordpress read --site https://staging.example.com [--type posts] [--json]
+
+# 2. Plan from a sweep report and/or a human-written edits file (writes only the plan file)
+omnirank sweep https://staging.example.com --out sweep.json
+omnirank cms wordpress plan --site https://staging.example.com --report sweep.json \
+    [--edits edits.json] --out plan.json
+
+# 3. Apply: a dry run that prints every request
+omnirank cms wordpress apply --site https://staging.example.com --plan plan.json
+#    then send it (asks y/N for each write; --yes confirms in advance and still prints)
+omnirank cms wordpress apply --site https://staging.example.com --plan plan.json --send
+
+# 4. Undo
+omnirank cms wordpress undo --last --site https://staging.example.com --send
+```
+
+An edits file contains values that a person wrote:
+
+```json
+{"edits": [
+  {"url": "https://staging.example.com/pricing/", "field": "title", "value": "Pricing | Example"},
+  {"type": "posts", "id": 42, "field": "description", "value": "A human-written description."}
+]}
+```
+
+Values are checked before they go into a plan. A title can have at most 300 characters and a
+description at most 1,000. No control characters or bidi overrides are allowed. A canonical
+must be an https URL on the same site.
+
+## Safety guarantees (tested against a mock REST server)
+
+- **Dry run by default.** Without `--send`, nothing is sent. With `--send`, every request is
+  printed (method, URL, body) before you are asked `[y/N]`. With `--yes`, the request is
+  still printed. If stdin is not a terminal and `--yes` is not given, the write is refused.
+- **Action log first.** The decision is written to `.omnirank/connect-log.jsonl` (redacted)
+  before the request is sent.
+- **The plan is checked.** Its site must equal `--site`. Each change's key must be the detected
+  plugin's own key for that field, so an edited plan cannot name another meta key. The
+  request body is built by OmniRank and contains only `{"meta": {key: value}}` or
+  `{"aioseo_meta_data": {key: value}}`.
+- **Hash precondition.** Just before each write, OmniRank reads the item again. If the
+  value's SHA-256 differs from the plan, the write is refused (someone edited it).
+  WordPress has no conditional update, so an edit made in the moment between that read and
+  the write cannot be detected.
+- **No retries on writes.** A 429, a 5xx error or a timeout on a POST is reported and not
+  sent again. Reads are retried with backoff within a fixed time budget, and a `Retry-After`
+  over 120 s stops the run. There is a pause between requests: 0.2 s between reads, 1 s
+  between writes. A plan with more than `--max` changes (default 50) is refused.
+- **Verified.** After each write the value is read back. A 2xx answer that changed nothing is
+  reported as "not applied".
+- **Journal and undo.** `.omnirank/journal/cms-wordpress/<id>.json` records each value before
+  and after the write. It is created before the first request. `undo` first checks that every
+  value is still exactly what OmniRank wrote. If any value was edited since, the whole undo is
+  refused and nothing is restored. A write whose result is unknown (for example a timeout) is
+  checked the same way.
+
+## Rollback note
+
+`omnirank cms wordpress undo` restores only the fields OmniRank wrote, using the journal. If
+the undo is refused because someone edited a value since, the journal still holds the
+original value (`before`). You can restore it by hand in the SEO plugin's editor panel.
+Restoring an empty value writes an empty string; for these plugins an empty field means
+"use the default". WordPress revisions do not track post meta, so a site backup is the only
+complete rollback. Make one before writing to production.
+
+## Staging-site smoke test (NOT RUN)
+
+This procedure needs a real WordPress staging site and has **not been run**. All automated
+tests use a mock REST server.
+
+1. Set up a staging WordPress (5.6 or later, HTTPS) with exactly one of Yoast SEO, Rank Math or
+   AIOSEO. For Yoast or Rank Math, install the mu-plugin above.
+2. Create an Editor user and an Application Password for it, then export the two environment
+   variables.
+3. Run `omnirank cms wordpress read --site https://staging… --type posts --max-items 5`.
+   Check that the plugin is detected and that `writable via REST` lists the expected fields.
+4. Write an edits file that sets the description of one test post. Run `plan`, then `apply`
+   without `--send` and check the printed body. Then run `apply --send` and answer `y`.
+5. Check the meta description in the page's HTML source and in the plugin's editor panel.
+6. Edit the same field by hand in WordPress, then run `undo --last --send`. Confirm it is
+   refused. Undo your manual edit, run `undo --last --send` again, and confirm the original
+   value is back.
+7. Delete the Application Password.
+
+Record the WordPress version, plugin version, date and results in the PR before you claim this
+works on a real site.
