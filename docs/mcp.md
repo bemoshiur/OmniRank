@@ -271,6 +271,11 @@ Without an installed `omnirank` command, use `python -m omnirank mcp --root …`
 
 - Up to 5 MiB per fetched body is held in memory, and a sweep fetches up to the config's
   sample size of pages within the call's time limit.
+- The fetch deadline caps every socket timeout of a request by the time left, and is checked
+  again when the headers arrive (bodiless responses included) and on every body chunk. A
+  server that trickles header bytes, each just inside the time left, can still hold one
+  request past the deadline until its headers complete; a cancel during that wait takes
+  effect when the headers arrive.
 - Cancellation is cooperative: a call that is stuck in computation (not in a fetch) after
   its time limit blocks new tool calls until it ends. Tool calls are not run in a separate
   process.
