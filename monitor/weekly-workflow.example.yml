@@ -1,0 +1,23 @@
+# Example: copy to .github/workflows/omnirank-monitor.yml in the repository you want to watch.
+# NOT RUN on a real GitHub repository from this repo's development; see docs/monitor.md.
+name: OmniRank weekly monitor
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"        # Mondays 06:17 UTC; pick an off-peak minute
+  workflow_dispatch:
+
+# Least privilege: read the code, open issues. Nothing else.
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: bemoshiur/OmniRank/monitor@<TAG-OR-SHA>   # pin a release tag or a full commit SHA
+        with:
+          url: https://example.com
+          github-issue: "true"          # explicit opt-in; the default is "false" (nothing is sent)
+          slack-webhook: ${{ secrets.OMNIRANK_SLACK_WEBHOOK }}   # optional; delete to disable
