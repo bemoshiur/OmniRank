@@ -8,6 +8,10 @@ never executed, never used in a path, a shell or a format string. Matching rules
   character, defined as Unicode letter, mark or number or ``_`` (Python's ``\\w`` does not
   treat Bengali vowel signs such as U+09BE as word characters, so ``re`` ``\\b`` would
   split Bengali words);
+* Bengali names only: one common case ending or particle may follow the name before the
+  boundary (অ্যাকমির, অ্যাকমিকে, অ্যাকমিতে...; ``constants.BENGALI_SUFFIXES``, a [heuristic]
+  UNVERIFIED list). Anything else that continues the word is not a match (অ্যাকমিওলজি).
+  Latin and other names stay strict whole-word matches;
 * input is cut at ``MAX_ANALYZE_CHARS`` first, and every search is linear.
 
 The sentiment label is a simple lexicon heuristic (``SENTIMENT_METHOD``): it counts a few
@@ -20,6 +24,8 @@ import re
 import unicodedata
 from collections.abc import Iterable, Sequence
 from urllib.parse import urlsplit
+
+from .constants import BENGALI_SUFFIXES
 
 MAX_ANALYZE_CHARS = 500_000
 SENTIMENT_METHOD = ("[heuristic] lexicon word count in sentences naming the brand "
@@ -48,17 +54,41 @@ def _is_word(ch: str) -> bool:
     return ch == "_" or unicodedata.category(ch)[0] in "LMN"
 
 
+_BN_SUFFIXES = tuple(sorted({unicodedata.normalize("NFC", s) for s in BENGALI_SUFFIXES},
+                            key=len, reverse=True))
+
+
+def _is_bengali(ch: str) -> bool:
+    return "\u0980" <= ch <= "\u09ff"
+
+
+def _boundary_after(text: str, end: int, bengali: bool) -> bool:
+    """True when ``end`` is a word boundary, or (for a Bengali name) when exactly one known
+    case ending / particle follows and THEN a word boundary."""
+    if end >= len(text) or not _is_word(text[end]):
+        return True
+    if not bengali:
+        return False
+    for suffix in _BN_SUFFIXES:
+        if text.startswith(suffix, end):
+            after = end + len(suffix)
+            if after >= len(text) or not _is_word(text[after]):
+                return True
+    return False
+
+
 def _occurrences(norm_text: str, norm_name: str) -> Iterable[int]:
     if not norm_name:
         return
     start = 0
     n = len(norm_name)
+    bengali = _is_bengali(norm_name[-1])
     while True:
         i = norm_text.find(norm_name, start)
         if i < 0:
             return
         before_ok = i == 0 or not _is_word(norm_text[i - 1])
-        after_ok = i + n >= len(norm_text) or not _is_word(norm_text[i + n])
+        after_ok = _boundary_after(norm_text, i + n, bengali)
         if before_ok and after_ok:
             yield i
         start = i + 1

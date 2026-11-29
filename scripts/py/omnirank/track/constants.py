@@ -106,7 +106,8 @@ PRICING: dict[str, dict[str, dict]] = {
         "gpt-4.1-mini": {"input": 0.40, "output": 1.60, "per_search": 0.010,
                          "per_request": 0.0, "search_input_tokens": 8_000,
                          "source": "https://developers.openai.com/api/docs/pricing",
-                         "checked_on": CHECKED_ON, "verified": True},
+                         "checked_on": CHECKED_ON, "verified": True,
+                         "note": "UNVERIFIED: whether usage.input_tokens already includes the 8,000-token search block is not documented; the actual cost uses usage as reported"},
     },
     "perplexity": {
         # UNVERIFIED: Perplexity's own pricing page did not show Sonar prices on 2026-11-29.
@@ -130,6 +131,20 @@ REQUEST_OVERHEAD_TOKENS = {           # tool definitions / tool system prompt, a
 ASSUMED_SEARCHES_PER_CALL = 1         # Anthropic is capped at 1 (max_uses); others are not
 DEFAULT_MAX_COST_USD = 1.00
 MAX_COST_HARD_LIMIT_USD = 1000.0
+
+# --- Bengali case suffixes ([heuristic], UNVERIFIED) ---------------------------------------
+# Bengali attaches case endings and particles directly to a name, without a space:
+# অ্যাকমির (genitive), অ্যাকমিকে (objective), অ্যাকমিতে / অ্যাকমিয় (locative), অ্যাকমিও (also),
+# অ্যাকমিই (emphatic), plural/classifier forms. A mention of a Bengali name may be followed by
+# ONE of these endings and then a word boundary; anything else (অ্যাকমিওলজি) is not a mention.
+# The list is a hand-made heuristic from common Bengali grammar, not from a dictionary or
+# a morphological analyser, and was not checked against a corpus. It is applied only when
+# the name ends in a Bengali-script character; Latin names stay strict whole-word matches.
+BENGALI_SUFFIXES_CHECKED_ON = CHECKED_ON
+BENGALI_SUFFIXES_NOTE = ("[heuristic] hand-made list of common Bengali case endings and "
+                         "particles; UNVERIFIED against a corpus")
+BENGALI_SUFFIXES = ("র", "ের", "এর", "কে", "রে", "তে", "ে", "য়", "য়ে", "এ", "দের", "রা",
+                    "ও", "ই", "টি", "টা", "টির", "টার", "গুলো", "গুলি", "গুলোর", "গুলির")
 
 # --- Search Console history ------------------------------------------------------------------
 # Search Console data arrives with a delay of a few days; the default window ends this many

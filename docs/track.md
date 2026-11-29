@@ -55,6 +55,8 @@ Search Console https://example.com/ 2026-11-20..2026-11-26 (7 days, web)
 - A query or page that is in only one snapshot's top list is counted as new or dropped,
   never as a change from 0.
 - If the two windows overlap, the report says by how many days.
+- A saved snapshot that is unreadable, belongs to another property or window, or holds a
+  non-finite number (NaN or infinity) is skipped with a note; it is never compared.
 - Query and page text comes from Search Console, so control characters are removed before
   it is printed.
 - Run it weekly, by hand or from a scheduler you control.
@@ -70,9 +72,19 @@ grounding switched on. For every engine it reports these numbers separately:
 
 - **Mention rate:** "your brand appeared in X of Y runs". The brand is `site.name` (or
   `--brand`), plus `site.legalName` and `track.brandAliases`. Matching ignores case and
-  counts whole words only, so "Acme" does not match "Acmeology". It works for Bengali
-  and other scripts: a vowel sign after the name continues the word. Text is
-  NFC-normalized.
+  counts whole words only, so "Acme" does not match "Acmeology". Text is NFC-normalized.
+  A letter, vowel sign or digit right after the name continues the word, so a longer word
+  is never a mention, in any script.
+  - **Bengali:** Bengali attaches case endings directly to a name. For a name written in
+    Bengali script, one common ending may follow it: র, ের, এর, কে, রে, তে, ে, য়, য়ে, এ,
+    দের, রা, ও, ই, টি, টা, টির, টার, গুলো, গুলি, গুলোর, গুলির. So অ্যাকমির, অ্যাকমিকে and
+    অ্যাকমিতে count, but অ্যাকমিওলজি does not. This list is a [heuristic] made by hand from
+    common grammar. It is UNVERIFIED against a corpus and lives in
+    `track/constants.py`.
+  - **Not covered:** stacked endings (অ্যাকমিকেই), spelling variants, transliterations
+    ("Acme" written as অ্যাকমি) and other Indic scripts' endings. Add those forms to
+    `track.brandAliases`. Latin names stay strict: "Acmes" is not "Acme"; add "Acmes" as an
+    alias if you want it counted.
 - **Citation rate:** the share of runs whose cited sources include your site. Your site is
   the host of `site.url`, its sub-domains and `track.brandDomains`. The rate is counted only
   over runs where the API returned citation data. If an engine never returns citations, the
@@ -89,7 +101,10 @@ grounding switched on. For every engine it reports these numbers separately:
   across the runs. The report shows the mean over prompts and the number of prompts whose
   answers changed between runs.
 - **Cross-engine source overlap:** the Jaccard index of the cited domains for each pair of
-  engines. It is reported on its own lines. It is **not** combined into any score.
+  engines. It is reported on its own lines. It is **not** combined into any score. The
+  value is n/a when an engine's API returned no citation data at all, or when neither
+  engine cited any domain. It is 0.00 when one engine cited domains and the other returned
+  citation data with no domains.
 
 There is no blended "AI score" and no "your ranking is N". The results come from sampling
 model answers through each provider's API. **This is not user-panel data**: it does not show
@@ -183,8 +198,18 @@ refuses to run rather than guess its price.
    - One batch is at most 2,000 calls, and `--runs` is at most 50.
 8. **Resuming.** Each finished call is saved immediately. A stopped or interrupted batch
    continues with `--resume RUN_ID`, which sends only the calls without a saved answer and
-   prints a new estimate first. `--max-cost` applies to that invocation; the earlier
-   spending is in the log.
+   prints a new estimate first.
+   - `--max-cost` applies to the **whole run**: the resume prints "already spent ~$X",
+     summed from the saved `cost_usd` of the run's results, starts its running total
+     there, and refuses if that amount plus the new estimate is above the ceiling.
+   - The saved manifest is validated as strictly as fresh input: prompts, brand, aliases,
+     competitors, domains, engines, models (each must still have a price), runs and the
+     output cap. A manifest that fails any check is refused (exit 2) and nothing is sent.
+   - Saved result files with unexpected types are ignored and counted; `--report` says how
+     many.
+   - Every cost added to the running total is at least 0, and a non-finite (NaN or
+     infinite) price or token count is an error, so a tampered value can never make a run
+     look cheaper.
 
 **At least 5 runs** per prompt per engine are required (`--runs`, default 5). To use fewer,
 pass `--allow-few-runs`; a warning then says the variance estimates are unreliable.
@@ -198,7 +223,7 @@ check date (2026-11-29). OmniRank never fetches prices at run time.
 |---|---|---|---|---|
 | Gemini | `gemini-3.1-flash-lite` | $0.25 / $1.50 | grounding $14 per 1,000 searches (after a monthly free tier, which is ignored) | aistudio.google.com/docs/pricing |
 | Claude | `claude-haiku-5-5` | $0.10 / $0.50 (prompts up to 100,000 tokens) | web search $10 per 1,000; search results billed as input (10,000 tokens per search **assumed**) | platform.claude.com/docs/en/about-claude/pricing |
-| OpenAI | `gpt-4.1-mini` | $0.40 / $1.60 | web search $10 per 1,000 calls; a fixed 8,000 input tokens per search call for this model | developers.openai.com/api/docs/pricing |
+| OpenAI | `gpt-4.1-mini` | $0.40 / $1.60 | web search $10 per 1,000 calls; a fixed 8,000 input tokens per search call for this model. **UNVERIFIED:** whether the API's reported `usage.input_tokens` already includes that block; the actual cost uses usage as reported, so it may be low if it does not | developers.openai.com/api/docs/pricing |
 | Perplexity | `sonar` | $1 / $1 **UNVERIFIED** | request fee $12 per 1,000 assumed (the highest of $5/$8/$12) **UNVERIFIED** | third-party summaries; Perplexity's pricing page did not show Sonar prices on 2026-11-29 |
 
 The table also has `gemini-3-flash-preview` and `claude-sonnet-5-5`. To override with your

@@ -69,10 +69,21 @@ def summarize(records: list[dict], brand) -> dict:
         }
         domain_sets[engine] = set(domains) if with_cit else None
     overlap: dict[str, float | None] = {}
+    notes: dict[str, str] = {}
     for a, b in combinations(sorted(domain_sets), 2):
         sa, sb = domain_sets[a], domain_sets[b]
-        overlap[f"{a}|{b}"] = (len(sa & sb) / len(sa | sb)) if sa and sb else None
-    return {"engines": engines, "overlap": overlap}
+        key = f"{a}|{b}"
+        if sa is None or sb is None:
+            overlap[key] = None
+            missing = [e for e, s in ((a, sa), (b, sb)) if s is None]
+            notes[key] = (" and ".join(C.ENGINE_LABELS.get(e, e) for e in missing)
+                          + " returned no citation data")
+        elif not sa and not sb:
+            overlap[key] = None
+            notes[key] = "neither engine cited any domain"
+        else:
+            overlap[key] = len(sa & sb) / len(sa | sb)
+    return {"engines": engines, "overlap": overlap, "overlap_notes": notes}
 
 
 def _pct(x: float | None) -> str:
@@ -82,7 +93,7 @@ def _pct(x: float | None) -> str:
 def format_summary(summary: dict, brand) -> str:
     lines = [f"AI answer tracking for {printable(brand.name)} — per engine, never combined"]
     for engine, e in summary["engines"].items():
-        label = C.ENGINE_LABELS.get(engine, engine)
+        label = printable(C.ENGINE_LABELS.get(engine, engine))
         lines.append("")
         lines.append(f"  {label}")
         lines.append(f"    your brand appeared in {e['mentioned']} of {e['runs']} runs "
@@ -111,16 +122,17 @@ def format_summary(summary: dict, brand) -> str:
                      f"{e['unstable_prompts']} of {len(e['prompts'])} prompt(s) gave "
                      "different answers across runs")
         for pid, p in e["prompts"].items():
-            lines.append(f"      {pid}: {p['mentioned']} of {p['runs']} runs")
+            lines.append(f"      {printable(pid, limit=80)}: {p['mentioned']} of {p['runs']} runs")
     if summary["overlap"]:
         lines.append("")
         lines.append("  Cross-engine source overlap (Jaccard of cited domains; reported "
                      "separately, not a score):")
         for pair, j in summary["overlap"].items():
             a, b = pair.split("|")
-            lines.append(f"    {C.ENGINE_LABELS.get(a, a)} vs {C.ENGINE_LABELS.get(b, b)}: "
-                         + ("n/a (one side returned no citations)" if j is None
-                            else f"{j:.2f}"))
+            note = summary.get("overlap_notes", {}).get(pair, "no data")
+            lines.append(f"    {printable(C.ENGINE_LABELS.get(a, a))} vs "
+                         f"{printable(C.ENGINE_LABELS.get(b, b))}: "
+                         + (f"n/a ({printable(note)})" if j is None else f"{j:.2f}"))
     lines.append("")
     lines.append("  " + DISCLAIMER)
     return "\n".join(lines)

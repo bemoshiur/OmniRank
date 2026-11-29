@@ -359,7 +359,8 @@ def test_resume_skips_completed_calls(env, capsys):
     capsys.readouterr()
     o = mock_engine(env, "openai")
     before = o.call_count
-    assert main(["track", "ai", "--resume", run.name, "--yes"]) == 0
+    # --max-cost is cumulative per run: $1.62 is already spent
+    assert main(["track", "ai", "--resume", run.name, "--yes", "--max-cost", "5"]) == 0
     assert o.call_count - before == 8
     out = capsys.readouterr().out
     assert "8 call(s)" in out

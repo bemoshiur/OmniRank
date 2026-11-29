@@ -143,6 +143,28 @@ def _domain(value: object) -> str:
     return host
 
 
+def _str_list(value: object, what: str, limit: int) -> list:
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > limit:
+        raise PromptError(f"{what} must be a list of at most {limit} strings")
+    return value
+
+
+def brand_from_record(b: object) -> BrandSpec:
+    """A brand saved in a run manifest, validated as strictly as fresh input."""
+    if not isinstance(b, dict) or set(b) - {"name", "aliases", "domains", "competitors"}:
+        raise PromptError("the saved brand must be an object with name, aliases, domains "
+                          "and competitors")
+    name = _name(b.get("name"), "the saved brand name")
+    aliases = [_name(a, "a saved brand alias")
+               for a in _str_list(b.get("aliases"), "aliases", MAX_ALIASES)]
+    domains = [_domain(d) for d in _str_list(b.get("domains"), "domains", MAX_DOMAINS)]
+    comps = [_name(c, "a saved competitor name")
+             for c in _str_list(b.get("competitors"), "competitors", MAX_COMPETITORS)]
+    return BrandSpec(name, tuple(aliases), tuple(domains), tuple(comps))
+
+
 def brand_from_config(raw: dict | None, *, brand: str | None = None,
                       competitors: list[str] | None = None) -> BrandSpec:
     """Brand = ``--brand`` or ``site.name``; aliases = ``site.legalName`` +

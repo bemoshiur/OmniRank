@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import secrets as pysecrets
 import sys
@@ -168,26 +169,98 @@ def _run_dir(root: Path, run_id: str, *, create: bool) -> Path:
     return d
 
 
-def _load_run(root: Path, run_id: str) -> tuple[Path, dict, list[dict]]:
+_PID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+_SENTIMENTS = frozenset({"positive", "negative", "mixed", "neutral", "not mentioned"})
+
+
+def _int(v: object) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _usd_ok(v: object) -> bool:
+    return isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v) \
+        and 0 <= v <= C.MAX_COST_HARD_LIMIT_USD
+
+
+def _valid_record(rec: object, run_id: str) -> bool:
+    """A saved result is used (report, resume, spend total) only if every field the code
+    reads has the expected type; anything else is ignored and counted."""
+    if not (isinstance(rec, dict) and rec.get("schema") == RESULT_SCHEMA
+            and rec.get("run_id") == run_id and rec.get("engine") in C.ENGINES
+            and isinstance(rec.get("prompt_id"), str) and _PID.fullmatch(rec["prompt_id"])
+            and _int(rec.get("run")) and 0 <= rec["run"] < MAX_RUNS
+            and rec.get("status") in ("ok", "error") and _usd_ok(rec.get("cost_usd"))):
+        return False
+    cited = rec.get("cited_domains")
+    if cited is not None and not (isinstance(cited, list)
+                                  and all(isinstance(x, str) for x in cited)):
+        return False
+    a = rec.get("analysis")
+    if not isinstance(a, dict) or not isinstance(a.get("mentioned"), bool):
+        return False
+    if rec["status"] == "ok":
+        rank = a.get("first_mention_rank")
+        co = a.get("co_mentions")
+        if not ((rank is None or (_int(rank) and rank >= 1))
+                and isinstance(co, list) and all(isinstance(x, str) for x in co)
+                and a.get("sentiment") in _SENTIMENTS):
+            return False
+    return True
+
+
+def _load_run(root: Path, run_id: str) -> tuple[Path, dict, list[dict], int]:
     d = _run_dir(root, run_id, create=False)
     manifest = storage.read_json(d / "manifest.json")
     if not isinstance(manifest, dict) or manifest.get("schema") != RUN_SCHEMA:
         raise UsageError(f"{d}/manifest.json is not an OmniRank AI-run manifest")
-    results = []
+    results, invalid = [], 0
     for p in sorted(d.iterdir())[:MAX_CALLS * 10]:
         if p.name == "manifest.json" or p.name.startswith(".") or p.suffix != ".json":
             continue
-        rec = storage.read_json(p, max_bytes=20_000_000)
-        if isinstance(rec, dict) and rec.get("schema") == RESULT_SCHEMA and rec.get(
-                "run_id") == run_id and isinstance(rec.get("analysis"), dict):
+        try:
+            rec = storage.read_json(p, max_bytes=20_000_000)
+        except storage.StorageError:
+            invalid += 1
+            continue
+        if _valid_record(rec, run_id):
             results.append(rec)
-    return d, manifest, results
+        else:
+            invalid += 1
+    return d, manifest, results, invalid
 
 
-def _brand_from_manifest(m: dict) -> ai_prompts.BrandSpec:
-    b = m.get("brand") or {}
-    return ai_prompts.BrandSpec(str(b.get("name", "")), tuple(b.get("aliases") or ()),
-                                tuple(b.get("domains") or ()), tuple(b.get("competitors") or ()))
+def _manifest(m: dict, run_id: str, track_cfg: dict | None) -> tuple:
+    """Every manifest field validated with the same rules as fresh input. Any failure
+    refuses the run before anything is estimated or sent."""
+    try:
+        if m.get("version") != 1 or isinstance(m.get("version"), bool) \
+                or m.get("run_id") != run_id:
+            raise UsageError("wrong version or run id")
+        prompts = ai_prompts.parse_prompts({"version": 1, "prompts": m.get("prompts")})
+        brand = ai_prompts.brand_from_record(m.get("brand"))
+        engine_models = m.get("engines")
+        if not isinstance(engine_models, dict) or not engine_models:
+            raise UsageError("no engines")
+        prices = {}
+        for e, model in engine_models.items():
+            if e not in C.ENGINES:
+                raise UsageError(f"unknown engine {str(e)[:40]!r}")
+            price = cost.resolve_price(e, model if isinstance(model, str) else "", track_cfg)
+            if price.model != model:
+                raise UsageError(f"{e}: the configured price is for {price.model!r}, not "
+                                 f"the saved model {str(model)[:80]!r}")
+            prices[e] = price
+        runs = m.get("runs")
+        if not _int(runs) or not 1 <= runs <= MAX_RUNS:
+            raise UsageError(f"runs must be 1..{MAX_RUNS}")
+        max_output = m.get("max_output_tokens")
+        if not _int(max_output):
+            raise UsageError("max_output_tokens must be an integer")
+        max_output = _max_output(max_output)
+    except (UsageError, ai_prompts.PromptError, cost.CostError) as exc:
+        raise UsageError(f"the saved run manifest is not usable ({exc}); nothing was "
+                         "sent") from None
+    return prompts, brand, prices, list(prices), runs, max_output
 
 
 def _report(summary: dict, brand, *, as_json: bool, extra: dict | None = None) -> None:
@@ -204,10 +277,15 @@ def _report(summary: dict, brand, *, as_json: bool, extra: dict | None = None) -
 
 def run_ai(args, root: Path) -> int:
     if args.report:
-        _, manifest, results = _load_run(root, args.report)
-        brand = _brand_from_manifest(manifest)
+        _, manifest, results, invalid = _load_run(root, args.report)
+        try:
+            brand = ai_prompts.brand_from_record(manifest.get("brand"))
+        except ai_prompts.PromptError as exc:
+            raise UsageError(f"the saved run manifest is not usable ({exc})") from None
         _report(stats.summarize(results, brand), brand, as_json=args.json,
-                extra={"run_id": args.report})
+                extra={"run_id": args.report, "invalid_results": invalid})
+        if invalid and not args.json:
+            print(f"\n  {invalid} saved result file(s) were not valid and were ignored.")
         return 0
     max_cost = cost.parse_max_cost(args.max_cost)
     max_output = _max_output(args.max_output_tokens)
@@ -218,19 +296,13 @@ def run_ai(args, root: Path) -> int:
         if args.prompts or args.engines:
             raise UsageError("--resume continues a saved run with its own prompts and "
                              "engines; do not pass --prompts or --engines with it")
-        run_dir, manifest, previous = _load_run(root, args.resume)
+        run_dir, manifest, previous, _invalid = _load_run(root, args.resume)
         run_id = args.resume
-        prompts = ai_prompts.parse_prompts({"version": 1, "prompts": manifest.get("prompts")})
-        brand = _brand_from_manifest(manifest)
-        engine_models = manifest.get("engines") or {}
-        names = [e for e in engine_models if e in C.ENGINES]
-        runs = manifest.get("runs")
-        if not isinstance(runs, int) or not 1 <= runs <= MAX_RUNS or not names:
-            raise UsageError("the saved run manifest is not usable")
-        max_output = manifest.get("max_output_tokens", max_output)
+        prompts, brand, prices, names, runs, max_output = _manifest(manifest, run_id,
+                                                                     track_cfg)
         done = {(r["engine"], r["prompt_id"], r["run"]) for r in previous
-                if r.get("status") == "ok"}
-        prices = {e: cost.resolve_price(e, engine_models[e], track_cfg) for e in names}
+                if r["status"] == "ok"}
+        spent_before = math.fsum(r["cost_usd"] for r in previous)
     else:
         if not args.prompts:
             raise UsageError("--prompts FILE is required (or --report / --resume RUN_ID)")
@@ -240,6 +312,7 @@ def run_ai(args, root: Path) -> int:
         runs = _runs(args)
         prices = {e: cost.resolve_price(e, None, track_cfg) for e in names}
         run_id = run_dir = None
+        spent_before = 0.0
     est = cost.estimate_batch(prompts, prices, runs=runs, max_output=max_output, done=done)
     info = sys.stderr if args.json else sys.stdout      # keep stdout pure JSON with --json
     if args.json and args.estimate:
@@ -266,9 +339,13 @@ def run_ai(args, root: Path) -> int:
     if missing:
         raise UsageError(f"missing API key(s): {', '.join(missing)} (keys are read from the "
                          "environment only)")
-    if est["total_usd"] > max_cost:
-        raise UsageError(f"the estimate ~${est['total_usd']:.4f} is above --max-cost "
-                         f"${max_cost:.2f}; raise --max-cost or run fewer prompts/runs/engines")
+    if spent_before:
+        print(f"This run has already spent ~${spent_before:.4f} (from the saved cost_usd of "
+              "its results); --max-cost applies to the whole run.", file=info)
+    if spent_before + est["total_usd"] > max_cost:
+        raise UsageError(f"already spent ~${spent_before:.4f} plus the estimate "
+                         f"~${est['total_usd']:.4f} is above --max-cost ${max_cost:.2f}; "
+                         "raise --max-cost or run fewer prompts/runs/engines")
     log = ActionLog(root)
     run_id = run_id or f"{clock.today().isoformat()}-{pysecrets.token_hex(4)}"
     summary_line = (f"track ai run {run_id}: {est['calls']} paid call(s) to "
@@ -311,11 +388,12 @@ def run_ai(args, root: Path) -> int:
             "engines": {e: prices[e].model for e in names}, "runs": runs,
             "max_output_tokens": max_output, "estimate": est})
     outcome = _execute(run_dir, run_id, prompts, names, prices, keys, runs, max_output,
-                       max_cost, done, brand)
+                       max_cost, done, brand, spent_before)
     log.append(entry("finished", spent_usd=round(outcome["spent"], 6), calls=outcome["calls"],
                      stopped=outcome["stopped"]))
-    _, _, results = _load_run(root, run_id)
-    print(f"\nRun {run_id}: {outcome['calls']} call(s) sent, spent ~${outcome['spent']:.4f} "
+    _, _, results, _ = _load_run(root, run_id)
+    print(f"\nRun {run_id}: {outcome['calls']} call(s) sent now; the run has spent "
+          f"~${outcome['spent']:.4f} in total "
           "(from API usage where reported, else the estimate). Saved in "
           f"{run_dir}.", file=info)
     for msg in outcome["messages"]:
@@ -333,11 +411,11 @@ def run_ai(args, root: Path) -> int:
 
 
 def _execute(run_dir, run_id, prompts, names, prices, keys, runs, max_output, max_cost,
-             done, brand) -> dict:
+             done, brand, spent_before: float = 0.0) -> dict:
     clients = {e: engines.make_client(e, keys[e]) for e in names}
     stopped_engines: dict[str, str] = {}
     failures = dict.fromkeys(names, 0)
-    spent, calls = 0.0, 0
+    spent, calls = spent_before, 0      # only ever increases (every addition is >= 0)
     messages: list[str] = []
     auth_abort = None
     ceiling = False
@@ -363,7 +441,7 @@ def _execute(run_dir, run_id, prompts, names, prices, keys, runs, max_output, ma
                 try:
                     data, ans = engines.ask(e, clients[e], price.model, p.text, max_output)
                 except ApiError as exc:
-                    spent += est            # unknown whether billed: count the estimate
+                    spent += max(0.0, est)  # unknown whether billed: count the estimate
                     if engines.is_auth_error(exc):
                         auth_abort = (f"stopped: {C.ENGINE_LABELS[e]} rejected the API key "
                                       f"(HTTP {exc.status}); no further calls were sent. "
@@ -382,7 +460,7 @@ def _execute(run_dir, run_id, prompts, names, prices, keys, runs, max_output, ma
                     continue
                 failures[e] = 0
                 usd, basis = cost.actual_cost(price, ans.usage, fallback=est)
-                spent += usd
+                spent += max(0.0, usd)
                 status = "ok" if ans.text.strip() else "error"
                 rec.update(status=status, text=ans.text,
                            text_redacted=redact(ans.text) != ans.text,

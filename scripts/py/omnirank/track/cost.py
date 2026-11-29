@@ -48,6 +48,7 @@ class Price:
     checked_on: str
     verified: bool
     overridden: bool
+    note: str = ""
 
 
 def _money(value: object, name: str) -> float:
@@ -102,7 +103,7 @@ def resolve_price(engine: str, model: str | None, track: dict | None) -> Price:
                         f"track.pricing.{engine} to omnirank.config.json (see docs/track.md)")
     return Price(engine, chosen, row["input"], row["output"], row["per_search"],
                  row["per_request"], row["search_input_tokens"], row["source"],
-                 row["checked_on"], row["verified"], False)
+                 row["checked_on"], row["verified"], False, row.get("note", ""))
 
 
 def call_tokens(engine: str, price: Price, prompt_text: str, max_output: int) -> tuple[int, int]:
@@ -112,10 +113,24 @@ def call_tokens(engine: str, price: Price, prompt_text: str, max_output: int) ->
     return tin, max_output
 
 
+def _finite(*values: object) -> None:
+    for v in values:
+        if isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v):
+            raise CostError("a cost input is not a finite number; refusing to estimate")
+
+
 def estimate_call(engine: str, price: Price, prompt_text: str, max_output: int) -> float:
-    tin, tout = call_tokens(engine, price, prompt_text, max_output)
-    return (tin * price.input / 1e6 + tout * price.output / 1e6
-            + price.per_search * C.ASSUMED_SEARCHES_PER_CALL + price.per_request)
+    """Never negative, never NaN/inf: a non-finite input is an error, a negative one
+    counts as 0 (so a tampered value can never make spending look cheaper)."""
+    _finite(max_output, price.input, price.output, price.per_search, price.per_request,
+            price.search_input_tokens)
+    tin, tout = call_tokens(engine, price, prompt_text, max(0, max_output))
+    usd = (tin * max(0.0, price.input) / 1e6 + tout * max(0.0, price.output) / 1e6
+           + max(0.0, price.per_search) * C.ASSUMED_SEARCHES_PER_CALL
+           + max(0.0, price.per_request))
+    if not math.isfinite(usd):
+        raise CostError("the estimate is not a finite number; refusing to estimate")
+    return max(0.0, usd)
 
 
 def estimate_batch(prompts: Sequence, prices: dict[str, Price], *, runs: int, max_output: int,
@@ -138,7 +153,7 @@ def estimate_batch(prompts: Sequence, prices: dict[str, Price], *, runs: int, ma
                                      "per_request": price.per_request,
                                      "search_input_tokens": price.search_input_tokens,
                                      "source": price.source, "checked_on": price.checked_on,
-                                     "verified": price.verified,
+                                     "verified": price.verified, "note": price.note,
                                      "overridden": price.overridden}}
     return {"engines": engines, "calls": sum(e["calls"] for e in engines.values()),
             "total_usd": sum(e["usd"] for e in engines.values()), "runs": runs,
@@ -162,6 +177,8 @@ def format_estimate(est: dict) -> str:
                      + (f", ~{p['search_input_tokens']} input tokens assumed per search"
                         if p["search_input_tokens"] else "")
                      + f"; checked {p['checked_on']}; {p['source']}")
+        if p.get("note"):
+            lines.append(f"      note: {p['note']}")
     lines.append(f"  Total (money only; engines are reported separately): "
                  f"~${est['total_usd']:.4f} for {est['calls']} call(s)")
     lines.append(f"  Assumptions: input ~ UTF-8 bytes/{C.BYTES_PER_TOKEN} [heuristic] + "
@@ -182,15 +199,24 @@ def _tokens(value: object) -> int | None:
 def actual_cost(price: Price, usage: dict | None, *, fallback: float) -> tuple[float, str]:
     """(usd, basis). basis is "usage" when the API reported input and output tokens, else
     "estimate" (the call's estimate is used, never a lower guess)."""
+    def fall() -> tuple[float, str]:
+        _finite(fallback)
+        return max(0.0, float(fallback)), "estimate"
+
     if not isinstance(usage, dict):
-        return fallback, "estimate"
+        return fall()
     tin, tout = _tokens(usage.get("input_tokens")), _tokens(usage.get("output_tokens"))
     if tin is None or tout is None:
-        return fallback, "estimate"
+        return fall()
     searches = _tokens(usage.get("searches")) or 0
-    usd = (tin * price.input / 1e6 + tout * price.output / 1e6
-           + searches * price.per_search + price.per_request)
-    return usd, "usage"
+    # NOTE (UNVERIFIED): for OpenAI gpt-4.1-mini the pricing page says search content is
+    # billed as a fixed 8,000 input tokens per call; whether the Responses API's
+    # usage.input_tokens already includes that block is not documented on the pages read.
+    usd = (tin * max(0.0, price.input) / 1e6 + tout * max(0.0, price.output) / 1e6
+           + searches * max(0.0, price.per_search) + max(0.0, price.per_request))
+    if not math.isfinite(usd):
+        return fall()
+    return max(0.0, usd), "usage"
 
 
 def parse_max_cost(text: str) -> float:
