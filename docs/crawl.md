@@ -1,6 +1,6 @@
 # Site crawler (`omnirank crawl`)
 
-Unreleased (newer than v0.4.0). `omnirank crawl` fetches a site the way a polite search
+New in v0.5.0. `omnirank crawl` fetches a site the way a polite search
 crawler would and reports what a site-audit tool reports: status codes, redirect chains
 and loops, broken internal links, orphan pages, the internal link graph, sitemap-vs-crawl
 differences, duplicate and near-duplicate content, duplicate titles and descriptions,

@@ -6,7 +6,7 @@ omnirank backlinks import links.csv --format ahrefs-wmt --json
 omnirank backlinks import anchors.csv --brand "Acme"   # name the brand for anchor classes
 ```
 
-Unreleased. OmniRank has **no link index of its own**, makes **no network call** and writes
+New in v0.5.0. OmniRank has **no link index of its own**, makes **no network call** and writes
 nothing. It reads a CSV you exported and counts what is in it. Every number is a row count;
 nothing is estimated, scored or filled in. A BYOK Ahrefs/Semrush API import is **not built**:
 export a CSV from the tool instead.

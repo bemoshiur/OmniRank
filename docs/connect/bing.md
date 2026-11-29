@@ -1,6 +1,6 @@
 # Bing Webmaster Tools connector (`omnirank connect bing`)
 
-Unreleased. Read [README.md](README.md) first for the safety rules (dry-run writes, `y/N`,
+New in v0.5.0. Read [README.md](README.md) first for the safety rules (dry-run writes, `y/N`,
 non-interactive refusal, the action log, redaction).
 
 Bing's index also feeds Microsoft Copilot and other AI search experiences, so keeping the

@@ -72,3 +72,22 @@ def test_release_builds_and_attaches_the_skill_zip():
 
 def test_release_has_contents_write_permission():
     assert load(RELEASE)["permissions"]["contents"] == "write"
+
+
+def test_release_runs_only_on_tags_or_manual_dispatch():
+    triggers = load(RELEASE).get("on") or load(RELEASE).get(True)
+    assert set(triggers) <= {"push", "workflow_dispatch"}
+    assert set(triggers["push"]) == {"tags"}, "never on branch pushes"
+
+
+def test_release_never_publishes_without_a_human():
+    wf = load(RELEASE)
+    body = RELEASE.read_text()
+    assert "secrets." not in body, "no stored token: PyPI uses trusted publishing"
+    draft = [s for s in wf["jobs"]["github-release"]["steps"]
+             if "action-gh-release" in s.get("uses", "")]
+    assert draft and draft[0]["with"]["draft"] is True
+    pypi = wf["jobs"]["pypi"]
+    assert "vars.PYPI_PUBLISH == 'true'" in pypi["if"]
+    assert pypi["environment"]["name"] == "pypi"
+    assert pypi["permissions"]["id-token"] == "write"

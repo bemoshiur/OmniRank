@@ -46,7 +46,7 @@ descriptive headings. If OmniRank asked your page to do these things, it does th
 
 ## Audit any site in one command
 
-> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new and unreleased (newer than v0.4.0); `audit` and `fix` are the only names in the v0.4.0 release. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
+> **Renamed:** `audit` is now `sweep` and `fix` is now `prescribe`. `sweep` and `prescribe` are new in v0.5.0; `audit` and `fix` were the only names up to v0.4.0. The old names `omnirank audit` and `omnirank fix` still work for one more release and print a notice to stderr.
 
 ### Install
 
@@ -129,7 +129,17 @@ Exit codes: `0` clean · `1` a `--fail-on` gate failed · `2` usage or config er
 non-zero exit is what makes it a CI gate, not just a report — see
 [Use OmniRank as a CI gate](#use-omnirank-as-a-ci-gate) below.
 
-## What ships in v0.4.0
+## What's new in v0.5.0
+
+v0.5.0 renames `audit` to `sweep` and `fix` to `prescribe` (the old names still work for
+one more release, with a notice on stderr) and adds many read-only commands — `apply` /
+`undo`, `schema`, `aeo`, the packs, `crawl`, `keywords`, `brief`, `logs`, `track`,
+`connect`, `mcp` and the crawler-policy report — each described in its own section below.
+Several of them talk to third-party APIs that were tested only against mocks; the full
+list of what was and was not verified is in
+[docs/RELEASE_NOTES_0.5.0.md](docs/RELEASE_NOTES_0.5.0.md) and the [CHANGELOG](CHANGELOG.md).
+
+## What shipped in v0.4.0
 
 | Skill | Status | What it does |
 |---|---|---|
@@ -149,7 +159,7 @@ with its own gate count instead of a flat constant — **scores from 0.3.0 and 0
 not comparable.** `omnirank prescribe` still writes nothing to your project; file
 modification ships once the locator is proven against real repositories and the write
 guarantees in `docs/research/2026-08-04-automation-architecture.md` §2.5 are
-implemented and tested. Everything under Roadmap below is not present in v0.4.0. Unreleased: `omnirank apply --write` now
+implemented and tested. Everything under Roadmap below is not present in v0.4.0. New in v0.5.0: `omnirank apply --write` now
 writes them, behind those guarantees — see [Apply fixes, and undo them](#apply-fixes-and-undo-them).
 
 ## Roadmap
@@ -165,7 +175,7 @@ writes them, behind those guarantees — see [Apply fixes, and undo them](#apply
 
 `aeo-onpage`'s "v0.2" target above predates this plan and has already slipped: 0.2.0
 shipped as a site-gates/AnswerBlock-bands/perf release instead, folded into the existing
-`audit` skill rather than a new one. The unreleased `omnirank aeo` command covers the
+`audit` skill rather than a new one. The `omnirank aeo` command (new in v0.5.0) covers the
 on-page rule checks, but there is still no `aeo-onpage` skill and nothing writes to a site. Treat every target version in this table as
 directional, not a commitment — none has a firm date. An Astro adapter already exists (see `apply`
 below); adapters for WordPress, Jekyll, Shopify, Vue and Svelte land at v1.0. None of the skills in this table exist in the
@@ -341,7 +351,7 @@ omnirank aeo https://example.com/guide --root .
 omnirank aeo --file public/guide.html --json
 ```
 
-Unreleased. Evaluates the twelve on-page answer-engine rules (answer first, question
+New in v0.5.0. Evaluates the twelve on-page answer-engine rules (answer first, question
 headings, self-contained passages, sourced facts, real lists and tables, definition
 sentences, entity consistency, freshness, author, semantic HTML, quote-ability, language)
 and prints each finding with `file:line`, before/after text and an evidence tag, plus one
@@ -358,7 +368,7 @@ omnirank pack blog --root content/ --gsc-csv gsc/now.csv --gsc-prev-csv gsc/befo
 omnirank pack product --root . --robots-snippet training=block search=allow
 ```
 
-Unreleased and read-only. `pack blog` validates frontmatter and dates, finds duplicate slugs,
+New in v0.5.0; read-only. `pack blog` validates frontmatter and dates, finds duplicate slugs,
 date mismatches between frontmatter, visible text, JSON-LD, sitemap and feeds, suggests
 internal links from text already in your posts, warns when `updated` was bumped without a real
 content change, and (from an optional Search Console CSV, no API) lists cannibalization
@@ -376,7 +386,7 @@ omnirank apply https://example.com --root . --write    # writes, journaled
 omnirank undo --last --root .                          # restores the files
 ```
 
-Unreleased (newer than v0.4.0). `apply` runs the same plan as `prescribe` and writes only
+New in v0.5.0. `apply` runs the same plan as `prescribe` and writes only
 the `mechanical` fixes located with `exact` confidence (`inferred` with
 `--allow-inferred`), into `.html`/`.htm` files; on Next.js App Router and Astro pages it
 writes the canonical fixes through a framework adapter (the page's `metadata` export or
@@ -399,7 +409,7 @@ omnirank connect gsc sitemaps submit --site https://example.com/ \
   --sitemap https://example.com/sitemap.xml                     # dry run: sends nothing
 ```
 
-Unreleased. Reads Search Console over its REST API: properties, sitemaps, Search Analytics
+New in v0.5.0. Reads Search Console over its REST API: properties, sitemaps, Search Analytics
 (paginated), URL Inspection (with a local count that stops before Google's documented daily
 quota) and offline reports (striking distance, low CTR for the position, several pages per
 query, countries and devices, coverage by template). The only writes, sitemap submit and
@@ -421,7 +431,7 @@ omnirank connect indexnow submit --host example.com --key KEY \
   --changed-since origin/main --sitemap public/sitemap.xml      # dry run: sends nothing
 ```
 
-Unreleased. GA4 is read-only: an offline check of your HTML for duplicate tags, wrong or
+New in v0.5.0. GA4 is read-only: an offline check of your HTML for duplicate tags, wrong or
 missing measurement IDs, page_view switched off and Consent Mode defaults missing or late
 (findings only, it never measures traffic), Data API reports (channels, organic landing
 pages, countries, devices) and Admin API reads; AI-assistant referrals are reported as a
@@ -441,7 +451,7 @@ omnirank connect naver checklist --site https://example.com            # no netw
 omnirank connect naver check --root .                                  # offline readiness report
 ```
 
-Unreleased. Yandex uses the official Webmaster API v4 with your OAuth token: list sites,
+New in v0.5.0. Yandex uses the official Webmaster API v4 with your OAuth token: list sites,
 summary, sitemaps, and verification instructions that never claim success; adding a site,
 asking Yandex to verify it and adding a sitemap are dry runs unless `--send` and need your
 `y/N`. Naver has no official API OmniRank could verify, so `connect naver` prints the console
@@ -457,7 +467,7 @@ omnirank track ai --prompts prompts.json --estimate        # cost estimate only:
 omnirank track ai --prompts prompts.json --max-cost 0.50   # estimate, then y/N, then run
 ```
 
-Unreleased. `track` saves a read-only Search Console snapshot in `.omnirank/history/` and
+New in v0.5.0. `track` saves a read-only Search Console snapshot in `.omnirank/history/` and
 prints changes computed from stored numbers ("clicks +12 vs previous run"). `track ai`
 uses your own Gemini, Claude, OpenAI or Perplexity API keys (environment variables only).
 It sends each prompt at least 5 times per engine and reports per engine, never blended:
@@ -483,7 +493,7 @@ only after confirmation. Queries come from strangers: review the file before run
 assumptions; `--budget USD` is a what-if that sends nothing. Not run against a real Search
 Console property or real provider accounts.
 
-## More commands (Unreleased, slice 5)
+## More commands (new in v0.5.0)
 
 Each of these is tested on fixtures and mocked APIs only. The last column says what has
 **not** been run or checked; take it literally.
@@ -514,7 +524,7 @@ also [docs/launch-checklist.md](docs/launch-checklist.md) (every item NOT DONE) 
 omnirank mcp --root /path/to/project    # read-only MCP server over stdio
 ```
 
-Unreleased. A stdlib-only MCP server exposing read-only tools: `sweep`, `prescribe`,
+New in v0.5.0. A stdlib-only MCP server exposing read-only tools: `sweep`, `prescribe`,
 `apply_preview` (always a dry run), `schema_generate`, `schema_validate`, `schema_list`,
 `aeo`, `pack_blog`, `pack_product`, an offline presence-only `doctor`, `track_estimate`
 (never spends), `naver_check`, and offline tools over files inside the root: `keywords`

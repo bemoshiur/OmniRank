@@ -1,6 +1,6 @@
 # Yandex Webmaster connector (`omnirank connect yandex`)
 
-Unreleased. Read [README.md](README.md) first for the safety rules (dry-run writes, `y/N`,
+New in v0.5.0. Read [README.md](README.md) first for the safety rules (dry-run writes, `y/N`,
 non-interactive refusal, the action log, redaction). Yandex matters for sites with
 Russian-speaking or CIS audiences; for other audiences it is optional.
 

@@ -1,6 +1,6 @@
 # AI crawler log analysis (`omnirank logs`)
 
-Unreleased. Reads your own web-server access logs and reports which AI crawlers fetched
+New in v0.5.0. Reads your own web-server access logs and reports which AI crawlers fetched
 what. It is **read-only and offline**: it never writes anything and never sends anything.
 
 ```bash

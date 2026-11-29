@@ -7,7 +7,7 @@ omnirank pack product --root . --robots-snippet training=block search=allow
 omnirank pack product --root . --llms-preview               # [experimental], stdout only
 ```
 
-Unreleased. The pack reads a product repository (`package.json` or `pyproject.toml`, README,
+New in v0.5.0. The pack reads a product repository (`package.json` or `pyproject.toml`, README,
 docs, changelog, `robots.txt`, `.well-known/`, ...) and reports findings with an evidence tag.
 **It writes no file and makes no network call.** Exit codes: `0` no errors or warnings
 (advice does not count), `1` findings, `2` usage error (missing `--root`, an invalid

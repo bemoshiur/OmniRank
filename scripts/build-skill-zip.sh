@@ -30,7 +30,9 @@ fi
 DIST_DIR="${ROOT}/dist"
 OUT_ZIP="${DIST_DIR}/omnirank-skill-${VERSION}.zip"
 
-WORK_DIR="$(mktemp -d)"
+# An explicit template under ${TMPDIR}: macOS `mktemp -d` without one ignores TMPDIR and
+# uses the per-user /var/folders directory, which sandboxed runs cannot write.
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/omnirank-skill.XXXXXX")"
 trap 'rm -rf "${WORK_DIR}"' EXIT
 
 STAGE="${WORK_DIR}/omnirank"
