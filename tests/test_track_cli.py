@@ -438,3 +438,13 @@ def test_json_run_keeps_stdout_pure_json(env, capsys):
     assert data["summary"]["engines"]["gemini"]["mentioned"] == 10
     assert "not user-panel data" in data["disclaimer"]
     assert "Cost estimate" in captured.err
+
+
+def test_the_confirmation_does_not_promise_the_ceiling_cannot_be_passed(env, capsys):
+    set_keys(env, "openai")
+    mock_engine(env, "openai")
+    main(["track", "ai", "--prompts", "prompts.json", "--yes", "--engines", "openai"])
+    out = capsys.readouterr()
+    text = out.out + out.err
+    assert "stops before exceeding" not in text
+    assert "checked before each call" in text and "single call can cost more" in text

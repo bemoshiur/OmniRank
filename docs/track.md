@@ -251,7 +251,9 @@ refuses to run rather than guess its price.
    The batch estimate is prompts × runs, per engine. The total adds up money only. Free
    tiers are ignored.
 3. **The ceiling.** `--max-cost USD` defaults to 1.00 and can be at most 1000. A batch whose
-   estimate is above it is refused before you are asked anything.
+   estimate is above it is refused before you are asked anything. The confirmation says
+   how it is enforced: checked before each call, from estimates, so a single call can pass
+   it (step 6).
 4. **Confirmation.** The command prints the engines, endpoints, models, the number of calls
    and where the results will go, then asks `Spend this? [y/N]`. Only `y` or `yes`
    proceeds; anything else exits 1 with nothing sent. `--yes` confirms in advance and the

@@ -465,7 +465,8 @@ It sends each prompt at least 5 times per engine and reports per engine, never b
 citations), order of first mention, a heuristic sentiment label, competitor co-mentions,
 run-to-run variance and cross-engine source overlap. It is sampled model output, not
 user-panel data. A real run always prints a cost estimate from a dated pricing table
-(verify before relying), needs `y/N` or `--yes`, and stops at `--max-cost` (default $1.00).
+(verify before relying), needs `y/N` or `--yes`, and checks `--max-cost` (default $1.00)
+before each call from estimates, so one call that costs more than estimated can pass it once.
 Tested against mocked responses only; no real-account run yet. See
 [docs/track.md](docs/track.md).
 
