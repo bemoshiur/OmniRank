@@ -624,7 +624,12 @@ def test_allow_group_keeps_the_sites_existing_star_disallow_rules(tmp_path):
     assert parser.can_fetch("OAI-SearchBot", "https://e.com/public")
     v = robots.disallowed_urls(combined, ["https://e.com/private/x", "https://e.com/public"],
                                "OAI-SearchBot")
-    assert v.evaluated and v.disallowed == ("https://e.com/private/x",)
+    if robots.matcher_supports_longest_match():
+        assert v.evaluated and v.disallowed == ("https://e.com/private/x",)
+    else:
+        # Python 3.11-3.13: the overlapping Allow/Disallow pair is ambiguous for a
+        # first-match parser, so the verdict is "not evaluated" by design, never a guess.
+        assert not v.evaluated and v.disallowed == ()
 
 
 def test_cli_snippet_uses_the_real_robots_txt_of_the_project(tmp_path):

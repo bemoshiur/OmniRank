@@ -498,7 +498,9 @@ def test_real_loopback_receiver_accepts_one_redirect(env):
     redirect = server.redirect_uri
 
     def hit():
-        httpx.get(redirect + "?code=abc&state=xyz", timeout=5)
+        # urllib, not httpx: the respx mock patches every httpx client in this process.
+        import urllib.request
+        urllib.request.urlopen(redirect + "?code=abc&state=xyz", timeout=5).close()
 
     t = threading.Thread(target=hit)
     t.start()
