@@ -163,3 +163,33 @@ def test_render_is_unicode_safe():
                     body={"q": "বাংলা"}, summary="বাংলা সাইট")
     text = a.render()
     assert "বাংলা সাইট" in text and "বাংলা" in text
+
+
+UNSAFE = ["\x1b", "\x07", "\x85", "\x9b", "\u202e", "\u2066", "\u200e", "\u200f", "\u061c",
+          "\ufeff"]
+
+
+@pytest.mark.parametrize("ch", UNSAFE)
+def test_render_strips_control_and_bidi_characters_from_every_field(ch):
+    a = WriteAction(connector="wordpress", action="x", method="POST",
+                    url=f"https://ex.com/a{ch}b", body={"title": f"x{ch}y"},
+                    summary=f"Set {ch}title")
+    text = a.render()
+    assert ch not in text
+    assert "Set ?title" in text and "https://ex.com/a?b" in text
+    if ch not in ("\x1b", "\x07"):           # json.dumps already escapes C0
+        assert f"x\\u{ord(ch):04x}y" in text  # body: escaped, still the exact JSON value
+
+
+def test_render_keeps_bengali_joiners():
+    text = "র\u200d্যাব \u200cক"
+    a = WriteAction(connector="wordpress", action="x", method="POST", url="https://ex.com/",
+                    body={"title": text}, summary=text)
+    assert a.render().count(text) == 2
+
+
+@pytest.mark.parametrize("ch", UNSAFE)
+def test_action_log_has_no_raw_control_or_bidi_characters(tmp_path, ch):
+    ActionLog(tmp_path).append({"summary": f"a{ch}b", "body": {"v": f"c{ch}d"}})
+    raw = (tmp_path / ".omnirank" / "connect-log.jsonl").read_text(encoding="utf-8")
+    assert ch not in raw

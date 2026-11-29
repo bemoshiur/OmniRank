@@ -36,7 +36,10 @@ export OMNIRANK_WP_APP_PASSWORD='abcd efgh ijkl mnop qrst uvwx'
 OmniRank reads the credentials only from these environment variables. It sends them only in the
 `Authorization: Basic` header, only to the host given with `--site`, and only over HTTPS on
 port 443. It never follows redirects. The password and the encoded header value are redacted
-from every message, log and file. Revoke the Application Password in WordPress when you no
+from every message, log and file. Control characters, LRM/RLM/ALM, bidi overrides and
+isolates, and the BOM are never printed raw: they appear as `?` in summaries and URLs, as
+`\uXXXX` escapes in request bodies and the action log. ZWJ and ZWNJ are kept, because Bengali
+needs them. Revoke the Application Password in WordPress when you no
 longer need it.
 
 ## SEO plugins and REST writes
@@ -54,7 +57,7 @@ changes. OmniRank therefore writes a key only when the site shows it in the item
 | All in One SEO | `aioseo_head_json` (key names **UNVERIFIED**) | `aioseo_meta_data`: `title`, `description` | Write verified ([AIOSEO docs](https://aioseo.com/docs/fetching-updating-aioseo-data-via-the-wordpress-rest-api/), checked 2026-11-29). AIOSEO does not document a canonical key, so OmniRank never writes the canonical for AIOSEO. |
 
 Detection by REST namespace (`yoast/v1`, `rankmath/v1`, `aioseo/v1`) and by the head fields
-is also **UNVERIFIED**. If no plugin or more than one plugin is detected, nothing is
+is also **UNVERIFIED**. `plan` and `apply` print whether the plugin's key names are verified. If no plugin or more than one plugin is detected, nothing is
 written.
 
 To let OmniRank write a Yoast or Rank Math field, register it on the site yourself, for
@@ -70,7 +73,7 @@ add_action('init', function () {
                 'show_in_rest'  => true,
                 'single'        => true,
                 'type'          => 'string',
-                'auth_callback' => function ($allowed, $meta_key, $post_id) {
+                'auth_callback' => function ($allowed, $key, $post_id) {
                     return current_user_can('edit_post', $post_id);
                 },
             ]);
@@ -122,25 +125,57 @@ must be an https URL on the same site.
   still printed. If stdin is not a terminal and `--yes` is not given, the write is refused.
 - **Action log first.** The decision is written to `.omnirank/connect-log.jsonl` (redacted)
   before the request is sent.
-- **The plan is checked.** Its site must equal `--site`. Each change's key must be the detected
+- **The plan is checked.** Its site must equal `--site`. Each change's `link` must be an
+  https URL on the site's host, with no user info, no control or bidi characters and at most
+  2,048 characters. Each change's key must be the detected
   plugin's own key for that field, so an edited plan cannot name another meta key. The
   request body is built by OmniRank and contains only `{"meta": {key: value}}` or
   `{"aioseo_meta_data": {key: value}}`.
-- **Hash precondition.** Just before each write, OmniRank reads the item again. If the
-  value's SHA-256 differs from the plan, the write is refused (someone edited it).
-  WordPress has no conditional update, so an edit made in the moment between that read and
-  the write cannot be detected.
+- **Hash precondition, checked twice.** OmniRank reads the item before showing the request.
+  It reads it again inside the send step, after you answer `y` (or immediately with `--yes`)
+  and right before the POST. If the field is no longer exposed, or its SHA-256 differs from
+  the plan, the write is refused (someone edited it). WordPress has no conditional update (no
+  If-Match), so an edit made in the one-request gap between that last GET and the POST cannot
+  be detected. Undo works the same way: right before each restore it checks that the value is
+  still what OmniRank wrote.
 - **No retries on writes.** A 429, a 5xx error or a timeout on a POST is reported and not
   sent again. Reads are retried with backoff within a fixed time budget, and a `Retry-After`
   over 120 s stops the run. There is a pause between requests: 0.2 s between reads, 1 s
   between writes. A plan with more than `--max` changes (default 50) is refused.
-- **Verified.** After each write the value is read back. A 2xx answer that changed nothing is
-  reported as "not applied".
+- **Verified, and journaled truthfully.** Each change is journaled as `unknown` before the
+  POST is sent. Afterwards the value is ALWAYS read back, even after a 5xx error, a timeout or
+  a 2xx answer that is not JSON (for example a PHP notice), and the read-back decides the
+  status:
+  - the value OmniRank sent: `applied`;
+  - the old value: `not-applied`, including a 2xx that changed nothing;
+  - anything else: `modified-unexpected`, with a warning that prints both values and the stored
+    value recorded. Plugins may sanitise values, for example `&` becomes `&amp;`.
+
+  If the read-back fails, the change stays `unknown`. `applied`, `unknown` and
+  `modified-unexpected` can all be undone.
 - **Journal and undo.** `.omnirank/journal/cms-wordpress/<id>.json` records each value before
   and after the write. It is created before the first request. `undo` first checks that every
-  value is still exactly what OmniRank wrote. If any value was edited since, the whole undo is
-  refused and nothing is restored. A write whose result is unknown (for example a timeout) is
-  checked the same way.
+  value is still exactly what OmniRank wrote (or the recorded stored value). If any value was
+  edited since, the whole undo is refused and nothing is restored. An `unknown` change whose
+  live value is still the original is closed without a write, so the journal becomes `undone`.
+
+## Canonical fixes: check before applying
+
+`seo.canonical.missing` writes the item's **current permalink** as an explicit canonical. That
+value does not follow later changes: if the slug or permalink structure changes, the stored
+canonical becomes stale and must be updated by hand. Yoast SEO already outputs a self-referencing
+canonical by default. A missing canonical on a Yoast site therefore usually means the head output
+was changed (by a theme, a filter or caching), and pinning a value is often redundant. Check
+the page source before applying such a change.
+
+## Sites given as an IP address
+
+`--site` accepts an IP literal or any host name. Credentials are still sent only to that exact
+host, over HTTPS. OmniRank does **not** check whether the host is a private or internal address.
+This is fine on the command line, where you choose the site. Before these commands are exposed
+through MCP or any other interface where someone else supplies `--site`, a network guard (an
+SSRF policy that blocks private, loopback and link-local addresses after DNS resolution) is
+required. The commands are not in the MCP allow-list.
 
 ## Rollback note
 

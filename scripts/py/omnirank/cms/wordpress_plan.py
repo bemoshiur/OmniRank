@@ -268,6 +268,8 @@ def format_plan(plan: dict) -> str:
     lines = [(f"WordPress plan for {safe(plan['site'])} (SEO plugin: "
               f"{plan['plugin'] or 'none usable'}): {len(plan['changes'])} change(s), "
               f"{len(plan['skipped'])} skipped")]
+    if plan.get("plugin") in PLUGINS:
+        lines.append(f"  key names: {PLUGINS[plan['plugin']].verification['write']}")
     for change in plan["changes"]:
         lines.extend(format_change(change))
     for s in plan["skipped"]:
