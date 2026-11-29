@@ -1,0 +1,23 @@
+$ omnirank aeo --file scripts/fixtures/demo-site/about/index.html
+# capture: local file, no network; exit 1
+omnirank aeo: index.html
+  page: lang=en  intent=unknown  entity=-  question headings=0
+  [experimental] aeo.bluf.length  index.html:19  (rule 1, warning)
+      the first paragraph under 'About Us' has 9 words, below 40-60 words. Answer-first is a writing convention, not a proven citation lever. Treat the evidence tag as the limit of the evidence: OmniRank does not claim this change causes citations or rankings.
+      before: The same two founders roast every batch by hand.
+      todo:   <!-- OMNIRANK-TODO: [aeo.bluf] the first paragraph under 'About Us' has 9 words; target 40-60 words, and the page has no more text under this heading to build a direct answer from. Write the answer from facts you can source. -->
+  [guideline] aeo.semantic.main  index.html  (rule 10, info)
+      No <main> landmark. It marks the content a parser should read; add it by hand, wrapping only the page's own content. Treat the evidence tag as the limit of the evidence: OmniRank does not claim this change causes citations or rankings.
+      (advice only: no diff)
+
+  proposed diff (preview only; nothing is written):
+--- a/index.html
++++ b/index.html
+@@ -13,6 +13,7 @@
+ </head>
+ <body>
+ <h1>About Us</h1>
++<!-- OMNIRANK-TODO: [aeo.bluf] the first paragraph under 'About Us' has 9 words; target 40-60 words, and the page has no more text under this heading to build a direct answer from. Write the answer from facts you can source. -->
+ <div class="answer-block" data-speakable>
+ Trailhead Coffee Roasters started in 2019 when two home roasters outgrew their kitchen setup and moved into a converted garage in southeast Portland. Today the same two people still run every roast by hand, tasting each batch before it ships to a customer.
+ </div>

@@ -1,0 +1,44 @@
+$ omnirank sweep https://trailhead.example/ --top 3 --out .omnirank/demo-sweep.json
+# capture: scripts/fixtures/demo-site served by an in-process mock transport (no network); exit 0
+OmniRank 0.4.0 — https://trailhead.example
+  overall 95/100  aeo 100  geo 100  perf 85  security 100  seo 93
+  3 URLs checked · 25 findings in 13 groups
+
+  ERRORS
+  [2×] seo.canonical.missing — expected: one absolute self-referencing canonical
+        fix: Add <link rel="canonical" href="https://trailhead.example/"> to <head>.
+        e.g. https://trailhead.example/, https://trailhead.example/pricing/
+  [1×] seo.canonical.relative — expected: an absolute URL
+        fix: Emit the canonical as an absolute URL including scheme and host.
+        e.g. https://trailhead.example/about/
+
+  WARNINGS
+  [3×] perf.compression.missing — expected: gzip, brotli or zstd
+        fix: Enable compression at the origin or CDN. HTML compresses well and this is usually a one-line server change.
+        e.g. https://trailhead.example/, https://trailhead.example/about/, https://trailhead.example/pricing/
+
+  …and 10 more groups in the JSON report
+
+  NOT EVALUATED (1 gate(s) across 1 target(s) — see the JSON report for the reason enum)
+    robots-sitemap — https://trailhead.example/robots.txt  [page-unreachable]
+
+AI crawler policy (informational: never fails a build)
+    OmniRank does not recommend allowing or blocking any category: each choice has a cost and a benefit that depend on your goals, and the choice is yours, per category. robots.txt is advisory: well-behaved crawlers honour it, some user-triggered fetchers document that they may not, and it is not access control. What crawlers really do needs server logs: `omnirank logs` counts requests by claimed user-agent, verified only against IP ranges the operator publishes if you supply them.
+    No readable robots.txt: nothing is stated for any crawler.
+    training: Training and dataset crawlers: robots.txt says no robots.txt  (no choice recorded)
+        If allowed: Your public pages may become part of model training data; you keep no say over that crawler's later collection.
+        If blocked: That crawler is asked not to collect your pages from now on. It does not remove what was already collected and does not stop other collectors.
+        Caveats: Some tokens (Google-Extended, Applebot-Extended) are control tokens whose exact scope the vendor defines; blocking training says nothing about the same vendor's search or user-triggered fetchers.
+        Tokens: GPTBot [verified 2026-11-29], ClaudeBot [verified 2026-11-29], Google-Extended [verified 2026-11-29], Applebot-Extended [verified 2026-11-29], CCBot [verified 2026-11-29], meta-externalagent [verified 2026-11-29], Amazonbot [verified 2026-11-29]
+    search: AI search and retrieval crawlers: robots.txt says no robots.txt  (no choice recorded)
+        If allowed: Your pages can be retrieved and may be cited or linked in that product's answers. OmniRank cannot say how often, or that traffic changes.
+        If blocked: Your pages are not added to that product's retrieval index, so they cannot be cited from it; any referral traffic from it is also not available.
+        Caveats: A separate token usually governs the same vendor's training and user-triggered crawlers: choosing here does not choose there. Classic search crawlers (Googlebot, Bingbot) are not part of this choice.
+        Tokens: OAI-SearchBot [verified 2026-11-29], Claude-SearchBot [verified 2026-11-29], PerplexityBot [verified 2026-11-29], Amzn-SearchBot [verified 2026-11-29]
+    user: User-triggered fetchers: robots.txt says no robots.txt  (no choice recorded)
+        If allowed: An assistant can read your page when a person points it at the page.
+        If blocked: Assistants that honour robots.txt for user-initiated fetches will not read your page on request; several vendors document that these fetchers may ignore robots.txt, so a rule may not be honoured.
+        Caveats: Because a person initiated the request, some vendors treat these differently from automatic crawling. Check each vendor's documentation.
+        Tokens: ChatGPT-User [verified 2026-11-29], Claude-User [verified 2026-11-29], Perplexity-User [verified 2026-11-29], meta-externalfetcher [verified 2026-11-29], Amzn-User [verified 2026-11-29]
+    Reference only (never written into a snippet): Googlebot [verified 2026-11-29], Bingbot [UNVERIFIED], Applebot [verified 2026-11-29], facebookexternalhit [verified 2026-11-29]
+  report: .omnirank/demo-sweep.json
