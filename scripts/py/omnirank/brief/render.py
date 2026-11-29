@@ -4,7 +4,10 @@ escaped, so a SERP payload cannot inject headings, tables or HTML into the brief
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
 
+from ..connect.secrets import redact
 from . import constants as C
 from .text import clean
 
@@ -22,11 +25,20 @@ LIMITS = (
 
 
 def _t(value: object, limit: int = 300) -> str:
-    text = clean(str(value))[:limit]
+    text = redact(clean(str(value))[:limit])          # before escaping changes its shape
     for ch, rep in (("\\", "\\\\"), ("|", "\\|"), ("<", "&lt;"), (">", "&gt;"),
-                    ("`", "\\`"), ("[", "\\["), ("]", "\\]")):
+                    ("`", "\\`"), ("[", "\\["), ("]", "\\]"), ("*", "\\*"), ("_", "\\_")):
         text = text.replace(ch, rep)
     return text
+
+
+_AUTOLINK = re.compile(r"(?i)\b(https?|ftp)://")
+_WWW = re.compile(r"(?i)\bwww\.")
+
+
+def _defanged(value: object) -> str:
+    """Untrusted prose (SERP questions): escaped, and bare URLs made non-clickable."""
+    return _WWW.sub("www[.]", _AUTOLINK.sub(r"\1[:]//", _t(value)))
 
 
 def markdown(b: dict) -> str:
@@ -73,7 +85,7 @@ def markdown(b: dict) -> str:
     if b["questions"]:
         out.append(f"From the SERP data ({_t(b['provider'])}); answer them in your own words.")
         out.append("")
-        out += [f"- {_t(q)}" for q in b["questions"]]
+        out += [f"- {_defanged(q)}" for q in b["questions"]]
     else:
         out.append("The SERP data had no People-Also-Ask questions.")
     out.append("")
@@ -128,5 +140,12 @@ def markdown(b: dict) -> str:
     return "\n".join(out)
 
 
+def _escape_invisible(text: str) -> str:
+    """Escape C0/C1 controls and format characters (bidi, ZWJ/ZWNJ, BOM) as \\uXXXX inside
+    the JSON text; the structural newlines of the indentation are kept."""
+    return "".join(f"\\u{ord(ch):04x}" if ch != "\n" and unicodedata.category(ch) in ("Cc", "Cf")
+                   else ch for ch in text)
+
+
 def to_json(b: dict) -> str:
-    return json.dumps(b, indent=2, ensure_ascii=False)
+    return _escape_invisible(json.dumps(b, indent=2, ensure_ascii=False))

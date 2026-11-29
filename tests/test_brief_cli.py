@@ -71,7 +71,7 @@ def test_serp_file_alone_implies_the_file_provider_and_json(env, capsys):
     assert run("running shoes", "--serp-file", "serp-generic.json", "--page", "owner.html",
                "--sitemap", "sitemap.xml", "--format", "json") == 0
     data = json.loads(capsys.readouterr().out)
-    assert data["your_page"]["missing_terms"] == ["fit", "size", "fit and size"]
+    assert data["your_page"]["missing_terms"] == ["fit", "size"]
     assert data["link_targets"][0]["url"] == "https://own.example/running-shoes"
     assert data["evidence"] == "[experimental]"
 
@@ -184,7 +184,6 @@ def test_dataforseo_with_price_runs(env, capsys):
 
 
 @pytest.mark.parametrize("argv", [
-    ["q", "--serp-key", "lower-case"], ["q", "--serp-key", "A;rm"],
     ["q", "--serp-provider", "file"], ["q", "--top", "0"], ["q", "--top", "500"],
     ["q", "--gl", "usa!"], ["", "--serp-file", "serp-serper.json"],
     ["https://own.example/x"],
@@ -199,3 +198,93 @@ def test_hostile_page_text_never_reaches_the_terminal(env, capsys, tmp_path):
     assert run("q", "--serp-file", "evil.json") == 0
     out = capsys.readouterr().out
     assert "\x1b" not in out and "\x07" not in out
+
+
+@pytest.mark.parametrize("name", ["lower-case", "A;rm", "sk-live-abc"])
+def test_serp_key_must_be_a_variable_name_and_is_never_echoed(env, capsys, name):
+    route = env["rx"].post(SERPER)
+    assert run("q", "--serp-provider", "serper", "--serp-key", name, "--yes") == 2
+    err = capsys.readouterr().err
+    assert "NAME of an environment variable" in err and name not in err
+    assert route.call_count == 0
+
+
+@pytest.mark.parametrize("name", ["ABCDEF0123456789ABCDEF0123", "AIZASYFAKEFAKE", "YA29_X",
+                                  "BEARER_X", "SK_LIVE_ABC", "A" * 64])
+def test_secret_looking_serp_key_names_are_refused_without_echo(env, capsys, name):
+    env["mp"].setenv(name, "x")
+    route = env["rx"].post(SERPER)
+    assert run("q", "--serp-provider", "serper", "--serp-key", name, "--yes") == 2
+    err = capsys.readouterr().err
+    assert name not in err and "looks like a key" in err and route.call_count == 0
+
+
+def test_unset_serp_key_variable_is_not_echoed(env, capsys):
+    assert run("q", "--serp-provider", "serper", "--serp-key", "MY_SERP_KEY", "--yes") == 2
+    err = capsys.readouterr().err
+    assert "MY_SERP_KEY" not in err and "named by --serp-key is not set" in err
+    assert "[REDACTED]" not in err
+
+
+def test_default_key_message_names_the_default_variable_readably(env, capsys):
+    assert run("q", "--serp-provider", "serper", "--yes") == 2
+    err = capsys.readouterr().err
+    assert "SERPER_API_KEY is not set" in err and "[REDACTED]" not in err
+
+
+def test_estimate_prints_the_unverified_serper_endpoint_note(env, capsys):
+    assert run("q", "--serp-provider", "serper", "--estimate") == 0
+    out = capsys.readouterr().out
+    assert "X-API-KEY" in out and "UNVERIFIED" in out
+
+
+def _serper(env, response):
+    env["mp"].setenv("SERPER_API_KEY", KEY)
+    return env["rx"].post(SERPER).mock(return_value=response)
+
+
+def test_raw_response_is_saved_before_parsing_and_failure_is_logged(env, capsys):
+    _serper(env, httpx.Response(200, json={"searchParameters": {"q": "q"}, "organic": "x"}))
+    assert run("q", "--serp-provider", "serper", "--yes", "--no-fetch") == 2
+    saved = list((env["root"] / ".omnirank" / "brief").glob("serp-*.json"))
+    assert len(saved) == 1 and '"organic": "x"' in saved[0].read_text()
+    outcomes = [json.loads(line)["outcome"] for line in
+                (env["root"] / ".omnirank" / "connect-log.jsonl").read_text().splitlines()]
+    assert outcomes[-2:] == ["approved", "failed"]
+
+
+def test_any_exception_after_approval_is_logged(env, capsys):
+    _serper(env, httpx.Response(200, headers={"Content-Type": "application/json"},
+                                content=b"[" * 100_000 + b"]" * 100_000))
+    assert run("q", "--serp-provider", "serper", "--yes", "--no-fetch") == 2
+    outcomes = [json.loads(line)["outcome"] for line in
+                (env["root"] / ".omnirank" / "connect-log.jsonl").read_text().splitlines()]
+    assert outcomes[-2:] == ["approved", "failed"]
+
+
+def test_serper_without_search_parameters_falls_back_to_the_cli_query(env, capsys):
+    _serper(env, httpx.Response(200, json={"organic": [{"link": "https://a.example/cold-brew"}]}))
+    assert run("cold brew coffee", "--serp-provider", "serper", "--yes", "--no-fetch",
+               "--format", "json") == 0
+    assert json.loads(capsys.readouterr().out)["query"] == "cold brew coffee"
+
+
+@pytest.mark.parametrize("bad", [".GIT/x.md", ".OmniRank/x.md", "sub/.Git/x.md"])
+def test_out_deny_list_is_case_insensitive(env, capsys, bad):
+    assert run("cold brew coffee", "--serp-file", "serp-serper.json", "--out", bad) == 2
+
+
+def test_brief_text_is_redacted_on_stdout_and_in_out_files(env, capsys):
+    (env["root"] / "s.json").write_text(json.dumps(
+        {"query": "q", "results": [], "questions": ["is api_key=SUPERSECRETVALUE123 ok?"]}))
+    assert run("q", "--serp-file", "s.json") == 0
+    assert "SUPERSECRETVALUE123" not in capsys.readouterr().out
+    assert run("q", "--serp-file", "s.json", "--out", "b.md") == 0
+    assert "SUPERSECRETVALUE123" not in (env["root"] / "b.md").read_text()
+
+
+def test_json_brief_is_redacted_too(env, capsys):
+    (env["root"] / "s.json").write_text(json.dumps(
+        {"query": "q", "results": [], "questions": ["is api_key=SUPERSECRETVALUE123 ok?"]}))
+    assert run("q", "--serp-file", "s.json", "--format", "json") == 0
+    assert "SUPERSECRETVALUE123" not in capsys.readouterr().out

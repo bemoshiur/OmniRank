@@ -38,6 +38,9 @@ from .fetchpages import PageFetcher
 from .text import parse_html
 
 _ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]{0,63}")
+# An env-var NAME that looks like a pasted key: a long run without separators, or a known
+# key prefix. Refused without echoing it (a key must never reach the terminal or a log).
+_KEYLIKE = re.compile(r"[A-Z0-9]{20,}|(?:SK|AIZA|YA29|BEARER|GHP|GHO|XOX[A-Z])[_A-Z0-9]*|.{49,}")
 _LANG = re.compile(r"[a-z]{2}(?:-[A-Za-z]{2})?")
 _DENIED_OUT = re.compile(
     r"(?i)\.env.*|.*\.(?:pem|key|p12|pfx|crt|lock)|package-lock\.json|yarn\.lock"
@@ -68,9 +71,15 @@ def _is_url(text: str) -> bool:
 def _validate(args) -> None:
     if not (1 <= args.top <= C.MAX_TOP):
         raise UsageError(f"--top must be 1..{C.MAX_TOP}")
-    if args.serp_key is not None and not _ENV_NAME.fullmatch(args.serp_key):
-        raise UsageError("--serp-key is the NAME of an environment variable (A-Z, 0-9, _), "
-                         "not the key itself")
+    if args.serp_key is not None:
+        if not _ENV_NAME.fullmatch(args.serp_key):
+            raise UsageError("--serp-key is the NAME of an environment variable (A-Z, 0-9, _),"
+                             " not the key itself (the value given is not shown)")
+        if any(_KEYLIKE.fullmatch(part) or _KEYLIKE.match(part)
+               for part in (args.serp_key, *args.serp_key.split("_"))):
+            raise UsageError("--serp-key looks like a key, not the NAME of an environment "
+                             "variable; pass the variable's name (the value given is not "
+                             "shown)")
     for flag, value in (("--gl", args.gl), ("--hl", args.hl)):
         if value is not None and not _LANG.fullmatch(value):
             raise UsageError(f"{flag} must look like 'us' or 'en' / 'pt-BR'")
@@ -107,7 +116,8 @@ def _out_path(root: Path, name: str) -> Path:
     rel = Path(name)
     if rel.is_absolute() or ".." in rel.parts or not rel.parts:
         raise UsageError("--out must be a relative path inside the project root")
-    if any(_DENIED_OUT.fullmatch(part) or part in (".git", ".omnirank") for part in rel.parts):
+    if any(_DENIED_OUT.fullmatch(part) or part.casefold() in (".git", ".omnirank")
+           for part in rel.parts):
         raise UsageError(f"--out {name}: refusing to write a protected file name")
     if rel.suffix.lower() not in _OUT_EXT:
         raise UsageError(f"--out must end in {', '.join(_OUT_EXT)}")
@@ -155,9 +165,12 @@ def _paid_serp(args, root: Path, provider: str, query: str, info) -> serp.SerpDa
     env_name = args.serp_key or C.DEFAULT_KEY_ENV[provider]
     secret = env_secret(env_name)
     if not secret:
-        raise UsageError(f"missing key: set the environment variable {env_name} "
-                         + ("(login:password) " if provider == "dataforseo" else "")
-                         + "(keys are read from the environment only)")
+        where = (f"the environment variable {env_name}" if args.serp_key is None
+                 else "the environment variable named by --serp-key")
+        fmt = " (as login:password)" if provider == "dataforseo" else ""
+        # No "key:"/"token:" wording here: redact() would mask the text after it.
+        raise UsageError(f"no API credentials: {where} is not set{fmt}; credentials are "
+                         "read from the environment only")
     if provider == "dataforseo":
         login, password = serp.split_credentials(secret)
     log = ActionLog(root)
@@ -182,18 +195,22 @@ def _paid_serp(args, root: Path, provider: str, query: str, info) -> serp.SerpDa
             print("Nothing was sent.", file=info)
             return 1
     log.append(entry("approved"))
+    sent = False
     try:
         if provider == "serper":
-            data = serp.fetch_serper(query, key=secret, num=args.top, gl=args.gl, hl=args.hl)
+            raw = serp.request_serper(query, key=secret, num=args.top, gl=args.gl, hl=args.hl)
         else:
-            data = serp.fetch_dataforseo(query, login=login, password=password, depth=args.top,
-                                         location_code=args.location_code,
-                                         language_code=args.hl or "en")
-    except (ApiError, serp.SerpError) as exc:
-        log.append(entry("failed", error=redact(exc)[:500]))
+            raw = serp.request_dataforseo(query, login=login, password=password,
+                                          depth=args.top, location_code=args.location_code,
+                                          language_code=args.hl or "en")
+        sent = True
+        _save_raw(root, provider, raw, info)          # paid for: keep it before parsing
+        parse = serp.parse_serper if provider == "serper" else serp.parse_dataforseo
+        data = parse(raw, fallback_query=query)
+    except BaseException as exc:
+        log.append(entry("failed", sent=sent, error=redact(f"{type(exc).__name__}: {exc}")[:500]))
         raise
     log.append(entry("sent", status="ok"))
-    _save_raw(root, provider, data.raw, info)
     return data
 
 
@@ -285,6 +302,7 @@ def run(args) -> int:
     brief = analyze.build_brief(data, pages, owner=owner_doc, owner_url=owner_url,
                                 sitemap_urls=sitemap, skipped=skipped)
     text = render.to_json(brief) if args.format == "json" else render.markdown(brief)
+    text = redact(text)              # no secret-shaped text leaves, even from SERP data
     if out_target is not None:
         _write_out(root, out_target, text + "\n")
         print(f"Brief written to {out_target}", file=sys.stderr)
