@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Updated the security policy for the 0.5.x release line and its authenticated connectors.
+
 ## [0.5.0] - 2026-11-29
 
 Large feature release. `audit` and `fix` are renamed `sweep` and `prescribe` (old names
