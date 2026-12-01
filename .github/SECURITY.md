@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---|---|
-| 0.1.x | Yes |
+| 0.5.x | Yes |
 
 ## Reporting a vulnerability
 
@@ -16,17 +16,18 @@ within seven days.
 
 ## Scope
 
-v0.1.0 ships only the `audit` and `geo-artifacts` skills, and neither reads a credential
-or calls a third-party API today — `Config.secret()` exists and is exercised by tests, but
-no shipped skill calls it yet. The config schema already reserves the shape for when that
-changes. The areas most worth your attention, now and as later skills land:
+The [connectors](../docs/connect/README.md) can read account data and submit changes
+to external services. For example, the Bing connector reads its API key from
+`OMNIRANK_BING_API_KEY`, and the Yandex connector reads its OAuth token from
+`OMNIRANK_YANDEX_TOKEN`.
 
-- **Credential leakage** — a secret appearing in a report, log, or committed file. Config
-  will hold `env:` pointers only; a literal secret is rejected at schema validation.
-- **SSRF via configured URLs** — the crawler follows URLs from config and sitemaps.
-- **Write-scope escalation** — anything letting a non-publishing skill perform a network
-  write. No publishing skill ships until v0.7; when one does, it will be gated by design:
-  dry-run default, explicit human approval, and confirmation before any outward write.
+Please report issues involving:
+
+- **Credential leakage** in reports, logs, or committed files.
+- **SSRF** when fetching configured URLs or following links from sitemaps.
+- **Unintended writes** to a connected service. For example, sitemap submissions
+  through `connect` should preview the request by default and require `--send`
+  plus confirmation before sending it.
 
 ## Out of scope
 
